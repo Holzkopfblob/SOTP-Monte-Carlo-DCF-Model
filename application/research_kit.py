@@ -300,3 +300,48 @@ def ui_check(cfg_path: str | Path) -> float:
     at.run()
     assert not at.exception, at.exception
     return float(np.median(at.session_state["results"].price_per_share))
+
+
+# ── Neue Firma: wiederkehrende Helfer (vorher je Analyse-Ordner kopiert, 20.11.2026) ─────────────────────────────
+DATA = Path(os.environ.get("SOTP_DATA", r"C:\Users\westphal\Documents\Holzkopf\05_PRIVAT\Finanzen\sotp-daten"))
+FIN = VAULT.parent
+
+
+def ltm(fy: float, ytd_neu: float, ytd_alt: float) -> float:
+    """LTM = Geschäftsjahr + laufendes Teiljahr − Vorjahres-Teiljahr."""
+    return fy + ytd_neu - ytd_alt
+
+
+def beta_u(branche: str, datei: str = "damodaran_beta_global_2026-01.csv") -> float:
+    """Damodaran Global, unlevered, cash-korrigiert (aus betaGlobal.xls Jan. 2026, einmalig nach CSV)."""
+    import csv
+    with open(DATA / datei, encoding="utf-8") as f:
+        for r in csv.DictReader(f, delimiter=";"):
+            if r["branche"] == branche:
+                return round(float(r["beta_u_cash"]), 2)
+    raise KeyError(branche)
+
+
+def aufnahme(ticker: str, firma: str, gruppe: str, *, isin: str, ir_url: str, ordner: str, quellen: dict,
+             termine: list[tuple[str, str, str]], fakten: list[tuple], waehrung: str = "EUR", cik: str = "",
+             sektor: str | None = None, stichtag: str, kaufsteuer_pct: float | None = None) -> None:
+    """Abschluss einer Erstanalyse: Depot-Beobachtung (Backup daneben), firmen/termine/fakten.csv.
+    termine: (datum, ereignis, aktion); fakten: (periode, periode_ende, segment|"" , feld, wert, quellen-key)."""
+    import shutil
+    depot, r = FIN / "depot.json", FIN / "SOTP-Research"
+    shutil.copy(depot, FIN / f"depot_backup_{stichtag}_vor_{ticker.split('.')[0].lower()}.json")
+    d = json.loads(depot.read_text(encoding="utf-8"))
+    assert not any(p["ticker"] == ticker for p in d["positionen"]), ticker
+    d["positionen"].append({"firma": firma, "ticker": ticker, "stueck": 0.0, "datei": "", "einstand_eur": None,
+                            "kaufdatum": "", "gruppe": gruppe, "sektor": sektor or gruppe}
+                           | ({"kaufsteuer_pct": kaufsteuer_pct} if kaufsteuer_pct else {}))
+    depot.write_text(json.dumps(d, ensure_ascii=False, indent=2), encoding="utf-8")
+    with open(r / "firmen.csv", "a", encoding="utf-8") as f:
+        f.write(f"{ticker};{firma};{sektor or gruppe};{gruppe};{waehrung};{cik};{isin};{ir_url};{ordner}\n")
+    with open(r / "termine.csv", "a", encoding="utf-8") as f:
+        for datum, ereignis, aktion in termine:
+            f.write(f'{ticker};{datum};{ereignis};"{aktion}";geschätzt\n')
+    with open(r / "fakten.csv", "a", encoding="utf-8") as f:
+        for per, ende, seg, feld, wert, q in fakten:
+            f.write(f"{ticker};{per};{ende};{'segment' if seg else 'konzern'};{seg};{feld};{wert};Mio. {waehrung};"
+                    f"{quellen[q]};primär geprüft;{stichtag}\n")
