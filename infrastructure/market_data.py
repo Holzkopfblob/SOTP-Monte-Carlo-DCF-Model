@@ -18,6 +18,42 @@ def fetch_closes(tickers: list[str], years: int = 3) -> pd.DataFrame:
     missing = [t for t in syms if t not in df or df[t].dropna().empty]
     if missing:
         raise ValueError(f"Keine Kurse für: {', '.join(missing)}")
+    return overlay_de(df, {t: DE_LISTING[t] for t in tickers if t in DE_LISTING})
+
+
+# US-Titel ⇒ deutscher Handelsplatz (Yahoo, EUR), geprüft 23.11.2026 gegen US-Schluss/EURUSD (±5 %).
+# ponytail: feste Liste, neue US-Firma hier nachtragen (HON: kein deutscher Yahoo-Ticker gefunden).
+DE_LISTING = {"GOOGL": "ABEA.DE", "VZ": "BAC.DE", "CHKP": "CPW.F", "NVDA": "NVD.DE", "JNJ": "JNJ.DE",
+              "IBM": "IBM.DE", "ARW": "ARW.F", "TMUS": "TM5.DE", "T": "SOBA.DE", "MSFT": "MSF.DE", "PG": "PRG.DE",
+              "GM": "8GM.DE", "F": "FMC1.DE", "TTE": "TOTB.DE", "GEV": "Y5C.DE", "AMZN": "AMZ.DE", "META": "FB2A.DE",
+              "ANT": "1ANT.DE"}
+
+
+def overlay_de(df: pd.DataFrame, de: dict[str, str], de_closes: pd.DataFrame | None = None) -> pd.DataFrame:
+    """Ist die US-Börse noch zu (letzter US-Kurs älter als der deutsche), gilt der deutsche Kurs × EURUSD als
+    heutiger Kurs in USD. Fehlt der deutsche Abruf, bleibt der US-Schluss (kein Abbruch)."""
+    if not de:
+        return df
+    if de_closes is None:
+        try:
+            import yfinance as yf
+            de_closes = yf.download(sorted(set(de.values())), period="5d", progress=False, auto_adjust=True)["Close"]
+            if isinstance(de_closes, pd.Series):
+                de_closes = de_closes.to_frame(next(iter(de.values())))
+        except Exception:
+            return df
+    df = df.copy()
+    fx = df[FX_TICKER].ffill()
+    for us, sym in de.items():
+        s = de_closes[sym].dropna() if sym in de_closes else pd.Series(dtype=float)
+        if s.empty or s.index[-1] <= df[us].dropna().index[-1]:
+            continue
+        day = s.index[-1]
+        if day not in df.index:
+            df.loc[day] = float("nan")
+            df = df.sort_index()
+            fx = df[FX_TICKER].ffill()
+        df.loc[day, us] = float(s.iloc[-1]) * float(fx.loc[day])
     return df
 
 
