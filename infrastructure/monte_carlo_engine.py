@@ -165,6 +165,7 @@ class MonteCarloEngine:
                 mid_year_convention=self.config.mid_year_convention,
                 decompose=True,
                 terminal_params=terminals or None,
+                tv_f=self.config.tv_wachstumsanteil,
                 **self._segment_shocks(seg.forecast_years, n),
             )
             segment_evs[seg.name] = detail.ev

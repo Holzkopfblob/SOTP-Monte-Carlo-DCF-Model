@@ -231,6 +231,8 @@ class SimulationConfig:
     segments:      list[SegmentConfig]     = field(default_factory=list)
     corporate_bridge: CorporateBridgeConfig = field(default_factory=CorporateBridgeConfig)
     mid_year_convention: bool      = True     # discount FCFFs at t−0.5 (standard practice)
+    # Baustein 7 B: Anteil des Wachstumswerts im Gordon-Endwert (1 = wie bisher, 0 = Endwert NOPAT/WACC)
+    tv_wachstumsanteil: float      = 1.0
 
     # ── Sampling method ───────────────────────────────────────────────
     sampling_method: SamplingMethod = SamplingMethod.PSEUDO_RANDOM
@@ -262,6 +264,8 @@ class SegmentEVDetail:
     ebitda:  np.ndarray | None = None   # (n, T)
     tv_num:  np.ndarray | None = None   # Gordon: Zähler, TV = tv_num / (r − tv_g)
     tv_g:    np.ndarray | None = None   # Gordon: ewiges Wachstum
+    tv_nopat: np.ndarray | None = None  # Gordon: NOPAT_(T+1) für den wachstumsneutralen Endwert NOPAT / r
+    tv_f:    float = 1.0                # Anteil des Wachstumswerts (gordon_tv)
     tv_abs:  np.ndarray | None = None   # Exit-Multiple: TV unabhängig von r
     forecast_years: int = 0
     mid_year: bool = True

@@ -57,7 +57,7 @@ def basisraten(panel: pd.DataFrame, t: int) -> pd.DataFrame:
     return outcomes(panel[panel.jahr <= t - 1], H_BASIS)
 
 
-def light_config(fall: pd.Series, ob: pd.DataFrame, t: int, n_sim: int = 2000) -> dict:
+def light_config(fall: pd.Series, ob: pd.DataFrame, t: int, n_sim: int = 2000, tv_f: float = 1.0) -> dict:
     """Ein-Segment-Bewertung (Mio. USD) aus dem 10-K t−1 und den Basisraten; Preis = Public Float, Aktien = 1."""
     bed = dict(sektor=fall.sektor, groesse=int(bucket([fall.umsatz], S_EDGES)[0]),
                g_start=int(bucket([fall.g_vj], G_EDGES)[0]) if np.isfinite(fall.g_vj) else None,
@@ -82,14 +82,17 @@ def light_config(fall: pd.Series, ob: pd.DataFrame, t: int, n_sim: int = 2000) -
     bridge = {**d("bridge_cc", FEST, 0.0), **d("bridge_cd", FEST, 8.0), **d("bridge_nd", FEST, fall.nettoschulden / 1e6),
               **d("bridge_sh", FEST, 1.0), **d("bridge_mi", FEST, 0.0), **d("bridge_pn", FEST, 0.0),
               **d("bridge_no", FEST, 0.0), **d("bridge_as", FEST, 0.0), "setup_ext_bridge": True}
-    return build_config(company=str(fall.cik), ccy="USD", kurs=fall.public_float / 1e6, stichtag=f"{t}-06-30",
-                        stand="Labor", basis=f"FY{t - 1}", bilanz=f"{t - 1}-12-31", segments=[seg], bridge=bridge,
-                        corr={}, quellen={}, qv={}, szenarien=[], kd=(KD_SPREAD, KD_TAX * 100), n_sim=n_sim)
+    cfg = build_config(company=str(fall.cik), ccy="USD", kurs=fall.public_float / 1e6, stichtag=f"{t}-06-30",
+                       stand="Labor", basis=f"FY{t - 1}", bilanz=f"{t - 1}-12-31", segments=[seg], bridge=bridge,
+                       corr={}, quellen={}, qv={}, szenarien=[], kd=(KD_SPREAD, KD_TAX * 100), n_sim=n_sim)
+    if tv_f != 1.0:                            # Baustein 7 B: Anteil des Wachstumswerts im Endwert
+        cfg.setdefault("ui_state", {}).setdefault("setup", {})["setup_tv_wachstumsanteil"] = tv_f
+    return cfg
 
 
-def bewerte(fall: pd.Series, ob: pd.DataFrame, t: int, rf: float, n_sim: int = 2000) -> dict:
+def bewerte(fall: pd.Series, ob: pd.DataFrame, t: int, rf: float, n_sim: int = 2000, tv_f: float = 1.0) -> dict:
     """Engine-Lauf und Kennzahlen eines Falls (Anteile, nicht %). *rf*: US-Treasury 3 J. am Stichtag."""
-    cfg = light_config(fall, ob, t, n_sim)
+    cfg = light_config(fall, ob, t, n_sim, tv_f)
     res = MonteCarloEngine(build_simulation_config(cfg)).run()
     preis = fall.public_float / 1e6
     r = implied_irr(res, preis)
@@ -106,6 +109,7 @@ def bewerte(fall: pd.Series, ob: pd.DataFrame, t: int, rf: float, n_sim: int = 2
             **{f"re_p{q}": float(np.percentile(r_e, q)) for q in (5, 25, 50, 75, 95)},
             "vorsprung": float(np.median(r_e) - etf), "wert_kurs_p50": float(np.median(wert) / preis),
             "am_rand": float(np.mean(r >= R_MAX - 1e-6)),
+            "tv_ev": float(np.median(det.pv_tv) / np.median(det.ev)),
             "cagr5_q": np.percentile(cagr5, CAGR_Q).round(5).tolist()}
 
 

@@ -151,6 +151,18 @@ def compute_terminal_value(
         return ebitda_last * exit_multiple
 
 
+def gordon_tv(num: np.ndarray, g: np.ndarray, r: np.ndarray,
+              nopat: np.ndarray | None = None, f: float = 1.0) -> np.ndarray:
+    """Gordon-Endwert num / (r − g); mit *f* < 1 Richtung wachstumsneutral gezogen (Baustein 7 B):
+    TV = NOPAT/r + f · (num/(r − g) − NOPAT/r). f = 0: Wachstum erzeugt keinen Wert (Rendite auf neues
+    Kapital = r), wirkt also auch, wenn der Endwert durch Investitionen unter r Wert vernichtet."""
+    tv = num / np.maximum(r - g, 1e-4)
+    if f == 1.0 or nopat is None:
+        return tv
+    neutral = nopat / np.maximum(r, 1e-4)
+    return neutral + f * (tv - neutral)
+
+
 # Keys of the faded value drivers, as used by ``terminal_params``.
 STEADY_STATE_KEYS = (
     "ebitda_margin", "da_pct_revenue", "tax_rate",
@@ -203,6 +215,7 @@ def compute_segment_ev(
     g_shock: np.ndarray | None = None,
     m_shock: np.ndarray | None = None,
     m_phi: float = 1.0,
+    tv_f: float = 1.0,
 ) -> "np.ndarray | SegmentEVDetail":
     """
     Full DCF valuation for a single segment.
@@ -215,6 +228,8 @@ def compute_segment_ev(
         Gordon Growth, TV = FCFF_{T+1} / (WACC − g) with FCFF_{T+1} at
         these targets (missing keys use the year-T value).  Without it
         the TV is FCFF_T · (1 + g) / (WACC − g) as before.
+    tv_f : float
+        Share of the growth value kept in a Gordon TV (``gordon_tv``); 1 = plain Gordon.
     mid_year_convention : bool
         If True, FCFFs are discounted at t−0.5 (cash flows assumed at
         mid-year).  The terminal value is always discounted at end of
@@ -272,7 +287,9 @@ def compute_segment_ev(
         if m_shock is not None:
             params["ebitda_margin"] = params["ebitda_margin"] + m_shock[:, -1] - tv_cut
         fcff_next = steady_state_fcff(revenue[:, -1], terminal_growth, params)
-        tv = fcff_next / np.maximum(wacc - terminal_growth, 1e-4)
+        ebit_n = revenue[:, -1] * (1.0 + terminal_growth) * (params["ebitda_margin"] - params["da_pct_revenue"])
+        nopat_next = ebit_n - np.maximum(ebit_n, 0.0) * params["tax_rate"]
+        tv = gordon_tv(fcff_next, terminal_growth, wacc, nopat_next, tv_f)
         tv_num, tv_abs = fcff_next, None
     else:
         cut = tv_cut * revenue[:, -1]                                      # EBITDA not carried
@@ -289,6 +306,12 @@ def compute_segment_ev(
         gordon = terminal_method == TerminalValueMethod.GORDON_GROWTH
         tv_num = fcff_t * (1.0 + terminal_growth) if gordon else None
         tv_abs = None if gordon else tv
+        nopat_next = None
+        if gordon and tv_f != 1.0:
+            da_t = da_pct_revenue[:, -1] if da_pct_revenue.ndim == 2 else da_pct_revenue
+            ebit_t = ebitda[:, -1] - cut - revenue[:, -1] * da_t
+            nopat_next = (ebit_t - np.maximum(ebit_t, 0.0) * tax_t) * (1.0 + terminal_growth)
+            tv = gordon_tv(tv_num, terminal_growth, wacc, nopat_next, tv_f)
     # Terminal value is always discounted at end of year T
     pv_tv = tv / np.power(1.0 + wacc, float(forecast_years))   # (n,)
 
@@ -303,6 +326,8 @@ def compute_segment_ev(
             tv_num=tv_num,
             tv_g=np.broadcast_to(terminal_growth, pv_fcff.shape) if tv_num is not None else None,
             tv_abs=tv_abs,
+            tv_nopat=nopat_next,
+            tv_f=tv_f,
             forecast_years=forecast_years,
             mid_year=mid_year_convention,
             base_revenue=float(base_revenue),

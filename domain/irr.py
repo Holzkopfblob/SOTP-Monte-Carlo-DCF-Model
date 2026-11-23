@@ -14,6 +14,8 @@ from __future__ import annotations
 
 import numpy as np
 
+from domain.valuation import gordon_tv
+
 R_MAX = 1.0        # 100 % p. a.; darüber gilt die Rendite als „≥ R_MAX“
 ITERATIONS = 60    # Bisektion: Intervall / 2^60 ⇒ weit unter 1 bp
 
@@ -24,7 +26,7 @@ def segment_ev_at(detail, r: np.ndarray) -> np.ndarray:
     exp = years - 0.5 if detail.mid_year else years
     pv_fcff = np.sum(detail.fcff / np.power((1.0 + r)[:, None], exp[None, :]), axis=1)
     if detail.tv_num is not None:
-        tv = detail.tv_num / np.maximum(r - detail.tv_g, 1e-4)
+        tv = gordon_tv(detail.tv_num, detail.tv_g, r, detail.tv_nopat, detail.tv_f)
     else:
         tv = detail.tv_abs
     return pv_fcff + tv / np.power(1.0 + r, float(detail.forecast_years))

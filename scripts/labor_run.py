@@ -33,6 +33,7 @@ def main() -> None:
     ap.add_argument("--jahre", default="2014-2020")
     ap.add_argument("--n-sim", type=int, default=2000)
     ap.add_argument("--limit", type=int, default=0)
+    ap.add_argument("--tv-f", type=float, default=None, help="Baustein 7 B: eigene Datei labor_bewertungen_f<x>.parquet")
     a = ap.parse_args()
     y0, y1 = (int(x) for x in a.jahre.split("-"))
     panel = pd.read_parquet(data_dir() / "panel.parquet")
@@ -40,7 +41,7 @@ def main() -> None:
     panel = panel.assign(sic=panel.cik.map(fetch_sic(panel[panel.umsatz >= 5e8].cik.unique())))
     lab = build_lab_panel()
     rf = rf_am_stichtag()
-    out = data_dir() / "labor_bewertungen.parquet"
+    out = data_dir() / ("labor_bewertungen.parquet" if a.tv_f is None else f"labor_bewertungen_f{a.tv_f:g}.parquet")
     done = pd.read_parquet(out) if out.exists() else pd.DataFrame()
     have = set(zip(done.cik, done.t)) if len(done) else set()
     rows = []
@@ -53,7 +54,7 @@ def main() -> None:
             if (int(fall.cik), t) in have:
                 continue
             try:
-                rows.append(bewerte(fall, ob, t, rf[t], a.n_sim))
+                rows.append(bewerte(fall, ob, t, rf[t], a.n_sim, 1.0 if a.tv_f is None else a.tv_f))
             except Exception as e:          # ein kaputter Fall stoppt nicht den Lauf
                 rows.append({"cik": int(fall.cik), "t": t, "name": fall["name"], "fehler": str(e)[:200]})
             if len(rows) % 100 == 0:

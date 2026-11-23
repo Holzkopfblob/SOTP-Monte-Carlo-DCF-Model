@@ -24,7 +24,7 @@ from domain.models import INTRA_PARAM_LABELS, CorporateBridgeConfig, Distributio
 SETUP_KEYS: list[str] = [
     "setup_n_sim", "setup_seed", "setup_n_seg",
     "setup_mid_year", "setup_ext_bridge",
-    "setup_sampling", "setup_corr_enable",
+    "setup_sampling", "setup_corr_enable", "setup_tv_wachstumsanteil",
 ]
 
 # Derived from CorporateBridgeConfig field names – single source of truth.
@@ -696,6 +696,7 @@ def simulation_config_from_state(state: dict):
         segments=[segment_config_from_state(state, i) for i in range(n_seg)],
         corporate_bridge=corporate_bridge_from_dists(bridge_dists_from_state(state)),
         mid_year_convention=bool(state.get("setup_mid_year", True)),
+        tv_wachstumsanteil=float(state.get("setup_tv_wachstumsanteil", 1.0)),
         sampling_method=SamplingMethod(
             state.get("setup_sampling", SamplingMethod.PSEUDO_RANDOM.value)),
         segment_correlation=segment_correlation_from_state(state, n_seg),
