@@ -1,9 +1,10 @@
 """Research-Index: hält die Firmen-Dossiers aktuell und listet fällige Termine.
 
 Ablage (Vault, $SOTP_RESEARCH): firmen.csv (Ticker = ID), fakten.csv (Ist-Zahlen je Quartal mit Quelle),
-termine.csv (Nachverfolgung), Firmen/<TICKER>.md (These, Auslöser, Entscheidungslog). Dieses Skript schreibt in
+termine.csv (Nachverfolgung), kandidaten.csv (wer als Nächstes), Firmen/<TICKER>.md (These, Auslöser, Entscheidungslog). Dieses Skript schreibt in
 jedem Dossier nur die Blöcke zwischen den Markern <!-- historie:start/end --> und <!-- termine:start/end -->
 (aus annahmen_register.csv bzw. termine.csv); alles andere im Dossier gehört dem Menschen.
+In Analyseplan.md schreibt es die Blöcke faellig, abdeckung und kandidaten.
 Für gehaltene Titel ohne Dossier legt es ein Gerüst an.
 
 Aufruf:  python scripts/research_index.py [--tage 21]
@@ -23,6 +24,7 @@ RESEARCH = Path(os.environ.get("SOTP_RESEARCH", FIN / "SOTP-Research"))
 REGISTER = Path(os.environ.get("SOTP_BEWERTUNGEN", FIN / "SOTP-Monte-Carlo-DCF_Bewertungen")) / "annahmen_register.csv"
 DEPOT = Path(os.environ.get("SOTP_DEPOT", FIN / "depot.json"))
 HOME = Path.home()
+ALT_TAGE = 120          # Bewertung älter ⇒ Hinweis im Analyseplan (≈ ein Quartal + Puffer)
 
 GERUEST = """# {firma} ({ticker})
 
@@ -103,6 +105,54 @@ def replace_block(text: str, name: str, body: str) -> str:
     return pat.sub(lambda m: m.group(1) + body + "\n" + m.group(2), text) if pat.search(text) else text
 
 
+def analyseplan(firmen: list[dict], termine: list[dict], register: list[dict], kandidaten: list[dict],
+                heute: date) -> dict[str, str]:
+    """Blöcke für Analyseplan.md: fällige Analysen (bewertete Firmen nach nächstem offenen Termin), Abdeckung je
+    Gruppe, offene Kandidaten nach Rang. Erledigt = Ticker steht in firmen.csv (nichts doppelt pflegen)."""
+    letzte = {}
+    for r in register:
+        letzte[r["firma"]] = max(letzte.get(r["firma"], ""), r["datum"])
+    offen = {}
+    for t in sorted((t for t in termine if t["status"] != "erledigt"), key=lambda t: t["datum"]):
+        offen.setdefault(t["ticker"], t)
+    zeilen = []
+    for f in firmen:
+        t, lz = offen.get(f["ticker"]), letzte.get(f["firma"], "")
+        hinweis = []
+        if not t:
+            hinweis.append("⚠ kein Termin")
+        elif date.fromisoformat(t["datum"]) < heute:
+            hinweis.append("**überfällig**")
+        if lz and (heute - date.fromisoformat(lz)).days > ALT_TAGE:
+            hinweis.append(f"⚠ Bewertung > {ALT_TAGE} Tage")
+        zeilen.append((t["datum"] if t else "9999", f"| {t['datum'] if t else '–'} | {f['ticker']} | {f['firma']} | "
+                       f"{f['gruppe'] or '–'} | {(t['ereignis'] + ' (' + t['status'] + ')') if t else '–'} | {lz} | "
+                       f"{' '.join(hinweis)} |"))
+    faellig = "\n".join(["| Nächste Analyse | Ticker | Firma | Gruppe | Anlass | Letzte Bewertung | Hinweis |",
+                         "|---|---|---|---|---|---|---|"] + [z for _, z in sorted(zeilen)])
+
+    bewertet = {f["ticker"] for f in firmen}
+    offen_k = sorted((k for k in kandidaten if k["ticker"] not in bewertet), key=lambda k: int(k["rang"]))
+    gruppen: dict[str, list[int]] = {}
+    for f in firmen:
+        if f["gruppe"]:
+            gruppen.setdefault(f["gruppe"], [0, 0])[0] += 1
+    for k in offen_k:
+        gruppen.setdefault(k["gruppe"], [0, 0])[1] += 1
+    abdeckung = "\n".join(["| Gruppe | bewertet | offene Kandidaten |", "|---|---|---|"] + [
+        f"| {g} | {b or '**0**'} | {o} |" for g, (b, o) in sorted(gruppen.items(), key=lambda x: (x[1][0], x[0]))])
+
+    def ab(k):
+        s = " ".join(x for x in (f"ab {k['ab']}" if k["ab"] else "", k["sperre"]) if x)
+        return s or "–"
+    kand = "\n".join([f"{len(kandidaten) - len(offen_k)} von {len(kandidaten)} erledigt, {len(offen_k)} offen.", "",
+                      "| Rang | Ticker | Firma | Gruppe | Branche | Quelle | Sperre | Warum |",
+                      "|---|---|---|---|---|---|---|---|"] + [
+        f"| {k['rang']} | {k['ticker']} | {k['firma']} | {k['gruppe']} | {k['branche']} | {k['quelle']} | {ab(k)} | "
+        f"{k['warum']} |" for k in offen_k])
+    return {"faellig": faellig, "abdeckung": abdeckung, "kandidaten": kand}
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--tage", type=int, default=21)
@@ -124,6 +174,14 @@ def main() -> None:
         path.write_text(text, encoding="utf-8")
         if f.get("analyseordner") and not (HOME / f["analyseordner"]).exists():
             print(f"⚠ {f['ticker']}: Analyseordner fehlt: {f['analyseordner']}")
+
+    plan = RESEARCH / "Analyseplan.md"
+    if plan.exists():
+        text = plan.read_text(encoding="utf-8")
+        for name, body in analyseplan(firmen, termine, register, _read(RESEARCH / "kandidaten.csv", ";"),
+                                      date.today()).items():
+            text = replace_block(text, name, body)
+        plan.write_text(text, encoding="utf-8")
 
     known = {f["ticker"] for f in firmen}
     for t in held - known:

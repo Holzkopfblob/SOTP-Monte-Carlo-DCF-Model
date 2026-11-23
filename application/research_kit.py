@@ -36,7 +36,18 @@ FEST, PERT, NORM, TRI = ("Fest (Deterministisch)", "PERT-Verteilung", "Normalver
 FADE = "Fade-Modell (g konvergiert zum Terminal-Wachstum)"
 GORDON = "Gordon Growth Model (Ewige Rente)"
 IC = [list(r) for r in DEFAULT_INTRA_PARAM_CORR]
-ERP = 4.23  # Damodaran Mature-Market-ERP, Stand 05.01.2026 [primär geprüft]
+def _erp_aktuell(rueckfall: float = 4.23) -> float:
+    """Implizite ERP (Damodaran, monatlich) in %, wie die Messlatte: letzter Abruf in <SOTP_DATA>/erp.json (schreiben
+    App und depot_run). Entscheid 23.11.2026: rf ist je Bewertung tagesaktuell, also auch die ERP; Stand steht im
+    WACC-Text jeder Bewertung. Rückfall 4,23 % = Damodaran 05.01.2026."""
+    try:
+        f = Path(os.environ.get("SOTP_DATA", r"C:\Users\westphal\Documents\Holzkopf\05_PRIVAT\Finanzen\sotp-daten"))
+        return round(json.loads((f / "erp.json").read_text(encoding="utf-8"))["erp"] * 100, 2)
+    except (OSError, KeyError, ValueError):
+        return rueckfall
+
+
+ERP = _erp_aktuell()
 
 
 # ── Bausteine der Konfiguration ──────────────────────────────────────────────────────────────────────────
