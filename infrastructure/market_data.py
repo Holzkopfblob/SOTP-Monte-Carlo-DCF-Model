@@ -28,11 +28,11 @@ def fetch_closes(tickers: list[str], years: int = 3) -> pd.DataFrame:
 
 
 # US-Titel ⇒ deutscher Handelsplatz (Yahoo, EUR), geprüft 23.11.2026 gegen US-Schluss/EURUSD (±5 %).
-# ponytail: feste Liste, neue US-Firma hier nachtragen (HON, XOM nach Holding-Umbau: kein deutscher Yahoo-Ticker gefunden; NEE/DUK geprüft 29.11.).
+# ponytail: feste Liste, neue US-Firma hier nachtragen (HON, XOM nach Holding-Umbau: kein deutscher Yahoo-Ticker gefunden; NEE/DUK geprüft 29.11.; ADRs mit Verhältnis ≠ 1 wie SHEL 1:2, BP 1:6, BHP 1:2 NICHT eintragen – overlay kennt kein Verhältnis).
 DE_LISTING = {"GOOGL": "ABEA.DE", "VZ": "BAC.DE", "CHKP": "CPW.F", "NVDA": "NVD.DE", "JNJ": "JNJ.DE",
               "IBM": "IBM.DE", "ARW": "ARW.F", "TMUS": "TM5.DE", "T": "SOBA.DE", "MSFT": "MSF.DE", "PG": "PRG.DE",
               "GM": "8GM.DE", "F": "FMC1.DE", "TTE": "TOTB.DE", "GEV": "Y5C.DE", "AMZN": "AMZ.DE", "META": "FB2A.DE",
-              "ANT": "1ANT.DE", "FCX": "FPMB.DE", "BKNG": "PCE1.DE", "LIN": "LIN.DE", "MDT": "2M6.DE", "UNH": "UNH.DE", "MCD": "MDO.DE", "UNP": "UNP.DE", "CVX": "CHV.DE", "SHEL": "R6C0.DE", "LLY": "LLY.DE", "AVGO": "1YD.DE", "NEE": "FP3.DE", "DUK": "D2MN.DE"}
+              "ANT": "1ANT.DE", "FCX": "FPMB.DE", "BKNG": "PCE1.DE", "LIN": "LIN.DE", "MDT": "2M6.DE", "UNH": "UNH.DE", "MCD": "MDO.DE", "UNP": "UNP.DE", "CVX": "CHV.DE", "LLY": "LLY.DE", "AVGO": "1YD.DE", "NEE": "FP3.DE", "DUK": "D2MN.DE"}
 
 
 def overlay_de(df: pd.DataFrame, de: dict[str, str], de_closes: pd.DataFrame | None = None) -> pd.DataFrame:
