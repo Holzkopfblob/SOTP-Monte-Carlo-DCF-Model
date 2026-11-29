@@ -103,6 +103,9 @@ def check(depot_path: Path, today: date | None = None) -> tuple[list[str], list[
             fehler.append(f"firmen.csv {t}: Gruppe „{r['gruppe']}“ ≠ Depot „{p.get('gruppe')}“")
         if r["analyseordner"] and not (DOCS / r["analyseordner"].removeprefix("Documents/")).is_dir():
             fehler.append(f"firmen.csv {t}: Analyseordner fehlt ({r['analyseordner']})")
+    for t in fm:
+        if not (FIN / "SOTP-Research" / "Firmen" / f"{t}.md").is_file():
+            fehler.append(f"Dossier fehlt: Firmen/{t}.md")
     depot_t = {p["ticker"] for p in pos}
     for t in fm:
         if t not in depot_t:
