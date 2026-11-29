@@ -18,7 +18,7 @@ from presentation.pages.dcf_sections.builders import build_tail_risk_metrics
 
 def render_tail_risk_section(results) -> None:
     """Show VaR, CVaR, tail ratio and percentile convergence chart."""
-    st.subheader("⚠️ Tail-Risiko & Perzentil-Konvergenz")
+    st.subheader("Tail-Risiko & Perzentil-Konvergenz")
     st.caption(
         "Value-at-Risk (VaR) und Conditional VaR (CVaR) quantifizieren "
         "das Downside-Risiko. Die Perzentil-Konvergenz zeigt, ob P5/P50/P95 "
@@ -50,8 +50,8 @@ $$\text{CVaR}_\alpha = \mathbb{E}[X \mid X \leq \text{VaR}_\alpha]$$
         tr1.metric("VaR 5 % (Equity)", mio(var_val))
         tr2.metric("CVaR 5 % (Equity)", mio(cvar_val))
         if tail_ratio is not None and tail_ratio != 0:
-            label = ("🟢 kurzer linker Rand" if tail_ratio > 0.85
-                     else "🟡 mittlerer Rand" if tail_ratio > 0.70 else "🔴 schwerer linker Rand")
+            label = ("kurzer linker Rand" if tail_ratio > 0.85
+                     else "mittlerer Rand" if tail_ratio > 0.70 else "schwerer linker Rand")
             tr3.metric("Tail Ratio", num(tail_ratio, 3), delta=label, delta_color="off", delta_arrow="off")
         else:
             tr3.metric("Tail Ratio", "n/a")
@@ -82,7 +82,7 @@ def render_economic_profit_section(results, config=None) -> None:
     if not seg_ep:
         return
 
-    st.subheader("💰 Economic Profit (EVA) je Segment")
+    st.subheader("Economic Profit (EVA) je Segment")
     st.caption(
         "Der Economic Profit zeigt, ob ein Segment mehr Rendite erwirtschaftet "
         "als die Kapitalkosten betragen. EP < 0 bedeutet Wertvernichtung."
@@ -125,7 +125,7 @@ $$\text{EP} \approx \text{Revenue} \times [(\text{EBITDA\%} - \text{D\&A\%}) \ti
 
 def render_margin_of_safety_section(results) -> None:
     """Interactive MoS analysis with market price input."""
-    st.subheader("🛡️ Margin-of-Safety Analyse")
+    st.subheader("Margin-of-Safety Analyse")
     st.caption(
         "Vorbelegt mit dem Kurs bei Recherche; ein anderer Kauf- oder Marktkurs zeigt Unterbewertungs-"
         "Wahrscheinlichkeit, Potenzial und Kaufkurs mit Sicherheitsmarge."

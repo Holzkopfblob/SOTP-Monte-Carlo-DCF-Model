@@ -8,7 +8,7 @@ import streamlit as st
 
 def render_setup_correlation_section(n_segments: int) -> list[list[float]] | None:
     """Render cross-segment correlation controls and return matrix if valid."""
-    st.subheader("🔗 Segment-Korrelation (Cross-Segment)")
+    st.subheader("Segment-Korrelation (Cross-Segment)")
     st.caption("Optional: koppelt Segment-Entwicklungen über eine Gauss-Copula.")
 
     segment_correlation: list[list[float]] | None = None
@@ -65,7 +65,7 @@ def render_setup_correlation_section(n_segments: int) -> list[list[float]] | Non
         eigvals = np.linalg.eigvalsh(corr_arr)
         if np.any(eigvals < -1e-8):
             st.warning(
-                "⚠️ Die Matrix ist nicht positiv semi-definit. Reduzieren Sie starke Korrelationen (insb. nahe ±1), bis die Warnung verschwindet."
+                "Die Matrix ist nicht positiv semi-definit. Reduzieren Sie starke Korrelationen (insb. nahe ±1), bis die Warnung verschwindet."
             )
         else:
             segment_correlation = corr_values

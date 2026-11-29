@@ -33,7 +33,7 @@ def render_key_metrics_section(results) -> None:
 
 def render_descriptive_stats_section(results) -> None:
     """Render descriptive statistics dataframe section."""
-    st.subheader("📊 Deskriptive Statistiken")
+    st.subheader("Deskriptive Statistiken")
     stats_df = build_stats_table(results)
     st.caption("Beträge in Mio., Preis je Aktie in Berichtswährung; Schiefe, Kurtosis und CV dimensionslos.")
     st.dataframe(

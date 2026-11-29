@@ -3,7 +3,9 @@
 from .base import (
     configure_page,
     inject_global_styles,
+    page_header,
     render_app_header,
+    render_stepper,
 )
 from .insights import (
     render_driver_cards,
@@ -20,6 +22,8 @@ __all__ = [
     "configure_page",
     "inject_global_styles",
     "render_app_header",
+    "page_header",
+    "render_stepper",
     "render_empty_state",
     "render_warning_state",
     "render_success_state",

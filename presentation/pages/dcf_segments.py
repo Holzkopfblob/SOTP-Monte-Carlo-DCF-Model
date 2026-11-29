@@ -100,7 +100,7 @@ def render_segments(container, n_segments: int) -> list[SegmentConfig]:
                              "0.3 = langsam, 0.5 = mittel, 1.0+ = schnell.",
                     )
                     st.caption(
-                        "💡 Das initiale Wachstum (unten) fällt exponentiell zum "
+                        "Das initiale Wachstum (unten) fällt exponentiell zum "
                         "langfristigen Wachstum ab. Die Vorschau zeigt den resultierenden Pfad."
                     )
 
@@ -144,7 +144,7 @@ def render_segments(container, n_segments: int) -> list[SegmentConfig]:
 
                 if growth_mode == RevenueGrowthMode.FADE:
                     enable_param_fade = st.checkbox(
-                        "📉 Parameter-Fade für Margen / Quoten aktivieren",
+                        "Parameter-Fade für Margen / Quoten aktivieren",
                         value=False, key=f"seg_{i}_param_fade",
                         help="Wenn aktiv, konvergieren EBITDA-Marge, D&A, Steuer, "
                              "CAPEX und NWC ebenfalls exponentiell zu einem "
@@ -153,7 +153,7 @@ def render_segments(container, n_segments: int) -> list[SegmentConfig]:
                     )
                     if enable_param_fade:
                         st.caption(
-                            "💡 Geben Sie die langfristigen Zielwerte ein. "
+                            "Geben Sie die langfristigen Zielwerte ein. "
                             "Die Parameter faden mit derselben Geschwindigkeit (λ) "
                             "wie das Umsatzwachstum."
                         )
@@ -329,7 +329,7 @@ def render_segments(container, n_segments: int) -> list[SegmentConfig]:
                     eigvals = np.linalg.eigvalsh(corr_arr)
                     if np.any(eigvals < -1e-8):
                         st.warning(
-                            "⚠️ Die Matrix ist nicht positiv semi-definit. Verringern Sie extreme Korrelationen (nahe ±1), bis die Matrix gültig ist."
+                            "Die Matrix ist nicht positiv semi-definit. Verringern Sie extreme Korrelationen (nahe ±1), bis die Matrix gültig ist."
                         )
                 # Same conversion as headless runs (config_io) – the widgets
                 # above have written their values into the session state.

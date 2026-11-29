@@ -9,7 +9,7 @@ from domain.models import SamplingMethod
 
 def render_setup_simulation_section() -> dict:
     """Render global simulation controls and return normalized values."""
-    st.subheader("⚙️ Simulations-Setup")
+    st.subheader("Simulations-Setup")
     st.caption("Definieren Sie Umfang, Reproduzierbarkeit und Sampling der Monte-Carlo-Simulation.")
 
     st.markdown("##### Umfang")
@@ -49,7 +49,7 @@ def render_setup_simulation_section() -> dict:
     _ = col_d
     st.markdown("")
     mid_year_conv = st.checkbox(
-        "⏱️ Mid-Year Convention aktiv",
+        "Mid-Year Convention aktiv",
         value=True, key="setup_mid_year",
         help="Diskontiert FCFFs zur Jahresmitte (t−0,5) statt zum Jahresende. "
              "Standardpraxis bei DCF-Bewertungen, da Cashflows unterjährig anfallen.",

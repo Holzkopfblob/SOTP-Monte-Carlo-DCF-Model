@@ -117,7 +117,7 @@ def render_distribution_input(
             key=f"{key_prefix}_n_sig", format=fmt,
         )
         if sigma <= 0:
-            st.warning("⚠️ Standardabweichung σ muss > 0 sein. Wert wird auf Minimum gesetzt.")
+            st.warning("Standardabweichung σ muss > 0 sein. Wert wird auf Minimum gesetzt.")
 
     elif dist_type == DistributionType.LOGNORMAL:
         st.caption(
@@ -135,9 +135,9 @@ def render_distribution_input(
             key=f"{key_prefix}_ln_sig", format=fmt,
         )
         if mu_disp <= 0:
-            st.warning("⚠️ Lognormalverteilung erfordert einen positiven Mittelwert.")
+            st.warning("Lognormalverteilung erfordert einen positiven Mittelwert.")
         if sig_disp <= 0:
-            st.warning("⚠️ Standardabweichung muss > 0 sein.")
+            st.warning("Standardabweichung muss > 0 sein.")
 
     elif dist_type == DistributionType.TRIANGULAR:
         c1, c2, c3 = st.columns(3)
@@ -145,16 +145,16 @@ def render_distribution_input(
         mo = c2.number_input("Mode", value=d, key=f"{key_prefix}_tri_mo", format=fmt)
         hi = c3.number_input("Max", value=d * 1.2, key=f"{key_prefix}_tri_hi", format=fmt)
         if lo >= hi:
-            st.warning("⚠️ Min muss kleiner als Max sein. Werte werden automatisch korrigiert.")
+            st.warning("Min muss kleiner als Max sein. Werte werden automatisch korrigiert.")
         if mo < lo or mo > hi:
-            st.warning("⚠️ Mode sollte zwischen Min und Max liegen. Wird auf den gültigen Bereich geklammert.")
+            st.warning("Mode sollte zwischen Min und Max liegen. Wird auf den gültigen Bereich geklammert.")
 
     elif dist_type == DistributionType.UNIFORM:
         c1, c2 = st.columns(2)
         lo = c1.number_input("Min", value=d * 0.8, key=f"{key_prefix}_uni_lo", format=fmt)
         hi = c2.number_input("Max", value=d * 1.2, key=f"{key_prefix}_uni_hi", format=fmt)
         if lo >= hi:
-            st.warning("⚠️ Min muss kleiner als Max sein. Werte werden automatisch korrigiert.")
+            st.warning("Min muss kleiner als Max sein. Werte werden automatisch korrigiert.")
 
     elif dist_type == DistributionType.PERT:
         c1, c2, c3 = st.columns(3)
@@ -162,9 +162,9 @@ def render_distribution_input(
         mo = c2.number_input("Mode", value=d, key=f"{key_prefix}_pert_mo", format=fmt)
         hi = c3.number_input("Max", value=d * 1.3, key=f"{key_prefix}_pert_hi", format=fmt)
         if lo >= hi:
-            st.warning("⚠️ Min muss kleiner als Max sein. Werte werden automatisch korrigiert.")
+            st.warning("Min muss kleiner als Max sein. Werte werden automatisch korrigiert.")
         if mo < lo or mo > hi:
-            st.warning("⚠️ Mode sollte zwischen Min und Max liegen. Wird auf den gültigen Bereich geklammert.")
+            st.warning("Mode sollte zwischen Min und Max liegen. Wird auf den gültigen Bereich geklammert.")
 
     return dist_config_from_state(st.session_state, key_prefix, d, is_percentage)
 
@@ -201,7 +201,7 @@ def render_info_box(key: str) -> None:
 def render_info_boxes(*keys: str) -> None:
     """Several explanations in ONE collapsed expander with a tab each (instead of a stack of expanders)."""
     titles = [_INFO_REGISTRY[k][0].removeprefix("ℹ️ ") for k in keys]
-    with st.expander("📘 Grundlagen: " + " · ".join(_INFO_SHORT.get(k, k) for k in keys)):
+    with st.expander("Grundlagen: " + " · ".join(_INFO_SHORT.get(k, k) for k in keys)):
         for tab, k in zip(st.tabs(titles), keys):
             with tab:
                 st.markdown(_INFO_REGISTRY[k][1]())

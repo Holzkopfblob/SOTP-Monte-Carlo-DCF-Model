@@ -49,7 +49,7 @@ def render_simulation(
     with container:
         st.header("Monte-Carlo-Simulation starten")
         st.caption("Prüfen Sie die Zusammenfassung und starten Sie dann die Berechnung. "
-                   "Danach öffnen sich automatisch die **📈 Ergebnisse**.")
+                   "Danach öffnen sich automatisch die **Ergebnisse**.")
 
         st.info(
             f"**{n_segments} {'Segment' if n_segments == 1 else 'Segmente'}** · "
@@ -77,14 +77,14 @@ def render_simulation(
         run_col1, run_col2, run_col3 = st.columns([1, 2, 1])
         with run_col2:
             run_button = st.button(
-                "🚀 Simulation starten",
+                "Simulation starten",
                 type="primary",
                 width="stretch",
             )
 
         if run_button:
             if not segment_configs:
-                st.error("Es sind keine Segmente konfiguriert. Gehen Sie zu **🏢 Segmente** und ergänzen Sie mindestens ein Segment.")
+                st.error("Es sind keine Segmente konfiguriert. Gehen Sie zu **Segmente** und ergänzen Sie mindestens ein Segment.")
             else:
                 # Same bridge assembly as headless runs (config_io)
                 config = SimulationConfig(

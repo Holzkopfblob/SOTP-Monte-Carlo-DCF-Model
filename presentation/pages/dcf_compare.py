@@ -13,6 +13,7 @@ from application.scenario_service import named_steps_for, version_date, walk
 from infrastructure.config_io import diff_configs
 from presentation.charts import valuation_timeline
 from presentation.format import num
+from presentation.layout.base import page_header
 
 _METRICS = {
     "preis_je_aktie": "Preis je Aktie",
@@ -48,7 +49,7 @@ def _load_versions(files) -> list[tuple[str, dict]]:
 def render_compare(container) -> None:
     """Render the version comparison view (independent of the wizard)."""
     with container:
-        st.header("🔍 Versionsvergleich")
+        page_header("Versionsvergleich", eyebrow="Bewertung über die Zeit")
         st.caption(
             "Jede gespeicherte Konfiguration ist ein Zeitpunkt: Annahmen, Quellen "
             "und – wenn vor dem Speichern simuliert wurde – das Ergebnis. "
@@ -66,7 +67,7 @@ def render_compare(container) -> None:
         labels = list(cfgs)
 
         # ── Results over time ─────────────────────────────────────────
-        st.subheader("📈 Ergebnis über die Zeit")
+        st.subheader("Ergebnis über die Zeit")
         with_result = [(lbl, c) for lbl, c in versions if c.get("ergebnis")]
         if not with_result:
             st.info(
@@ -102,7 +103,7 @@ def render_compare(container) -> None:
                 st.caption(f"{len(versions) - len(with_result)} Datei(en) ohne gespeichertes Ergebnis nicht im Chart.")
 
         # ── Assumption diff ───────────────────────────────────────────
-        st.subheader("🧾 Was hat sich an den Annahmen geändert?")
+        st.subheader("Was hat sich an den Annahmen geändert?")
         c1, c2 = st.columns(2)
         old_lbl = c1.selectbox("Alt", labels, index=len(labels) - 2, key="compare_old")
         new_lbl = c2.selectbox("Neu", labels, index=len(labels) - 1, key="compare_new")
@@ -119,7 +120,7 @@ def render_compare(container) -> None:
             st.dataframe(df, width="stretch", hide_index=True)
 
         # ── Walk old → new ────────────────────────────────────────────
-        st.subheader("🪜 Überleitung: Woher kommt die Wertänderung?")
+        st.subheader("Überleitung: Woher kommt die Wertänderung?")
         named = named_steps_for(cfgs[old_lbl], cfgs[new_lbl])
         st.caption(
             "Rechnet die alte Version auf dem heutigen Modell und ändert dann Schritt für Schritt bis zur "
@@ -146,6 +147,6 @@ def render_compare(container) -> None:
 
         verz = cfgs[new_lbl].get("quellenverzeichnis")
         if verz:
-            with st.expander("📚 Quellenverzeichnis der neuen Version"):
+            with st.expander("Quellenverzeichnis der neuen Version"):
                 for key, ref in verz.items():
                     st.markdown(f"**[{key}]** {ref}")

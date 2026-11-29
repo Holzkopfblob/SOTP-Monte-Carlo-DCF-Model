@@ -49,7 +49,7 @@ def render_scenarios_section() -> None:
     passthrough = st.session_state.setdefault("cfg_passthrough", {})
     meta = passthrough.setdefault("metadata", {})
 
-    st.subheader("🎯 Szenarien")
+    st.subheader("Szenarien")
     with st.expander("ℹ️ Wie schreibe ich ein Szenario?", expanded=False):
         st.markdown(_HELP)
     # The editor gets a stable input, built once per loaded definition set (never its own
@@ -101,7 +101,7 @@ def render_scenarios_section() -> None:
         } for r in res["zeilen"]], hide_index=True, width="stretch")
 
     st.divider()
-    st.subheader("🔁 Reverse DCF: Was der Kurs voraussetzt")
+    st.subheader("Reverse DCF: Was der Kurs voraussetzt")
     state = _model_state()
     c1, c2, c3, c4 = st.columns([2, 1, 1, 1])
     preset = c1.selectbox("Hebel", [*PRESETS, "Freies Muster"], key="rdcf_preset")

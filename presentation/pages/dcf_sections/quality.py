@@ -20,7 +20,7 @@ from presentation.pages.dcf_sections.builders import build_quality_payload
 
 def render_checks_section(results, config) -> None:
     """Plausibility checks (prompt checks 4, 5, 6, 7, 9, 11) as one table."""
-    st.subheader("🧾 Plausibilitäts-Checks")
+    st.subheader("Plausibilitäts-Checks")
     st.caption("Automatische Checks aus dem Research-Prompt. ⚠️/❌ heißt: Annahme prüfen oder "
                "die Abweichung im Bericht begründen. Schwellen stehen in `domain/checks.py`.")
     meta = st.session_state.setdefault("cfg_passthrough", {}).setdefault("metadata", {})
@@ -46,7 +46,7 @@ def render_checks_section(results, config) -> None:
     if kurs and results.segment_cashflows:
         from domain.irr import irr_summary
         s = irr_summary(results, float(kurs), 0.0)
-        st.caption(f"📈 Implizite Rendite der Cashflows zum Kurs {num(float(kurs), 2)} (v3): P5 {pct(s['p5'])} · "
+        st.caption(f"Implizite Rendite der Cashflows zum Kurs {num(float(kurs), 2)} (v3): P5 {pct(s['p5'])} · "
                    f"**P50 {pct(s['p50'])}** · P95 {pct(s['p95'])}"
                    + (f" · {pct(s['anteil_am_rand'], 0)} der Szenarien ≥ 100 % (Bridge > Börsenwert?)"
                       if s["anteil_am_rand"] > 0 else ""))
@@ -84,7 +84,7 @@ def render_tv_ev_section(results) -> None:
     if not tv_ev_ratios:
         return
 
-    st.subheader("🔍 TV / EV-Zerlegung")
+    st.subheader("TV / EV-Zerlegung")
     st.caption(
         "Anteil des Terminal Values am Enterprise Value je Segment. "
         "Werte **> 70 %** deuten darauf hin, dass die Bewertung stark "
@@ -134,7 +134,7 @@ def render_quality_section(results) -> None:
     if not score:
         return
 
-    st.subheader("🏅 Bewertungsqualität")
+    st.subheader("Bewertungsqualität")
     st.caption(
         "Composite-Score (0 – 100) aggregiert vier Dimensionen: "
         "TV/EV-Risiko, Konvergenz, Sensitivitäts-Diversifikation, "
@@ -174,7 +174,7 @@ def render_roic_section(results, config) -> None:
     if not results.segment_implied_roic:
         return
 
-    st.subheader("📊 Implied ROIC & Reinvestitionsrate")
+    st.subheader("Implied ROIC & Reinvestitionsrate")
     st.caption(
         "Implizierter Return on Invested Capital, abgeleitet aus den "
         "Modellannahmen (Marge, CAPEX, NWC, Wachstum). "

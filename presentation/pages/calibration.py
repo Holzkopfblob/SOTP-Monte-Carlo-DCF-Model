@@ -19,6 +19,7 @@ from domain.calibration import summarize, verdict
 from infrastructure.market_data import fetch_closes
 from presentation.charts.calibration import interval_chart, pit_histogram
 from presentation.format import num, pct
+from presentation.layout.base import page_header
 
 
 @st.cache_data(show_spinner=False)
@@ -34,7 +35,7 @@ def _prices(tickers: tuple[str, ...]) -> dict[str, float]:
 
 def render_calibration(container) -> None:
     with container:
-        st.markdown("## 🎯 Treffsicherheit")
+        page_header("Treffsicherheit", eyebrow="Kalibrierung · Prognose gegen Ist")
         st.caption("Jede Bewertung ist eine Wahrscheinlichkeitsaussage. Hier wird geprüft, ob „90 % sicher“ "
                    "auch 90 % bedeutet: Quantil-Rang (PIT) des später realisierten Werts in der damaligen Verteilung.")
         depot = load_depot(os.environ.get("SOTP_DEPOT", "depot.json"))
@@ -65,7 +66,7 @@ def render_calibration(container) -> None:
                        f"**{num(factor, 1)}×** breiter sein (bei n = {len(ok)} nur Tendenz).")
         st.info(lesart, icon="📏")
 
-        t1, t2, t3 = st.tabs(["📊 Prognose gegen Ist", "📈 Rang-Verteilung", "🧭 Konvergenz Kurs → Wert"])
+        t1, t2, t3 = st.tabs(["Prognose gegen Ist", "Rang-Verteilung", "Konvergenz Kurs → Wert"])
         with t1:
             if len(ok):
                 st.plotly_chart(interval_chart(ok), width="stretch", config={"displayModeBar": False})

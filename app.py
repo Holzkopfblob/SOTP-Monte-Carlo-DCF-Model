@@ -27,7 +27,9 @@ from infrastructure.config_io import apply_config, collect_config, parse_config_
 from presentation.layout.base import (
     configure_page,
     inject_global_styles,
+    page_header,
     render_app_header,
+    render_stepper,
 )
 from presentation.format import num
 from presentation.pages.dcf_compare import render_compare
@@ -46,7 +48,7 @@ from presentation.theme.tokens import METRIC_BORDER_COLOR_DCF
 
 configure_page(
     page_title="SOTP Monte-Carlo DCF",
-    page_icon="📊",
+    page_icon=":material/stacked_line_chart:",
 )
 inject_global_styles(metric_border_color=METRIC_BORDER_COLOR_DCF)
 
@@ -126,19 +128,16 @@ _preserve_config_widget_state()
 # Title & sidebar
 # ══════════════════════════════════════════════════════════════════════════
 
-render_app_header(
-    title="📊 SOTP Monte-Carlo DCF",
-    caption=(
-        "Stochastische Unternehmensbewertung · FCFF-Ansatz · "
-        "Vektorisierte Simulation"
-    ),
-)
+_VIEWS = {
+    "Bewertung": ":material/calculate: Bewertung",
+    "Versionsvergleich": ":material/difference: Versionsvergleich",
+    "Portfolio": ":material/account_balance_wallet: Portfolio",
+    "Treffsicherheit": ":material/target: Treffsicherheit",
+}
 
 with st.sidebar:
-    view = st.radio(
-        "Ansicht", ["🧮 Bewertung", "🔍 Versionsvergleich", "💼 Portfolio", "🎯 Treffsicherheit"],
-        key="app_view", label_visibility="collapsed",
-    )
+    render_app_header(title="SOTP Monte-Carlo", caption="DCF · FCFF · Szenarien")
+    view = st.radio("Ansicht", list(_VIEWS), format_func=_VIEWS.get, key="app_view", label_visibility="collapsed")
     meta = (st.session_state.get("cfg_passthrough") or {}).get("metadata") or {}
 
 
@@ -157,7 +156,7 @@ def _render_valuation_sidebar() -> None:
         )
 
     # Research import first – it is where every valuation starts.
-    with st.expander("📋 Research-Ergebnis einfügen", expanded=not meta):
+    with st.expander("Research-Ergebnis einfügen", icon=":material/content_paste:", expanded=not meta):
         pasted = st.text_area(
             "LLM-Antwort", key="config_paste", height=160,
             label_visibility="collapsed",
@@ -183,15 +182,15 @@ def _render_valuation_sidebar() -> None:
         st.caption("Noch keine Simulation durchgeführt.")
 
     st.divider()
-    st.subheader("💾 Speichern / Laden")
+    st.markdown("##### Speichern / Laden")
     save_name = st.text_input(
         "Modellname", value=str(meta.get("company") or "SOTP_Modell").replace(" ", "_"),
         help="Dateiname für den JSON-Export. Mit Simulationsergebnis gespeichert "
-             "wird die Datei zum vergleichbaren Zeitpunkt im 🔍 Versionsvergleich.",
+             "wird die Datei zum vergleichbaren Zeitpunkt im Versionsvergleich.",
     )
     cfg_json = json.dumps(_collect_config(), indent=2, ensure_ascii=False)
     st.download_button(
-        "⬇️ Konfiguration speichern",
+        "Konfiguration speichern", icon=":material/download:",
         data=cfg_json,
         file_name=f"{save_name}_{datetime.now():%Y%m%d_%H%M}.json",
         mime="application/json",
@@ -201,7 +200,7 @@ def _render_valuation_sidebar() -> None:
         "Konfiguration laden (.json)", type=["json"],
     )
     if uploaded_cfg is not None:
-        if st.button("⬆️ Konfiguration anwenden", width="stretch", type="primary"):
+        if st.button("Konfiguration anwenden", icon=":material/upload:", width="stretch", type="primary"):
             try:
                 _apply_config(parse_config_text(uploaded_cfg.getvalue().decode("utf-8")))
             except ValueError as e:
@@ -209,12 +208,12 @@ def _render_valuation_sidebar() -> None:
 
     verz = (st.session_state.get("cfg_passthrough") or {}).get("quellenverzeichnis")
     if verz:
-        with st.expander("📚 Quellenverzeichnis"):
+        with st.expander("Quellenverzeichnis", icon=":material/menu_book:"):
             for ref_key, ref in verz.items():
                 st.markdown(f"**[{ref_key}]** {ref}")
 
 
-if view == "🧮 Bewertung":
+if view == "Bewertung":
     with st.sidebar:
         _render_valuation_sidebar()
 
@@ -234,13 +233,13 @@ if "wizard_setup" not in st.session_state:
 if "wizard_segments" not in st.session_state:
     st.session_state.wizard_segments = None
 
-if view == "🔍 Versionsvergleich":
+if view == "Versionsvergleich":
     render_compare(st.container())
     st.stop()
-if view == "💼 Portfolio":
+if view == "Portfolio":
     render_portfolio(st.container())
     st.stop()
-if view == "🎯 Treffsicherheit":
+if view == "Treffsicherheit":
     render_calibration(st.container())
     st.stop()
 
@@ -250,10 +249,10 @@ if view == "🎯 Treffsicherheit":
 # ══════════════════════════════════════════════════════════════════════════
 
 WIZARD_STEPS: list[tuple[str, str]] = [
-    ("setup", "⚙️ Setup"),
-    ("segments", "🏢 Segmente"),
-    ("simulation", "🎲 Simulation"),
-    ("results", "📈 Ergebnisse"),
+    ("setup", "Setup"),
+    ("segments", "Segmente"),
+    ("simulation", "Simulation"),
+    ("results", "Ergebnisse"),
 ]
 
 
@@ -272,16 +271,12 @@ def _go_to(step: str) -> None:
 current_step = st.session_state.wizard_step
 current_idx = _step_index(current_step)
 
-steps_md = []
-for idx, (step_id, label) in enumerate(WIZARD_STEPS):
-    name = f"{idx + 1} · {label.split(' ', 1)[1]}"
-    if idx < current_idx:
-        steps_md.append(f":green[✓ {name}]")
-    elif idx == current_idx:
-        steps_md.append(f":blue-background[**{name}**]")
-    else:
-        steps_md.append(f":gray[{name}]")
-st.markdown("  →  ".join(steps_md))
+page_header(
+    str(meta.get("company") or "Neue Bewertung"),
+    eyebrow=" · ".join(x for x in ("Bewertung", meta.get("stichtag") and f"Stand {meta['stichtag']}",
+                                   meta.get("report_currency")) if x),
+)
+render_stepper([label for _, label in WIZARD_STEPS], current_idx)
 
 container = st.container()
 
@@ -303,7 +298,7 @@ if current_step == "setup":
 elif current_step == "segments":
     setup = st.session_state.wizard_setup
     if setup is None:
-        st.warning("Setup fehlt. Füllen Sie zuerst den Schritt **⚙️ Setup** aus und klicken Sie anschließend auf **Weiter: Segmente**.")
+        st.warning("Setup fehlt. Füllen Sie zuerst den Schritt **Setup** aus und klicken Sie anschließend auf **Weiter: Segmente**.")
         if st.button("Zurück zu Setup", type="primary"):
             _go_to("setup")
     else:
@@ -324,11 +319,11 @@ elif current_step == "simulation":
     segment_configs = st.session_state.wizard_segments
 
     if setup is None:
-        st.warning("Setup fehlt. Gehen Sie zu **⚙️ Setup**, vervollständigen Sie die Eingaben und wechseln Sie dann zurück.")
+        st.warning("Setup fehlt. Gehen Sie zu **Setup**, vervollständigen Sie die Eingaben und wechseln Sie dann zurück.")
         if st.button("Zurück zu Setup", type="primary"):
             _go_to("setup")
     elif not segment_configs:
-        st.warning("Segmentkonfiguration fehlt. Füllen Sie zuerst den Schritt **🏢 Segmente** vollständig aus.")
+        st.warning("Segmentkonfiguration fehlt. Füllen Sie zuerst den Schritt **Segmente** vollständig aus.")
         if st.button("Zurück zu Segmente", type="primary"):
             _go_to("segments")
     else:

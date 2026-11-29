@@ -10,7 +10,7 @@ from presentation.ui_helpers import render_distribution_input
 
 def render_setup_bridge_section() -> dict:
     """Render corporate bridge controls and return bridge distributions."""
-    st.subheader("🏛️ Unternehmensbrücke (Corporate Bridge)")
+    st.subheader("Unternehmensbrücke (Corporate Bridge)")
     st.caption(
         "Jeder Bridge-Posten kann als **fester Wert** (deterministisch) "
         "oder als **Wahrscheinlichkeitsverteilung** (stochastisch) "
@@ -49,7 +49,7 @@ def render_setup_bridge_section() -> dict:
 
     st.markdown("##### Erweiterte Bridge")
     enable_ext_bridge = st.checkbox(
-        "🏢 Erweiterte Posten aktivieren", value=False,
+        "Erweiterte Posten aktivieren", value=False,
         key="setup_ext_bridge",
         help="Fügt zusätzliche Bridge-Posten hinzu: Minderheitsanteile, "
              "Pensionsrückstellungen, nicht-operative Assets, Beteiligungen.",

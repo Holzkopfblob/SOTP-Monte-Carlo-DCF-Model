@@ -11,6 +11,7 @@ import hashlib
 import json
 import os
 from datetime import date
+from html import escape
 from pathlib import Path
 
 import pandas as pd
@@ -24,7 +25,8 @@ from application.labor import labor_parameter
 from infrastructure.market_data import fetch_bund_3y, fetch_closes, fetch_damodaran_erp, fetch_jgb_3y, fetch_treasury_3y
 from application.holdings_service import closed_positions, holdings
 from domain.ledger import TYPEN, apply_to_positions
-from presentation.format import num
+from presentation.format import num, pct
+from presentation.layout.base import page_header
 from presentation.charts.portfolio import (
     corr_heatmap, dumbbell_chart, group_donuts, holdings_chart, return_chart, upside_chart, wealth_chart,
 )
@@ -180,7 +182,7 @@ def _depot_tab(depot: dict, path: str, vals: dict, files: dict) -> tuple[list[di
                                  step=1.0, format="%.4f", help="Bestand im iShares Core MSCI World. Der ETF ist Messlatte "
                                  "und Marktfaktor, standardmäßig aber kein Anlageziel (nur analysierte Aktien); ein "
                                  "Bestand wird dann zum Verkauf vorgeschlagen.")
-    if c1.button("💾 Depot speichern", width="stretch"):
+    if c1.button("Depot speichern", width="stretch"):
         save_depot(path, {"bewertungen_ordner": folder, "cash_eur": cash, "verlusttopf_eur": topf, "etf_stueck": etf_stueck,
                           "positionen": positions, "transaktionen": transaktionen})
         st.session_state.pf_depot = load_depot(path)
@@ -192,7 +194,7 @@ def _settings() -> Params:
     rf_default, rf_day = _bund_3y()
     usd_default, usd_day = _treasury_3y()
     jpy_default, jpy_day = _jgb_3y()
-    with st.expander("⚙️ Annahmen der Optimierung", expanded=False):
+    with st.expander("Annahmen der Optimierung", expanded=False):
         # Faktor-Modus (Standard seit 18.11.2026): Modellunsicherheit steckt in den Faktor-Schocks (Verteilung) und im
         # robusten Kelly κ (Gewichte); die alte Markt-Welt (p, ρ) und die Value-Korrektur s sind dort ohne Wirkung.
         faktor = st.toggle("Faktor-Szenarien (v3)", True,
@@ -268,16 +270,16 @@ def _kpis(res, n_buy: int, n_sell: int, turnover: float, horizon: int) -> None:
 
 
 def _order_card(row: pd.Series, buy: bool) -> None:
-    with st.container(border=True):
-        a, b = st.columns([3, 2])
-        badge = ":blue-background[**KAUF**]" if buy else ":orange-background[**VERKAUF**]"
-        a.markdown(f"{badge} &nbsp; **{_short(row['Firma'])}**")
-        b.markdown(f"<div style='text-align:right;font-size:1.15rem;font-weight:600'>{_eur(abs(row['Order €']))}</div>",
-                   unsafe_allow_html=True)
-        st.caption(f"{num(abs(row['Order Stück']), 4)} Stück zu {_eur(row['Kurs €'], 2)} · Gewicht "
-                   f"{_pct(row['Ist-Gewicht'])} → **{_pct(row['Ziel-Gewicht'])}** · erwartet "
-                   f"{_pct(row['Rendite p. a.'])} p. a., Alpha {_pct(row['Vorsprung p. a.'], True)} (β {num(row['Beta'], 2)}) · Modell "
-                   f"{_pct(row['Upside P50'], True)} zum fairen Wert")
+    """Order ticket: side chip (text, not colour alone), company, amount; detail line below."""
+    side = '<span class="side buy">KAUF</span>' if buy else '<span class="side sell">VERKAUF</span>'
+    st.markdown(
+        f'<div class="sotp-ticket">{side}<span class="name">{escape(_short(row["Firma"]))}</span>'
+        f'<span class="amt">{_eur(abs(row["Order €"]))}</span>'
+        f'<span class="meta">{num(abs(row["Order Stück"]), 4)} Stück zu {_eur(row["Kurs €"], 2)} · Gewicht '
+        f'{_pct(row["Ist-Gewicht"])} → <b>{_pct(row["Ziel-Gewicht"])}</b> · erwartet {_pct(row["Rendite p. a."])} p. a., '
+        f'Alpha {_pct(row["Vorsprung p. a."], True)} (β {num(row["Beta"], 2)}) · Modell '
+        f'{_pct(row["Upside P50"], True)} zum fairen Wert</span></div>',
+        unsafe_allow_html=True)
 
 
 def _orders_tab(t: pd.DataFrame, steuer: dict) -> None:
@@ -425,9 +427,10 @@ def _bestand_tab(t: pd.DataFrame, positions: list[dict], cash: float, topf: floa
 def render_portfolio(container) -> None:
     with container:
         title, file_col = st.columns([4, 1], vertical_alignment="bottom")
-        title.markdown("## 💼 Portfolio-Balancing")
+        title_slot = title.empty()      # eyebrow gets the hurdle once the settings are known (_controls_and_kpis)
+        page_header("Portfolio-Balancing", eyebrow="Depot", target=title_slot)
         path = os.environ.get("SOTP_DEPOT", "depot.json")
-        with file_col.popover("📁 Depot-Datei", width="stretch"):
+        with file_col.popover("Depot-Datei", icon=":material/folder_open:", width="stretch"):
             path = st.text_input("Pfad", path, key="pf_path")
         if st.session_state.get("pf_loaded") != path:
             try:
@@ -444,27 +447,32 @@ def render_portfolio(container) -> None:
         # Controls and KPIs belong ABOVE the tabs, but the positions come from the "Depot" tab –
         # so reserve the slot first and fill it after the tabs exist.
         head = st.container()
-        tabs = st.tabs(["📊 Bestand", "📋 Orders", "⚖️ Allokation", "🔎 Bewertungen", "🎲 Risiko", "✏️ Depot"])
+        tabs = st.tabs([":material/inventory_2: Bestand", ":material/swap_horiz: Orders", ":material/donut_large: Allokation",
+                        ":material/query_stats: Bewertungen", ":material/ssid_chart: Risiko", ":material/edit_note: Depot"])
         with tabs[5]:
             positions, cash, folder, topf, transaktionen, etf_stueck = _depot_tab(depot, path, vals, files)
         if not vals:
             head.warning("Keine Bewertungen im Ordner gefunden – Ordner im Reiter „Depot“ prüfen.")
             return
         with head:
-            _controls_and_kpis(tabs, positions, cash, folder, topf, transaktionen, etf_stueck, vals, files)
+            _controls_and_kpis(tabs, positions, cash, folder, topf, transaktionen, etf_stueck, vals, files, title_slot)
 
 
-def _controls_and_kpis(tabs, positions, cash, folder, topf, transaktionen, etf_stueck, vals, files) -> None:
+def _controls_and_kpis(tabs, positions, cash, folder, topf, transaktionen, etf_stueck, vals, files, title_slot) -> None:
     p = _settings()
+    page_header("Portfolio-Balancing", target=title_slot,
+                eyebrow=f"Depot · {len(positions)} Titel · Messlatte ETF {pct(p.rf + p.erp)} · "
+                        f"κ {f'{p.kappa:g}'.replace('.', ',')}")
     sig = hashlib.sha1(json.dumps([positions, cash, folder, topf, transaktionen, etf_stueck, p.__dict__],
                                   sort_keys=True, default=str)
                        .encode()).hexdigest()
     res_state = st.session_state.get("pf_result")
     stale = res_state is not None and res_state["sig"] != sig
     c1, c2 = st.columns([1, 3])
-    run = c1.button("📐 Zielgewichte berechnen", type="primary", width="stretch", disabled=not positions)
+    run = c1.button("Zielgewichte berechnen", type="primary", icon=":material/balance:", width="stretch",
+                    disabled=not positions)
     if stale:
-        c2.warning("Eingaben geändert – das Ergebnis in den Reitern ist veraltet.", icon="⚠️")
+        c2.warning("Eingaben geändert – das Ergebnis in den Reitern ist veraltet.", icon=":material/history:")
     elif res_state:
         welt = ("Faktor-Szenarien (Basisraten)" if p.faktor_szenarien else
                 f"p = {_pct(p.p_market)}, ρ {str(p.rho_world).replace('.', ',')}, s {str(p.factor_shrink).replace('.', ',')}")
@@ -499,7 +507,7 @@ def _controls_and_kpis(tabs, positions, cash, folder, topf, transaktionen, etf_s
     if not res_state:
         with tabs[0]:
             st.info("Annahmen prüfen und **Zielgewichte berechnen** klicken. Positionen pflegst du im Reiter „Depot“.",
-                    icon="👆")
+                    icon=":material/arrow_upward:")
         return
 
     res, ages, pr = res_state["res"], res_state["ages"], res_state["p"]
@@ -508,7 +516,7 @@ def _controls_and_kpis(tabs, positions, cash, folder, topf, transaktionen, etf_s
     _kpis(res, int((o["Order €"] > 0).sum()), int((o["Order €"] < 0).sum()),
           float(o["Order €"].abs().sum()), pr.horizon_years)
     if res.warnings:
-        with st.expander(f"ℹ️ Hinweise ({len(res.warnings)})"):
+        with st.expander(f"Hinweise ({len(res.warnings)})", icon=":material/info:"):
             for w in res.warnings:
                 st.markdown(f"- {w}")
 

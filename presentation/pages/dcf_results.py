@@ -39,7 +39,7 @@ def render_results(container) -> None:
     with container:
         if st.session_state.results is None:
             st.warning(
-                "⚠️ Noch keine Ergebnisse vorhanden. Wechseln Sie zu **🎲 Simulation**, starten Sie den Lauf und kehren Sie dann hierher zurück."
+                "Noch keine Ergebnisse vorhanden. Wechseln Sie zu **Simulation**, starten Sie den Lauf und kehren Sie dann hierher zurück."
             )
             return
 
@@ -50,22 +50,22 @@ def render_results(container) -> None:
         if n_done:
             st.toast(f"Simulation abgeschlossen – {num(n_done)} Szenarien", icon="✅")
 
-        st.header("📈 Simulationsergebnisse")
+        st.header("Simulationsergebnisse")
         render_info_box("interpretation")
         tab_overview, tab_risk, tab_drivers, tab_scen, tab_quality, tab_detail = st.tabs([
-            "🧭 Überblick",
-            "⚠️ Risiko",
-            "🧠 Treiber",
-            "🎯 Szenarien",
-            "✅ Qualität",
-            "🧪 Detail & Export",
+            "Überblick",
+            "Risiko",
+            "Treiber",
+            "Szenarien",
+            "Qualität",
+            "Detail & Export",
         ])
 
         with tab_overview:
             render_key_metrics_section(results)
             st.divider()
 
-            st.subheader("🏗️ SOTP-Wertbrücke")
+            st.subheader("SOTP-Wertbrücke")
             st.caption(
                 "Erwartungswerte (Ø) der einzelnen Segmente, abzüglich "
                 "Holdingkosten und Nettoverschuldung."
@@ -123,7 +123,7 @@ def render_results(container) -> None:
             render_quality_section(results)
             st.divider()
 
-            st.subheader("🔬 Konvergenz-Diagnose")
+            st.subheader("Konvergenz-Diagnose")
             st.caption(
                 "Zeigt, ob die Anzahl der Simulationen ausreicht. "
                 "Wenn der laufende Mittelwert sich stabilisiert und das "
@@ -154,19 +154,19 @@ def render_results(container) -> None:
                 conv_c2.metric("KI-Breite (relativ)", f"{num(pct_width, 3)} %")
 
                 if pct_width < 0.5:
-                    conv_c3.metric("Status", "✅ Konvergiert")
+                    conv_c3.metric("Status", "Konvergiert")
                     st.success(
                         f"Die Simulation ist gut konvergiert. Das 95 %-Konfidenzintervall "
                         f"beträgt nur **{num(pct_width, 3)} %** des Mittelwerts."
                     )
                 elif pct_width < 2.0:
-                    conv_c3.metric("Status", "⚠️ Akzeptabel")
+                    conv_c3.metric("Status", "Akzeptabel")
                     st.warning(
                         f"Die Konvergenz ist akzeptabel ({num(pct_width, 2)} %), "
                         f"aber eine Erhöhung der Iterationszahl könnte die Stabilität verbessern."
                     )
                 else:
-                    conv_c3.metric("Status", "❌ Nicht konvergiert")
+                    conv_c3.metric("Status", "Nicht konvergiert")
                     st.error(
                         f"Die Ergebnisse sind noch nicht stabil ({num(pct_width, 1)} %). "
                         f"Erhöhen Sie die Anzahl der Iterationen deutlich (mindestens 2–3×)."
@@ -192,7 +192,7 @@ def render_results(container) -> None:
 
             # Expander bodies render even when collapsed – hence the explicit switch.
             if len(results.segment_evs) > 1 and st.toggle(
-                "📦 EV-Verteilung je Segment anzeigen", key="dcf_lazy_detail_charts",
+                "EV-Verteilung je Segment anzeigen", key="dcf_lazy_detail_charts",
             ):
                 seg_tabs = st.tabs(list(results.segment_evs.keys()))
                 for stab, (seg_name, seg_ev) in zip(seg_tabs, results.segment_evs.items()):

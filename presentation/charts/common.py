@@ -6,12 +6,20 @@ import numpy as np
 import plotly.graph_objects as go
 import plotly.io as pio
 
-from presentation.theme.tokens import CHART_COLORS, PLOTLY_FONT, PLOTLY_SEPARATORS, PLOTLY_TEMPLATE
+from presentation.theme.tokens import (
+    CHART_COLORS, GRID, INK, INK_FAINT, INK_MUTED, LINE, PLOTLY_FONT, PLOTLY_SEPARATORS, PLOTLY_TEMPLATE,
+)
 
+# Recessive axes and grid, white hover card with hairline border, titles in the condensed heading face.
+_AXIS = dict(gridcolor=GRID, linecolor=LINE, zeroline=False, tickfont=dict(color=INK_FAINT, size=12),
+             title=dict(font=dict(color=INK_MUTED, size=12)))
 pio.templates["sotp"] = go.layout.Template(layout=dict(
     separators=PLOTLY_SEPARATORS, font=PLOTLY_FONT,
-    title=dict(font=dict(size=15, color="#1b2333"), x=0, xanchor="left"),
-    hoverlabel=dict(font_size=13), legend=dict(font=dict(size=12)),
+    title=dict(font=dict(family="IBM Plex Sans Condensed, IBM Plex Sans, sans-serif", size=16, color=INK),
+               x=0, xanchor="left"),
+    hoverlabel=dict(bgcolor="white", bordercolor=LINE, font=dict(family=PLOTLY_FONT["family"], size=13, color=INK)),
+    legend=dict(font=dict(size=12, color=INK_MUTED)),
+    xaxis=_AXIS, yaxis=_AXIS,
 ))
 pio.templates.default = PLOTLY_TEMPLATE
 

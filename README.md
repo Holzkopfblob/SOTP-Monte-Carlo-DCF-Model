@@ -37,9 +37,9 @@ Kurz: Der Prompt sorgt dafür, dass du aus „Meinung“ belastbare, nachvollzie
 2. **Ergebnis in die App übernehmen**
 	- Sidebar → **📋 Research-Ergebnis einfügen** → komplette LLM-Antwort einfügen → **Übernehmen**
 	- Alle Werte stehen danach im Wizard; unter jedem Feld steht die Begründung (📎) mit Quellenverweis, das Quellenverzeichnis liegt in der Sidebar
-	- **⚙️ Setup → 🏢 Segmente:** prüfen und bei Bedarf anpassen
-	- **🎲 Simulation:** Lauf starten
-	- **📈 Ergebnisse:** Verteilungen, Risiko, Treiber und Qualität interpretieren
+	- **Setup → Segmente:** prüfen und bei Bedarf anpassen
+	- **Simulation:** Lauf starten
+	- **Ergebnisse:** Verteilungen, Risiko, Treiber und Qualität interpretieren
 
 3. **Version speichern**
 	- Nach der Simulation **⬇️ Konfiguration speichern**: Die Datei enthält Annahmen, Quellen und das Ergebnis (P5/P50/P95)
@@ -64,7 +64,7 @@ Sie enthält ein vollständiges 3-Segment-Setup für Airbus (Setup, Corporate Br
 1. In der Sidebar unter **💾 Speichern / Laden** auf **Konfiguration laden (.json)** klicken.
 2. Die Datei [airbus_sotp_config.json](airbus_sotp_config.json) auswählen.
 3. **⬆️ Konfiguration anwenden** ausführen.
-4. Danach durch **⚙️ Setup → 🏢 Segmente → 🎲 Simulation** navigieren.
+4. Danach durch **Setup → Segmente → Simulation** navigieren.
 
 ## Was im Prompt besonders wichtig ist
 
@@ -81,7 +81,7 @@ Sie enthält ein vollständiges 3-Segment-Setup für Airbus (Setup, Corporate Br
 
 ## Troubleshooting (Web-App)
 
-- **Keine Ergebnisse sichtbar:** Im Schritt **🎲 Simulation** den Lauf starten.
+- **Keine Ergebnisse sichtbar:** Im Schritt **Simulation** den Lauf starten.
 - **Werte wirken unplausibel:** Quellen, Einheiten und Verteilungsparameter aus dem Prompt gegenprüfen.
 - **Instabile Aussagen:** Mehr Iterationen wählen und Annahmenbandbreiten prüfen.
 

@@ -10,7 +10,7 @@ from presentation.theme.tokens import CHART_COLORS
 
 def render_distribution_section(results) -> None:
     """Render EV/Equity/Price distribution charts."""
-    st.subheader("📈 Verteilungsanalyse")
+    st.subheader("Verteilungsanalyse")
 
     chart_c1, chart_c2 = st.columns(2)
     with chart_c1:

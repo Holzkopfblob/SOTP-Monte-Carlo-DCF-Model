@@ -10,7 +10,7 @@ from presentation.charts import conditional_tornado_chart, tornado_chart
 
 def render_sensitivity_section(results) -> None:
     """Render tornado chart based on global sensitivity."""
-    st.subheader("🌪️ Sensitivitätsanalyse")
+    st.subheader("Sensitivitätsanalyse")
     st.caption(
         "Spearman-Rangkorrelation der stochastischen Inputvariablen "
         "mit dem Equity Value – zeigt die **Feature Importance** der "
@@ -38,7 +38,7 @@ def render_conditional_sensitivity_section(results) -> None:
     if not results.input_samples:
         return
 
-    st.subheader("🐻🐂 Conditional Sensitivity – Bear vs. Bull")
+    st.subheader("Conditional Sensitivity – Bear vs. Bull")
     st.caption(
         "Welche Inputvariablen treiben den Wert in schlechten (P<25 %) "
         "vs. guten (P>75 %) Szenarien? Unterschiedliche Treiber in Bear "
