@@ -20,7 +20,7 @@ from domain.factor_model import center_drift, common_sd, draw_shocks, firm_param
 from infrastructure.config_io import build_simulation_config
 from infrastructure.monte_carlo_engine import MonteCarloEngine
 
-USD_JE = {"USD": 1.0, "EUR": 1.105}   # ponytail: fester Kurs, reicht für Größenklassen (Faktor 10)
+USD_JE = {"USD": 1.0, "EUR": 1.105, "JPY": 0.0065}   # ponytail: fester Kurs, reicht für Größenklassen (Faktor 10)
 OHNE_BRANCHE = "—"                    # kein Branchenfaktor (eigener Strom, Anteil 0)
 
 

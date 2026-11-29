@@ -4,6 +4,12 @@ from __future__ import annotations
 import pandas as pd
 
 FX_TICKER = "EURUSD=X"
+FX = {"USD": FX_TICKER, "JPY": "EURJPY=X"}   # Kurs = Fremdwährung je EUR
+
+
+def to_eur(closes: pd.DataFrame, ticker: str, ccy: str) -> pd.Series:
+    """Kursreihe in EUR (EUR-Titel unverändert)."""
+    return closes[ticker] / closes[FX[ccy]].ffill() if ccy in FX else closes[ticker]
 
 
 def fetch_closes(tickers: list[str], years: int = 3) -> pd.DataFrame:
@@ -11,7 +17,7 @@ def fetch_closes(tickers: list[str], years: int = 3) -> pd.DataFrame:
     import yfinance as yf  # erst hier: App startet auch ohne Internet/yfinance
 
     from domain.beta import MARKET_TICKER, TERM_TICKERS
-    syms = sorted(set(tickers) | {FX_TICKER, MARKET_TICKER, *TERM_TICKERS})
+    syms = sorted(set(tickers) | {*FX.values(), MARKET_TICKER, *TERM_TICKERS})
     df = yf.download(syms, period=f"{years}y", progress=False, auto_adjust=True)["Close"]
     if isinstance(df, pd.Series):
         df = df.to_frame(syms[0])
@@ -22,11 +28,11 @@ def fetch_closes(tickers: list[str], years: int = 3) -> pd.DataFrame:
 
 
 # US-Titel ⇒ deutscher Handelsplatz (Yahoo, EUR), geprüft 23.11.2026 gegen US-Schluss/EURUSD (±5 %).
-# ponytail: feste Liste, neue US-Firma hier nachtragen (HON: kein deutscher Yahoo-Ticker gefunden).
+# ponytail: feste Liste, neue US-Firma hier nachtragen (HON, XOM nach Holding-Umbau: kein deutscher Yahoo-Ticker gefunden; NEE/DUK geprüft 29.11.).
 DE_LISTING = {"GOOGL": "ABEA.DE", "VZ": "BAC.DE", "CHKP": "CPW.F", "NVDA": "NVD.DE", "JNJ": "JNJ.DE",
               "IBM": "IBM.DE", "ARW": "ARW.F", "TMUS": "TM5.DE", "T": "SOBA.DE", "MSFT": "MSF.DE", "PG": "PRG.DE",
               "GM": "8GM.DE", "F": "FMC1.DE", "TTE": "TOTB.DE", "GEV": "Y5C.DE", "AMZN": "AMZ.DE", "META": "FB2A.DE",
-              "ANT": "1ANT.DE"}
+              "ANT": "1ANT.DE", "FCX": "FPMB.DE", "BKNG": "PCE1.DE", "LIN": "LIN.DE", "NEE": "FP3.DE", "DUK": "D2MN.DE"}
 
 
 def overlay_de(df: pd.DataFrame, de: dict[str, str], de_closes: pd.DataFrame | None = None) -> pd.DataFrame:
@@ -83,6 +89,24 @@ def fetch_treasury_3y() -> tuple[float, str]:
         rows = [ln.split(",") for ln in r.read().decode("utf-8-sig").strip().splitlines()[1:]]
     day, value = [x for x in rows if x[1].strip()][-1]
     return float(value) / 100, day
+
+
+JGB_URL = "https://www.mof.go.jp/english/policy/jgbs/reference/interest_rate/jgbcme.csv"
+
+
+def parse_jgb_3y(text: str) -> tuple[float, str]:
+    """Letzte Zeile mit Wert aus der MoF-Zinskurve (Date,1Y,2Y,3Y,…; Prozent) ⇒ (3 J. dezimal, Datum)."""
+    rows = [ln.split(",") for ln in text.splitlines() if ln[:2] == "20" and len(ln.split(",")) > 3]
+    day, _, _, y3 = [r for r in rows if r[3].strip()][-1][:4]
+    return float(y3) / 100, day
+
+
+def fetch_jgb_3y() -> tuple[float, str]:
+    """Rendite japanische Staatsanleihe 3 J. (Finanzministerium Japan, laufender Monat)."""
+    from urllib.request import urlopen
+
+    with urlopen(JGB_URL, timeout=15) as r:
+        return parse_jgb_3y(r.read().decode("utf-8", "replace"))
 
 
 DAMODARAN_HOME = "https://pages.stern.nyu.edu/~adamodar/New_Home_Page/home.htm"

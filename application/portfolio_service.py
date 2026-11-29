@@ -33,9 +33,9 @@ from domain.portfolio import (
 )
 from infrastructure.config_io import build_simulation_config
 from infrastructure.monte_carlo_engine import MonteCarloEngine
-from infrastructure.market_data import FX_TICKER
+from infrastructure.market_data import FX, to_eur
 
-SUPPORTED_CCY = {"EUR", "USD"}  # ponytail: nur EUR/USD; weitere Währungen = weiteres FX-Paar laden
+SUPPORTED_CCY = {"EUR", *FX}  # weitere Währung = FX-Paar in market_data.FX + Zins in Params.rf_ccy
 REPRO_TOL = 0.005               # Neulauf-P50 darf 0,5 % vom gespeicherten abweichen
 STALE_DAYS = 30
 
@@ -134,6 +134,7 @@ class Params:
     factor_shrink: float = 0.0  # Gegenprobe 16.11.: Faktor ist Telko-/Auto-Effekt, kein allgemeiner Stil ⇒ aus. Anteil des Value-Stils, der aus den Werten herausgenommen wird (0 = Modell voll, 1 = ganz)
     faktor_szenarien: bool = False  # v3 Phase 3: gemeinsame Cashflow-Schocks (Seite ruft dann simulate_universe)
     rf_usd: float = 0.049   # US-Treasury 3 J. (FRED DGS3, 12.11.2026); App lädt tagesaktuell
+    rf_jpy: float = 0.018   # JGB 3 J. (MoF Japan, 26.11.2026); App lädt tagesaktuell
     kd_spread: float = 0.015  # Pauschale, wenn die Bewertung kein metadata.kd hat: k_d = (rf + Spread) · 0,75
     # Gemeinsamer Modellfehler der IRR je Branche (p. a., Standardabw.), Faktor-Modus. 0,033 = Streuung der Branchen-
     # Mittel der IRR-EK im Depot 16.11.2026 (6 Branchen, Documents/KALIBRIERUNG-2026-11/phase4_depot.py).
@@ -185,13 +186,6 @@ def kd_after_tax(kd_meta: dict | None, rf: float, default_spread: float) -> tupl
     return (rf + spread) * (1 - tax), tax
 
 
-def _eur_closes(closes: pd.DataFrame, ticker: str, ccy: str) -> pd.Series:
-    s = closes[ticker]
-    if ccy == "USD":
-        s = s / closes[FX_TICKER].ffill()
-    return s
-
-
 def _betas(positions, valuations, closes, rets, names, hr, warnings) -> dict:
     """β (Vasicek zum fundamentalen Prior), β_z (Zinsfaktor, empirisches Bayes zur 0), Gewicht der Regression und
     Restrisiko je Titel. Ohne Marktreihe nur der Prior; ohne Bund-Reihen ein Faktor (β_z = 0)."""
@@ -241,13 +235,13 @@ def rebalance(positions: list[dict], valuations: list[dict], closes: pd.DataFram
     for pos, val in zip(positions, valuations):
         if val["waehrung"] not in SUPPORTED_CCY:
             raise ValueError(f"{pos['firma']}: Währung {val['waehrung']} nicht unterstützt")
-        eur[pos["firma"]] = _eur_closes(closes, pos["ticker"], val["waehrung"])
+        eur[pos["firma"]] = to_eur(closes, pos["ticker"], val["waehrung"])
     eur_df = pd.DataFrame(eur)
-    fx_now = float(closes[FX_TICKER].dropna().iloc[-1])
 
     px_local = np.array([float(closes[pos["ticker"]].dropna().iloc[-1]) for pos in positions])
-    to_eur = np.array([1 / fx_now if v["waehrung"] == "USD" else 1.0 for v in valuations])
-    px_eur = px_local * to_eur
+    fx_eur = np.array([1 / float(closes[FX[v["waehrung"]]].dropna().iloc[-1]) if v["waehrung"] in FX else 1.0
+                       for v in valuations])
+    px_eur = px_local * fx_eur
 
     # Korrelation: Spearman auf Wochen-Log-Renditen in EUR (Tagesdaten unterschätzen sie
     # wegen versetzter Börsenschlüsse US/EU), paarweise → kürzere Historie (SPCX) möglich
@@ -276,7 +270,7 @@ def rebalance(positions: list[dict], valuations: list[dict], closes: pd.DataFram
     rand = np.zeros(len(names), bool)
     if faktor:
         # v3 Phase 4: Halte-Rendite aus der impliziten Rendite zum Kurs (domain/irr.hold_returns) statt Wert/Kurs − 1
-        rf_ccy = np.array([p.rf_usd if v["waehrung"] == "USD" else p.rf for v in valuations])
+        rf_ccy = np.array([{"USD": p.rf_usd, "JPY": p.rf_jpy}.get(v["waehrung"], p.rf) for v in valuations])
         kd = [kd_after_tax(v.get("kd"), r, p.kd_spread) for v, r in zip(valuations, rf_ccy)]
         ohne_kd = [nm for nm, v in zip(names, valuations) if not v.get("kd")]
         if ohne_kd:
@@ -457,7 +451,7 @@ def rebalance(positions: list[dict], valuations: list[dict], closes: pd.DataFram
         "Firma": names[:k_akt],
         "Stand": [v["stand"] for v in valuations],
         "Kurs €": px_eur[:k_akt],
-        "Wert P50 €": [v["p50_neu"] * f for v, f in zip(valuations, to_eur)],
+        "Wert P50 €": [v["p50_neu"] * f for v, f in zip(valuations, fx_eur)],
         "Kurs lokal": [f"{px:.2f} {v['waehrung']}" for v, px in zip(valuations, px_local)],
         "Upside P50": [v["p50_neu"] / px - 1 for v, px in zip(valuations, px_local)],
         "EV/EBITDA": ev_ebitda,

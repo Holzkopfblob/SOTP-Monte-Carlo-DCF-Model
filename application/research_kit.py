@@ -104,9 +104,9 @@ def wacc(rf: float, d_v: float, spread: float, tax: float, beta_u: float, beta_s
 def term_betas(tickers: dict[str, str], years: int = 3) -> dict[str, float]:
     """Zinsfaktor β_z je Ticker ({Ticker: Währung}): EUR-Wochenrenditen, Zwei-Faktor-OLS (Weltmarkt, TERM),
     Spike-and-Slab-Schrumpfung über den ganzen Querschnitt (Depot-Ticker mit übergeben). Für Stress-Szenarien."""
-    from infrastructure.market_data import FX_TICKER, fetch_closes
+    from infrastructure.market_data import fetch_closes, to_eur
     closes = fetch_closes(list(tickers), years)
-    eur = pd.DataFrame({t: closes[t] / (closes[FX_TICKER].ffill() if c == "USD" else 1.0) for t, c in tickers.items()})
+    eur = pd.DataFrame({t: to_eur(closes, t, c) for t, c in tickers.items()})
     rets = np.log(eur.resample("W-FRI").last()).diff()
     mkt = np.log(closes[MARKET_TICKER].resample("W-FRI").last()).diff().reindex(rets.index).to_numpy()
     term = term_factor(closes).reindex(rets.index).to_numpy()

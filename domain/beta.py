@@ -75,7 +75,7 @@ def _damodaran() -> pd.DataFrame:
 def industry_asset_beta(sektor: str | None, waehrung: str, branche: str | None = None) -> tuple[float, str]:
     """Asset-Beta der Branche (Harris–Pringle aus Damodarans levered Beta und D/E), Region nach Währung.
     *branche*: Damodaran-Branche der Firma (metadata.beta_branche); sonst grob über den Sektor."""
-    region = "US" if waehrung == "USD" else "Europa"
+    region = {"USD": "US", "EUR": "Europa"}.get(waehrung, "Global")
     branche = branche or SEKTOR_BRANCHE.get(sektor or "", FALLBACK_BRANCHE)
     t = _damodaran()
     row = t[(t.region == region) & (t.branche == branche)].iloc[0]

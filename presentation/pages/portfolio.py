@@ -21,7 +21,7 @@ from application.portfolio_service import (
 )
 from domain.base_rates import SEKTOREN
 from application.labor import labor_parameter
-from infrastructure.market_data import fetch_bund_3y, fetch_closes, fetch_damodaran_erp, fetch_treasury_3y
+from infrastructure.market_data import fetch_bund_3y, fetch_closes, fetch_damodaran_erp, fetch_jgb_3y, fetch_treasury_3y
 from application.holdings_service import closed_positions, holdings
 from domain.ledger import TYPEN, apply_to_positions
 from presentation.format import num
@@ -64,6 +64,14 @@ def _treasury_3y() -> tuple[float, str]:
         return fetch_treasury_3y()
     except Exception:  # offline / API geändert → letzter geprüfter Wert
         return 0.049, "Fallback 12.11.2026"
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def _jgb_3y() -> tuple[float, str]:
+    try:
+        return fetch_jgb_3y()
+    except Exception:  # offline / Datei geändert → letzter geprüfter Wert
+        return 0.018, "Fallback 26.11.2026"
 
 
 @st.cache_data(ttl=3600, show_spinner=False)
@@ -183,6 +191,7 @@ def _depot_tab(depot: dict, path: str, vals: dict, files: dict) -> tuple[list[di
 def _settings() -> Params:
     rf_default, rf_day = _bund_3y()
     usd_default, usd_day = _treasury_3y()
+    jpy_default, jpy_day = _jgb_3y()
     with st.expander("⚙️ Annahmen der Optimierung", expanded=False):
         # Faktor-Modus (Standard seit 18.11.2026): Modellunsicherheit steckt in den Faktor-Schocks (Verteilung) und im
         # robusten Kelly κ (Gewichte); die alte Markt-Welt (p, ρ) und die Value-Korrektur s sind dort ohne Wirkung.
@@ -212,6 +221,8 @@ def _settings() -> Params:
         rf_usd = e.number_input("US-Zins p. a. (Treasury 3 J.)", 0.0, 0.1, usd_default, 0.0025, format="%.4f",
                                 help=f"FRED DGS3, Stand {usd_day}. Faktor-Modus: USD-Renditen per Zinsparität in EUR, "
                                      "Fremdkapitalkosten je Währung.")
+        rf_jpy = e.number_input("JPY-Zins p. a. (JGB 3 J.)", 0.0, 0.1, jpy_default, 0.0025, format="%.4f",
+                                help=f"Finanzministerium Japan, Stand {jpy_day}. Wie US-Zins: Zinsparität, k_d.")
         min_order = f.number_input("Mindestorder (EUR)", 0.0, value=100.0, step=50.0)
         g, h, i = st.columns(3)
         min_cash = g.slider("Mindest-Cash", 0.0, 0.5, 0.0, 0.01, help="0 = Cash-Quote bestimmt der Optimizer.")
@@ -239,7 +250,7 @@ def _settings() -> Params:
     return Params(kappa=kappa, sparplan_monate=int(spar_m), fraction=fraction, max_w=max_w, min_cash=min_cash, min_order_eur=min_order,
                   allow_short=allow_short, rf=rf, p_market=p_market, erp=erp, group_cap=group_cap,
                   rho_world=rho_world, factor_shrink=factor_shrink, faktor_szenarien=faktor,
-                  horizon_years=10 if faktor else 3, rf_usd=rf_usd,   # v3: ewig halten ⇒ 10 J. auf IRR-Basis
+                  horizon_years=10 if faktor else 3, rf_usd=rf_usd, rf_jpy=rf_jpy,   # v3: ewig halten ⇒ 10 J. auf IRR-Basis
                   **labor_parameter())                 # k, σ_x, Exponent aus dem monatlichen Labor-Lauf
 
 
