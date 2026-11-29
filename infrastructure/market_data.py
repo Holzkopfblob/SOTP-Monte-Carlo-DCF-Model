@@ -32,7 +32,7 @@ def fetch_closes(tickers: list[str], years: int = 3) -> pd.DataFrame:
 DE_LISTING = {"GOOGL": "ABEA.DE", "VZ": "BAC.DE", "CHKP": "CPW.F", "NVDA": "NVD.DE", "JNJ": "JNJ.DE",
               "IBM": "IBM.DE", "ARW": "ARW.F", "TMUS": "TM5.DE", "T": "SOBA.DE", "MSFT": "MSF.DE", "PG": "PRG.DE",
               "GM": "8GM.DE", "F": "FMC1.DE", "TTE": "TOTB.DE", "GEV": "Y5C.DE", "AMZN": "AMZ.DE", "META": "FB2A.DE",
-              "ANT": "1ANT.DE", "FCX": "FPMB.DE", "BKNG": "PCE1.DE", "LIN": "LIN.DE", "MDT": "2M6.DE", "NEE": "FP3.DE", "DUK": "D2MN.DE"}
+              "ANT": "1ANT.DE", "FCX": "FPMB.DE", "BKNG": "PCE1.DE", "LIN": "LIN.DE", "MDT": "2M6.DE", "UNH": "UNH.DE", "NEE": "FP3.DE", "DUK": "D2MN.DE"}
 
 
 def overlay_de(df: pd.DataFrame, de: dict[str, str], de_closes: pd.DataFrame | None = None) -> pd.DataFrame:
