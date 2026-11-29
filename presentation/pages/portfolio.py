@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 from datetime import date
 from html import escape
 from pathlib import Path
@@ -25,6 +24,7 @@ from application.labor import labor_parameter
 from infrastructure.market_data import fetch_bund_3y, fetch_closes, fetch_damodaran_erp, fetch_jgb_3y, fetch_treasury_3y
 from application.holdings_service import closed_positions, holdings
 from domain.ledger import TYPEN, apply_to_positions
+from infrastructure import paths
 from presentation.format import num, pct
 from presentation.layout.base import page_header
 from presentation.charts.portfolio import (
@@ -429,7 +429,7 @@ def render_portfolio(container) -> None:
         title, file_col = st.columns([4, 1], vertical_alignment="bottom")
         title_slot = title.empty()      # eyebrow gets the hurdle once the settings are known (_controls_and_kpis)
         page_header("Portfolio-Balancing", eyebrow="Depot", target=title_slot)
-        path = os.environ.get("SOTP_DEPOT", "depot.json")
+        path = str(paths.depot())
         with file_col.popover("Depot-Datei", icon=":material/folder_open:", width="stretch"):
             path = st.text_input("Pfad", path, key="pf_path")
         if st.session_state.get("pf_loaded") != path:

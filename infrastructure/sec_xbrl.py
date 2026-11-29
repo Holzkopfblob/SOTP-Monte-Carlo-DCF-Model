@@ -9,7 +9,7 @@ persönliche Daten (wie bei den bisherigen SEC-Abrufen).
 from __future__ import annotations
 
 import json
-import os
+from infrastructure import paths
 import time
 import urllib.request
 from pathlib import Path
@@ -33,7 +33,7 @@ CONCEPTS = {
 
 
 def data_dir() -> Path:
-    d = Path(os.environ.get("SOTP_DATA", r"C:\Users\westphal\Documents\Holzkopf\05_PRIVAT\Finanzen\sotp-daten"))
+    d = paths.data()
     d.mkdir(parents=True, exist_ok=True)
     return d
 

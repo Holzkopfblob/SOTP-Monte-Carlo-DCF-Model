@@ -17,10 +17,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from application.portfolio_service import SUPPORTED_CCY, find_valuations  # noqa: E402
 from domain.base_rates import SEKTOREN  # noqa: E402
+from infrastructure import paths  # noqa: E402
 from infrastructure.market_data import DE_LISTING  # noqa: E402
 
-FIN = Path(r"C:\Users\westphal\Documents\Holzkopf\05_PRIVAT\Finanzen")
-DOCS = Path(r"C:\Users\westphal\Documents")
+FIN = paths.fin()
+DOCS = Path.home() / "Documents"          # Analyse-Ordner <TICKER>-SOTP-JJJJ-MM
 SEKTOR_OK = {n for *_, n in SEKTOREN} | {"Sonstige"}
 KAUFSTEUER = {".PA": 0.4, ".MI": 0.1, ".MC": 0.2}      # FR/IT/ES (Regel 19.11.)
 TERMIN_STATUS = {"offen", "geschätzt", "fest", "erledigt"}
@@ -168,7 +169,7 @@ def check(depot_path: Path, today: date | None = None) -> tuple[list[str], list[
 
 
 if __name__ == "__main__":
-    fehler, hinweis = check(Path(sys.argv[1]) if len(sys.argv) > 1 else FIN / "depot.json")
+    fehler, hinweis = check(Path(sys.argv[1]) if len(sys.argv) > 1 else paths.depot())
     for titel, xs in (("FEHLER", fehler), ("HINWEIS", hinweis)):
         print(f"\n{titel} ({len(xs)})")
         for x in xs:

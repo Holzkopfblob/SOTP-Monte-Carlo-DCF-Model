@@ -6,7 +6,6 @@ vergleicht realisierte Werte mit den Jahr-1-Verteilungen der damaligen Bewertung
 """
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 import numpy as np
@@ -18,6 +17,7 @@ from application.portfolio_service import load_depot
 from domain.calibration import summarize, verdict
 from infrastructure.market_data import fetch_closes
 from presentation.charts.calibration import interval_chart, pit_histogram
+from infrastructure import paths
 from presentation.format import num, pct
 from presentation.layout.base import page_header
 
@@ -38,7 +38,7 @@ def render_calibration(container) -> None:
         page_header("Treffsicherheit", eyebrow="Kalibrierung · Prognose gegen Ist")
         st.caption("Jede Bewertung ist eine Wahrscheinlichkeitsaussage. Hier wird geprüft, ob „90 % sicher“ "
                    "auch 90 % bedeutet: Quantil-Rang (PIT) des später realisierten Werts in der damaligen Verteilung.")
-        depot = load_depot(os.environ.get("SOTP_DEPOT", "depot.json"))
+        depot = load_depot(paths.depot())
         folder = Path(depot.get("bewertungen_ordner", ""))
         real_csv = folder / "realisierungen.csv"
         if not real_csv.exists():

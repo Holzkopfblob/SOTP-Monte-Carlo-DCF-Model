@@ -19,7 +19,7 @@ from streamlit.testing.v1 import AppTest  # noqa: E402
 from infrastructure.config_io import build_simulation_config  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
-CFG = REPO / "airbus_sotp_config.json"
+CFG = REPO / "examples" / "airbus_sotp_config.json"
 
 
 def _page():

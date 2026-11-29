@@ -6,7 +6,6 @@ und der Research-Ablage im Vault ($SOTP_RESEARCH: termine.csv, Firmen/<TICKER>.m
 from __future__ import annotations
 
 import csv
-import os
 import re
 from datetime import date
 from pathlib import Path
@@ -15,9 +14,9 @@ import numpy as np
 import pandas as pd
 
 from domain.ledger import book
+from infrastructure import paths
 
-RESEARCH = Path(os.environ.get("SOTP_RESEARCH",
-                               r"C:\Users\westphal\Documents\Holzkopf\05_PRIVAT\Finanzen\SOTP-Research"))
+RESEARCH = paths.research()
 CASH = "Cash (EUR)"
 
 
