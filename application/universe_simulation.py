@@ -86,7 +86,7 @@ def simulate_universe(items: list[tuple[str, str | Path, str | None]], n: int = 
     for sc, prm, sh in zip(sims, params, shocks):
         h = min(H_GROWTH, *(sg.forecast_years for sg in sc.segments))
         n0, sc.n_simulations = sc.n_simulations, 500
-        prm["modell_cagr5"] = float(np.median(model_paths(MonteCarloEngine(sc).run())[0]))
+        prm["modell_cagr5"] = float(np.median(model_paths(MonteCarloEngine(sc, diagnostics=False).run())[0]))
         sc.n_simulations = n0
         sh["g"] = center_drift(sh["g"], prm["modell_cagr5"], prm["ziel_cagr5"], zentrierung, h)
         prm["zentrierung"] = zentrierung

@@ -133,7 +133,11 @@ class TestDistributionPPF:
         d = PERTDistribution(1.0, 4.0, 7.0)
         result = d.ppf(self.u)
         expected = 1.0 + 6.0 * sp_stats.beta.ppf(self.u, d.alpha, d.beta_param)
-        np.testing.assert_allclose(result, expected, rtol=1e-10)
+        np.testing.assert_allclose(result, expected, atol=6.0 * 1e-5)   # Gitter-Inverse: ≤ 1e-5 der Spanne
+        for lo, mo, hi in [(0.0, 0.1, 10.0), (-5.0, 9.9, 10.0)]:         # schiefe Fälle, steile Ränder
+            d = PERTDistribution(lo, mo, hi)
+            exact = lo + (hi - lo) * sp_stats.beta.ppf(self.u, d.alpha, d.beta_param)
+            np.testing.assert_allclose(d.ppf(self.u), exact, atol=(hi - lo) * 1e-5)
 
     def test_round_trip_sample_cdf_ppf(self):
         """sample → sort → linspace-u → ppf should approximate the sorted samples."""

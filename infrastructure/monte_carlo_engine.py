@@ -37,13 +37,14 @@ from domain.valuation_metrics import (
 class MonteCarloEngine:
     """Runs the full SOTP Monte-Carlo DCF simulation."""
 
-    def __init__(self, config: SimulationConfig, shocks: dict | None = None) -> None:
+    def __init__(self, config: SimulationConfig, shocks: dict | None = None, diagnostics: bool = True) -> None:
         """*shocks*: optional cash-flow shocks of the factor model for the whole firm
         ({"g", "m": (n, T_max), "m_phi": float}, domain/factor_model.draw_shocks), applied to every
         segment (sliced to its forecast years).  Drawn outside, so ``self.rng`` streams stay unchanged."""
         self.config = config
         self.rng = np.random.default_rng(config.random_seed)
         self.shocks = shocks
+        self.diagnostics = diagnostics   # False: Qualitätskennzahl und Konvergenz auslassen (Portfolio, ~⅓ der Laufzeit)
 
     # ------------------------------------------------------------------
     # Public API
@@ -62,15 +63,19 @@ class MonteCarloEngine:
         total_ev, equity_values, price_per_share, base_seg, bridge_bases = \
             self._compute_equity_bridge(segment_evs, input_samples, n)
 
-        # Phase 3: Quality metrics
-        q_score, weighted_tv_ev, ci_width_pct, sensitivities = \
-            self._compute_quality_metrics(
-                segment_tv_ev, segment_evs, total_ev, equity_values, input_samples,
-            )
+        if self.diagnostics:
+            # Phase 3: Quality metrics
+            q_score, weighted_tv_ev, ci_width_pct, sensitivities = \
+                self._compute_quality_metrics(
+                    segment_tv_ev, segment_evs, total_ev, equity_values, input_samples,
+                )
 
-        # Phase 4: Convergence diagnostics (mean + percentiles)
-        conv_idx, conv_mean, conv_lo, conv_hi, conv_p5, conv_p50, conv_p95 = \
-            self._compute_convergence_full(equity_values)
+            # Phase 4: Convergence diagnostics (mean + percentiles)
+            conv_idx, conv_mean, conv_lo, conv_hi, conv_p5, conv_p50, conv_p95 = \
+                self._compute_convergence_full(equity_values)
+        else:
+            q_score = 0.0
+            conv_idx, conv_mean, conv_lo, conv_hi, conv_p5, conv_p50, conv_p95 = (np.array([]),) * 7
 
         # Phase 5: Tail risk
         from domain.statistics import compute_tail_risk

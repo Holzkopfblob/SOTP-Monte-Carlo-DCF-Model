@@ -176,8 +176,14 @@ class PERTDistribution(BaseDistribution):
         return self.low + (self.high - self.low) * beta_samples
 
     def ppf(self, u: np.ndarray) -> np.ndarray:
-        beta_q = sp_stats.beta.ppf(u, self.alpha, self.beta_param)
-        return self.low + (self.high - self.low) * beta_q
+        # scipy beta.ppf invertiert je Wert iterativ (≈ 17 ms je 20.000 Werte, Hauptlast der Portfolio-Seite).
+        # Stattdessen CDF auf einem x-Gitter (betainc ist schnell) und linear zurück: Gitter in x statt u hält
+        # den Fehler auch in steilen Rändern klein: gemessen ≤ 3,5e-6 der Spanne, zwischen 0,1 und 99,9 % ≤ 1e-6.
+        if not hasattr(self, "_grid"):
+            x = np.linspace(0.0, 1.0, PPF_GRID)
+            self._grid = (sp_stats.beta.cdf(x, self.alpha, self.beta_param), x)
+        cdf, x = self._grid
+        return self.low + (self.high - self.low) * np.interp(u, cdf, x)
 
     def describe(self) -> str:
         return (
@@ -185,6 +191,8 @@ class PERTDistribution(BaseDistribution):
             f"max={self.high:.4f}, λ={self.lambd})"
         )
 
+
+PPF_GRID = 4097   # Stützstellen der PERT-Inverse
 
 # ═══════════════════════════════════════════════════════════════════════════
 # Factory

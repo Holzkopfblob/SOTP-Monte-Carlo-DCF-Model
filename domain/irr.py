@@ -15,19 +15,23 @@ from __future__ import annotations
 import numpy as np
 
 R_MAX = 1.0        # 100 % p. a.; darüber gilt die Rendite als „≥ R_MAX“
-ITERATIONS = 60    # Bisektion: Intervall / 2^60 ⇒ weit unter 1 bp
+ITERATIONS = 30    # Bisektion: Intervall (≤ 1,5) / 2^30 ≈ 1e-9 ⇒ weit unter 1 bp
 
 
 def segment_ev_at(detail, r: np.ndarray) -> np.ndarray:
     """EV eines Segments bei Diskontsatz r (n,), gleiche Konvention wie compute_segment_ev."""
-    years = np.arange(1, detail.forecast_years + 1, dtype=np.float64)
-    exp = years - 0.5 if detail.mid_year else years
-    pv_fcff = np.sum(detail.fcff / np.power((1.0 + r)[:, None], exp[None, :]), axis=1)
+    # v^t per fortlaufender Multiplikation statt np.power (≈ 10× schneller, bei ganzzahligen t exakt dasselbe);
+    # Halbjahreskonvention: v^(t−0,5) = v^t · √(1+r)
+    v = 1.0 / (1.0 + r)
+    disc = np.cumprod(np.broadcast_to(v[:, None], (len(v), detail.forecast_years)), axis=1)
+    pv_fcff = np.einsum("ij,ij->i", detail.fcff, disc)
+    if detail.mid_year:
+        pv_fcff = pv_fcff * np.sqrt(1.0 + r)
     if detail.tv_num is not None:
         tv = detail.tv_num / np.maximum(r - detail.tv_g, 1e-4)
     else:
         tv = detail.tv_abs
-    return pv_fcff + tv / np.power(1.0 + r, float(detail.forecast_years))
+    return pv_fcff + tv * disc[:, -1]
 
 
 G_BRIDGE = 0.02   # ewiges Wachstum der Ertragsströme hinter Beteiligungen / positivem nicht-operativem Vermögen

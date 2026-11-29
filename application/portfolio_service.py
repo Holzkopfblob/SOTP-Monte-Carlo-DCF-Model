@@ -92,7 +92,7 @@ def simulate_valuation(path: str | Path, shocks: dict | None = None, n: int | No
     sim_cfg = build_simulation_config(cfg)
     if n:
         sim_cfg.n_simulations = n
-    res = MonteCarloEngine(sim_cfg, shocks).run()
+    res = MonteCarloEngine(sim_cfg, shocks, diagnostics=False).run()
     samples = res.price_per_share
     stored = ((cfg.get("ergebnis") or {}).get("preis_je_aktie") or {}).get("p50")
     return {
