@@ -55,14 +55,14 @@ Kurz: Der Prompt sorgt dafür, dass du aus „Meinung“ belastbare, nachvollzie
 
 Im Repository ist eine fertige Beispieldatei enthalten:
 
-- [airbus_sotp_config.json](airbus_sotp_config.json)
+- [airbus_sotp_config.json](examples/airbus_sotp_config.json)
 
 Sie enthält ein vollständiges 3-Segment-Setup für Airbus (Setup, Corporate Bridge, Segmentannahmen, Cross-Segment-Korrelationen und Intra-Segment-Copula) und eignet sich als Startpunkt für eigene Modelle.
 
 **Import in der App:**
 
 1. In der Sidebar unter **💾 Speichern / Laden** auf **Konfiguration laden (.json)** klicken.
-2. Die Datei [airbus_sotp_config.json](airbus_sotp_config.json) auswählen.
+2. Die Datei [airbus_sotp_config.json](examples/airbus_sotp_config.json) auswählen.
 3. **⬆️ Konfiguration anwenden** ausführen.
 4. Danach durch **Setup → Segmente → Simulation** navigieren.
 

@@ -1,0 +1,29 @@
+# Abhängigkeiten und Testkonfiguration an einer Stelle. Das Projekt selbst wird NICHT installiert:
+# eine Editable-Installation zeigte fest auf einen Checkout, Skripte in Worktrees importierten dann still den Code
+# von main. Skripte finden das Paket über ihre sys.path-Zeile, Tests über pytest (rootdir).
+#
+# Einrichten:  python -m venv .venv  &&  .venv\Scripts\python -m pip install --group dev
+[project]
+name = "sotp-monte-carlo-dcf"
+version = "0.1.0"
+requires-python = ">=3.12"
+
+[dependency-groups]
+app = [
+    "streamlit==1.54.0",
+    "numpy>=1.24.0",
+    "pandas>=2.0.0",
+    "scipy>=1.10.0",
+    "plotly>=5.15.0",
+    "xlsxwriter>=3.1.0",
+    "yfinance>=0.2.40",
+]
+dev = [{ include-group = "app" }, "pytest>=8"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
+addopts = "-v --tb=short --strict-markers"
+markers = ["slow: marks tests as slow (deselect with '-m \"not slow\"')"]

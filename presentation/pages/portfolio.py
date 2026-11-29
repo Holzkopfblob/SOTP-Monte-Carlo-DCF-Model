@@ -29,6 +29,7 @@ from infrastructure.market_data import (
 )
 from application.holdings_service import ALT_TAGE, QUARTAL_TAGE, closed_positions, holdings, work_queue
 from domain.ledger import TYPEN, apply_to_positions
+from infrastructure import paths
 from presentation.explanations import BEGRIFFE
 from presentation.format import eur, num, pct, short_name
 from presentation.layout.base import page_header
@@ -675,7 +676,7 @@ def render_portfolio(container) -> None:
         title, file_col = st.columns([4, 1], vertical_alignment="bottom")
         title_slot = title.empty()      # eyebrow gets the hurdle once the settings are known (_controls_and_kpis)
         page_header("Portfolio-Balancing", eyebrow="Depot", target=title_slot)
-        path = os.environ.get("SOTP_DEPOT", "depot.json")
+        path = str(paths.depot())
         with file_col.popover("Depot-Datei", icon=":material/folder_open:", width="stretch"):
             path = st.text_input("Pfad", path, key="pf_path")
         # Schlüssel (Pfad, mtime): nach_analyse/aufnahme() schreiben depot.json von außen; ohne mtime überschrieb

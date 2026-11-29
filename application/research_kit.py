@@ -28,10 +28,10 @@ from domain.beta import MARKET_TICKER, blume, ols_2f, shrink_to_zero, term_facto
 from domain.checks import result_checks
 from domain.models import DEFAULT_INTRA_PARAM_CORR
 from infrastructure.config_io import apply_config, build_simulation_config, parse_config_text, summarize_results
+from infrastructure import paths
 from infrastructure.monte_carlo_engine import MonteCarloEngine
 
-VAULT = Path(os.environ.get("SOTP_BEWERTUNGEN",
-                            r"C:\Users\westphal\Documents\Holzkopf\05_PRIVAT\Finanzen\SOTP-Monte-Carlo-DCF_Bewertungen"))
+VAULT = paths.bewertungen()
 FEST, PERT, NORM, TRI = ("Fest (Deterministisch)", "PERT-Verteilung", "Normalverteilung", "Dreiecksverteilung")
 FADE = "Fade-Modell (g konvergiert zum Terminal-Wachstum)"
 GORDON = "Gordon Growth Model (Ewige Rente)"
@@ -41,7 +41,7 @@ def _erp_aktuell(rueckfall: float = 4.23) -> float:
     App und depot_run). Entscheid 23.11.2026: rf ist je Bewertung tagesaktuell, also auch die ERP; Stand steht im
     WACC-Text jeder Bewertung. Rückfall 4,23 % = Damodaran 05.01.2026."""
     try:
-        f = Path(os.environ.get("SOTP_DATA", r"C:\Users\westphal\Documents\Holzkopf\05_PRIVAT\Finanzen\sotp-daten"))
+        f = paths.data()
         return round(json.loads((f / "erp.json").read_text(encoding="utf-8"))["erp"] * 100, 2)
     except (OSError, KeyError, ValueError):
         return rueckfall
@@ -333,7 +333,7 @@ def ui_check(cfg_path: str | Path) -> float:
 
 
 # ── Neue Firma: wiederkehrende Helfer (vorher je Analyse-Ordner kopiert, 20.11.2026) ─────────────────────────────
-DATA = Path(os.environ.get("SOTP_DATA", r"C:\Users\westphal\Documents\Holzkopf\05_PRIVAT\Finanzen\sotp-daten"))
+DATA = paths.data()
 FIN = VAULT.parent
 
 
@@ -358,7 +358,7 @@ def aufnahme(ticker: str, firma: str, gruppe: str, *, isin: str, ir_url: str, or
     """Abschluss einer Erstanalyse: Depot-Beobachtung (Backup daneben), firmen/termine/fakten.csv.
     termine: (datum, ereignis, aktion); fakten: (periode, periode_ende, segment|"" , feld, wert, quellen-key)."""
     import shutil
-    depot, r = FIN / "depot.json", FIN / "SOTP-Research"
+    depot, r = paths.depot(), paths.research()
     shutil.copy(depot, FIN / f"depot_backup_{stichtag}_vor_{ticker.split('.')[0].lower()}.json")
     d = json.loads(depot.read_text(encoding="utf-8"))
     assert not any(p["ticker"] == ticker for p in d["positionen"]), ticker

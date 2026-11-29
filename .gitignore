@@ -6,3 +6,6 @@ __pycache__/
 *.bak
 .env
 depot.json
+.claude/
+.pytest_cache/
+.venv/

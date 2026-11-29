@@ -129,7 +129,7 @@ class TestBridgeFromState:
 
 class TestBuildSimulationConfig:
     def test_airbus_example_builds_and_runs(self):
-        cfg = json.loads((REPO / "airbus_sotp_config.json").read_text(encoding="utf-8"))
+        cfg = json.loads((REPO / "examples" / "airbus_sotp_config.json").read_text(encoding="utf-8"))
         sim = build_simulation_config(cfg)
         assert isinstance(sim, SimulationConfig)
         assert [s.name for s in sim.segments] == [
@@ -225,7 +225,7 @@ class TestSteadyStateTerminalValue:
 
     def test_engine_terminals_do_not_leak_into_inputs(self):
         """The internal terminal-draw entry must not show up as an input sample."""
-        cfg = json.loads((REPO / "airbus_sotp_config.json").read_text(encoding="utf-8"))
+        cfg = json.loads((REPO / "examples" / "airbus_sotp_config.json").read_text(encoding="utf-8"))
         sim = build_simulation_config(cfg)
         sim.n_simulations = 2_000
         res = MonteCarloEngine(sim).run()
