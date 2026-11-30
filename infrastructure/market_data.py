@@ -27,6 +27,20 @@ def fetch_closes(tickers: list[str], years: int = 3) -> pd.DataFrame:
     return overlay_de(df, {t: DE_LISTING[t] for t in tickers if t in DE_LISTING})
 
 
+def fetch_roh_bereinigt(tickers: list[str], start: str) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Schlusskurse ab *start* (JJJJ-MM-TT) zweifach: roh (nur Splits bereinigt) und dividendenbereinigt, plus FX und
+    Weltmarkt-ETF. Abstand bereinigt/roh = kumulierte Dividende ⇒ Quellensteuer lässt sich herausrechnen (Journal)."""
+    import yfinance as yf
+
+    from domain.beta import MARKET_TICKER
+    syms = sorted(set(tickers) | {*FX.values(), MARKET_TICKER})
+    df = yf.download(syms, start=start, progress=False, auto_adjust=False)
+    roh, ber = df["Close"], df["Adj Close"]
+    if isinstance(roh, pd.Series):
+        roh, ber = roh.to_frame(syms[0]), ber.to_frame(syms[0])
+    return roh, ber
+
+
 # US-Titel ⇒ deutscher Handelsplatz (Yahoo, EUR), geprüft 23.11.2026 gegen US-Schluss/EURUSD (±5 %).
 # ponytail: feste Liste, neue US-Firma hier nachtragen (HON, XOM nach Holding-Umbau: kein deutscher Yahoo-Ticker gefunden; NEE/DUK geprüft 29.11.; ADRs mit Verhältnis ≠ 1 wie SHEL 1:2, BP 1:6, BHP 1:2 NICHT eintragen – overlay kennt kein Verhältnis).
 DE_LISTING = {"GOOGL": "ABEA.DE", "VZ": "BAC.DE", "CHKP": "CPW.F", "NVDA": "NVD.DE", "JNJ": "JNJ.DE",

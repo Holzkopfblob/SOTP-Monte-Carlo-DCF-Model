@@ -24,7 +24,9 @@ from application.portfolio_service import (
 )
 from domain.base_rates import SEKTOREN
 from application.labor import labor_parameter
-from infrastructure.market_data import fetch_bund_3y, fetch_closes, fetch_damodaran_erp, fetch_jgb_3y, fetch_treasury_3y
+from infrastructure.market_data import (
+    fetch_bund_3y, fetch_closes, fetch_damodaran_erp, fetch_jgb_3y, fetch_roh_bereinigt, fetch_treasury_3y,
+)
 from application.holdings_service import closed_positions, holdings
 from domain.ledger import TYPEN, apply_to_positions
 from presentation.format import num, pct
@@ -82,6 +84,11 @@ def _jgb_3y() -> tuple[float, str]:
 @st.cache_data(ttl=3600, show_spinner=False)
 def _closes(tickers: tuple[str, ...]) -> pd.DataFrame:
     return fetch_closes(list(tickers))
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def _roh_bereinigt(tickers: tuple[str, ...], start: str) -> tuple[pd.DataFrame, pd.DataFrame]:
+    return fetch_roh_bereinigt(list(tickers), start)
 
 
 def _eur(x: float, dec: int = 0) -> str:
@@ -380,8 +387,13 @@ def _journal_section(res_state: dict, path: str) -> None:
     if j.empty:
         return
     waehrung = {pos["ticker"]: v["waehrung"] for pos, v in zip(res_state["positions"], res_state["valuations"])}
-    closes = _closes(tuple(sorted({q["ticker"] for q in res_state["positions"]})))   # gecacht, kein neuer Abruf
-    a = journal_auswertung(j, kurse_eur_tr(closes, waehrung))
+    start = (pd.Timestamp(str(j["datum"].min())) - pd.Timedelta(days=7)).date().isoformat()   # Puffer für Feiertage
+    try:
+        roh, ber = _roh_bereinigt(tuple(sorted(waehrung)), start)
+    except Exception as e:  # offline / Yahoo geändert
+        st.warning(f"Journal: Kurse ab {start} nicht abrufbar ({e}).")
+        return
+    a = journal_auswertung(j, kurse_eur_tr(roh, ber, waehrung))
     if a.empty:
         return
     st.markdown(f"##### Entscheidungsjournal · {len(a)} festgehaltene Läufe")
@@ -397,9 +409,10 @@ def _journal_section(res_state: dict, path: str) -> None:
                  column_config={c: st.column_config.NumberColumn(format="percent")
                                 for c in ["Ziel-Depot", "Ist-Depot", "ETF", "Auswahl vs. ETF"]}
                  | {"Rangkorr. Vorsprung/Überrendite": st.column_config.NumberColumn(format="%.2f")})
-    st.caption("Rendite seit dem Schlusskurs des Lauftags in EUR, inklusive Dividenden (dividendenbereinigte Kurse, "
-               "brutto vor Quellensteuer; der ETF thesauriert), Cash mit 0 %. Mehrere Läufe an einem Tag: der letzte "
-               "zählt. Rangkorrelation > 0: Titel mit größerem Vorsprung liefen tatsächlich besser als der ETF. "
+    st.caption("Rendite seit dem Schlusskurs des Lauftags in EUR, inklusive Dividenden nach ausländischer "
+               "Quellensteuer (ganz abgezogen, da unter dem Sparerpauschbetrag nichts anrechenbar ist: US 15 %, FR 12,8 %, "
+               "IT 26 % …; der ETF thesauriert und trägt seine Quellensteuer selbst), vor deutscher Steuer, Cash mit 0 %. "
+               "Mehrere Läufe an einem Tag: der letzte zählt. Rangkorrelation > 0: Titel mit größerem Vorsprung liefen tatsächlich besser als der ETF. "
                "Aussagekräftig erst nach Monaten und vielen Läufen.")
 
 

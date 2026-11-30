@@ -123,6 +123,7 @@ def _seite():
     pf._erp = lambda: (0.0441, "2026-11-01", True)
     pf._simulate_universe = universe
     pf._closes = closes
+    pf._roh_bereinigt = lambda tickers, start: (closes(tickers), closes(tickers))
     pf.labor_parameter = lambda: {}
     pf.render_portfolio(st.container())
 
@@ -181,12 +182,25 @@ def test_journal_schreibt_und_wertet_aus(tmp_path):
     assert row["Ziel-Depot"] == pytest.approx(0.10 * zw) and row["Auswahl vs. ETF"] == pytest.approx(0.05 * zw)
 
 
-def test_kurse_eur_tr_rechnet_usd_um_und_haengt_etf_an():
+def test_kurse_eur_tr_zieht_quellensteuer_ab_und_rechnet_usd_um():
+    """US-Titel, Kurs unverändert, Dividende 4 % am zweiten Tag (bereinigt: Vortag um 4 % tiefer) ⇒ netto 4 % · 0,85."""
     import pandas as pd
 
     from application.portfolio_service import kurse_eur_tr
     from domain.beta import MARKET_TICKER
     idx = pd.to_datetime(["2026-11-13", "2026-11-14"])
-    closes = pd.DataFrame({"X": [110.0, 110.0], "EURUSD=X": [1.1, 1.1], MARKET_TICKER: [100.0, 101.0]}, index=idx)
-    k = kurse_eur_tr(closes, {"X": "USD", "FEHLT": "EUR"})
-    assert list(k.columns) == ["X", "ETF"] and k["X"].iloc[-1] == pytest.approx(100.0)
+    roh = pd.DataFrame({"X": [110.0, 110.0], "DTE.DE": [20.0, 20.0], "EURUSD=X": [1.1, 1.1],
+                        MARKET_TICKER: [100.0, 101.0]}, index=idx)
+    ber = roh.copy()
+    ber.loc[idx[0], ["X", "DTE.DE"]] = [110.0 / 1.04, 20.0 / 1.04]
+    k = kurse_eur_tr(roh, ber, {"X": "USD", "DTE.DE": "EUR", "FEHLT": "EUR"})
+    assert list(k.columns) == ["X", "DTE.DE", "ETF"] and k["X"].iloc[-1] == pytest.approx(100.0)
+    assert k["X"].iloc[-1] / k["X"].iloc[0] - 1 == pytest.approx(0.04 * 0.85, rel=0.02)    # US 15 % verloren
+    assert k["DTE.DE"].iloc[-1] / k["DTE.DE"].iloc[0] - 1 == pytest.approx(0.04)          # DE: Freistellungsauftrag
+    assert k["ETF"].iloc[-1] / k["ETF"].iloc[0] - 1 == pytest.approx(0.01)
+
+
+def test_quellensteuer_nach_sitz_nicht_boersenplatz():
+    from application.portfolio_service import quellensteuer
+    assert quellensteuer("VZ") == 0.15 and quellensteuer("SAN.PA") == 0.128 and quellensteuer("ENEL.MI") == 0.26
+    assert quellensteuer("AIR.PA") == 0.15 and quellensteuer("SHEL") == 0.0 and quellensteuer("RHM.DE") == 0.0

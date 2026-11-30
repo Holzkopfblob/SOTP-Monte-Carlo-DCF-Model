@@ -715,22 +715,47 @@ def load_journal(path: str | Path) -> pd.DataFrame:
     return pd.read_csv(path, sep=";", encoding="utf-8") if path.exists() else pd.DataFrame(columns=JOURNAL_COLS)
 
 
-def kurse_eur_tr(closes: pd.DataFrame, waehrung: dict[str, str]) -> pd.DataFrame:
-    """Total-Return-Reihen in EUR je Ticker plus Spalte „ETF“ (Weltmarkt, thesaurierend) fürs Journal.
-    *closes* aus fetch_closes sind dividendenbereinigt (yfinance auto_adjust) ⇒ Rendite inkl. Dividenden."""
-    out = {t: to_eur(closes, t, c) for t, c in waehrung.items() if t in closes}
-    if MARKET_TICKER in closes:
-        out["ETF"] = closes[MARKET_TICKER]
+# Quellensteuer auf Dividenden, die endgültig verloren ist (Nutzerentscheid 30.11.2026, Fall B: Dividenden unter dem
+# Sparerpauschbetrag ⇒ keine deutsche Steuer, auf die angerechnet werden könnte ⇒ ganze Quellensteuer verloren, solange
+# nicht zurückgefordert). Satz nach Sitz der Gesellschaft. DE 0: Freistellungsauftrag deckt die Dividende.
+# Prüfstand 30.11.2026: FR 12,8 % (seit 2018 für Privatanleger; TR nur mit französischer Verwahrkette, sonst mehr),
+# GB 0, IE 25 % (ohne Formular V2A) bestätigt (test.de, revenue.ie, Finanztip); US 15 % (mit W-8BEN) bekannt;
+# JP, ES, IT, NL, AU Normalsätze UNGEPRÜFT. Bei Fall A (Dividenden > Pauschbetrag) wäre nur der Teil über 15 % verloren.
+QUELLENSTEUER = {"US": 0.15, "FR": 0.128, "ES": 0.19, "IT": 0.26, "NL": 0.15, "JP": 0.15315, "GB": 0.0, "AU": 0.0,
+                 "IE": 0.25, "IL": 0.25, "DE": 0.0}
+_SUFFIX_LAND = {".DE": "DE", ".F": "DE", ".PA": "FR", ".MI": "IT", ".MC": "ES", ".AS": "NL", ".T": "JP"}
+# Sitz ≠ Börsenplatz: US-ADRs ausländischer Firmen, niederländische SE/N.V. in Paris/Mailand, britische PLC in Amsterdam
+_SITZ = {"SHEL": "GB", "BP": "GB", "BHP": "AU", "TTE": "FR", "LIN": "IE", "MDT": "IE", "CHKP": "IL",
+         "AIR.PA": "NL", "STLAM.MI": "NL", "UNA.AS": "GB", "VODI.DE": "GB"}
+
+
+def quellensteuer(ticker: str) -> float:
+    """Verlorene Quellensteuer je Ticker (Fall B); unbekannte Endung ⇒ US (Börsenplatz ohne Endung)."""
+    land = _SITZ.get(ticker) or next((l for s, l in _SUFFIX_LAND.items() if ticker.endswith(s)), "US")
+    return QUELLENSTEUER.get(land, 0.15)
+
+
+def kurse_eur_tr(roh: pd.DataFrame, bereinigt: pd.DataFrame, waehrung: dict[str, str]) -> pd.DataFrame:
+    """Netto-Total-Return-Reihen in EUR je Ticker plus „ETF“ (Weltmarkt, thesaurierend) fürs Journal:
+    Kurs (roh, EUR) × (bereinigt/roh)^(1 − Quellensteuer). bereinigt/roh ist der kumulierte Dividendenfaktor; der
+    Exponent behält von jeder Ausschüttung den Nettoanteil (Verhältnis zweier Tage ≈ 1 + Dividende · (1 − q))."""
+    out = {}
+    for t, c in waehrung.items():
+        if t in roh and t in bereinigt:
+            div = (bereinigt[t] / roh[t]).ffill()
+            out[t] = to_eur(roh, t, c) * div ** (1 - quellensteuer(t))
+    if MARKET_TICKER in bereinigt:
+        out["ETF"] = bereinigt[MARKET_TICKER]
     return pd.DataFrame(out)
 
 
 def journal_auswertung(journal: pd.DataFrame, kurse: pd.DataFrame, today: date | None = None) -> pd.DataFrame:
-    """Je festgehaltenem Lauf: Rendite seitdem inkl. Dividenden (EUR) von Ziel-, Ist- und ETF-Depot (Cash 0 %) und die
-    Rangkorrelation von Vorsprung und tatsächlicher Überrendite gegen den ETF. *kurse* = kurse_eur_tr(...): Rendite =
-    letzter Wert / Schlusskurs am Lauftag (bereinigt), so zählen zwischendurch gezahlte Dividenden mit.
-    Mehrere Läufe an einem Tag: je Titel zählt der letzte.
-    # ponytail: Schlusskurs des Lauftags statt Uhrzeit des Klicks; Kurshistorie 3 J. ⇒ ältere Läufe fallen raus;
-    # Quellensteuer auf Dividenden nicht abgezogen (Total Return brutto)."""
+    """Je festgehaltenem Lauf: Rendite seitdem inkl. Dividenden nach Quellensteuer (EUR) von Ziel-, Ist- und ETF-Depot
+    (Cash 0 %) und die Rangkorrelation von Vorsprung und tatsächlicher Überrendite gegen den ETF. *kurse* =
+    kurse_eur_tr(...) ab dem ältesten Lauf: Rendite = letzter Wert / Wert am Lauftag. Mehrere Läufe an einem Tag:
+    je Titel zählt der letzte.
+    # ponytail: Schlusskurs des Lauftags statt Uhrzeit des Klicks; deutsche Steuer nicht abgezogen (Vergleich vor
+    # Abgeltungsteuer, ETF ebenso)."""
     today = today or date.today()
     if journal.empty or kurse.empty:
         return pd.DataFrame()
