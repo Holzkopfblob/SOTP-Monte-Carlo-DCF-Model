@@ -28,8 +28,8 @@ from domain.factor_model import _rng
 from domain.ledger import apply_to_positions
 from domain.irr import RAND_MAX_ANTEIL, hold_returns
 from domain.portfolio import (
-    correlate_samples, factor_tilt, horizon_returns, kelly_weights, market_world_returns, mix_worlds, orders, wealth,
-
+    correlate_samples, es_beitrag, factor_tilt, horizon_returns, kelly_weights, market_world_returns, mix_worlds, orders,
+    stress_median, wealth,
 )
 from infrastructure.config_io import build_simulation_config
 from infrastructure.monte_carlo_engine import MonteCarloEngine
@@ -163,6 +163,11 @@ class Params:
     sparplan_monate: int = 6   # Käufe unter der Mindestorder als Sparplan über so viele Monate statt einfrieren
     rho_world: float = 0.4  # Kopplung „Markt hat recht“ über Gruppen; 0,4 ≈ R² der Lücke auf das Marktmultiple
                             # (Querschnitt 16.11.2026, Documents/KALIBRIERUNG-2026-11/querschnitt.py)
+    # Ordergebühr je Einzelorder (Trade Republic 1 €, Nutzerwunsch 30.11.2026: bei 100 € schon 1 %). Sparplan gebührenfrei.
+    gebuehr_eur: float = 1.0
+    # Toleranzband für Regel a) (30.11.2026): gehaltener Titel wird erst abgebaut, wenn der Kurs > P50 · (1 + Band);
+    # dazwischen halten ohne Zukauf. Ohne Bestand gilt die harte Kante (Kurs > P50 ⇒ kein Kauf). 0 = alter Stand.
+    band_abbau: float = 0.05
 
 
 @dataclass
@@ -174,6 +179,9 @@ class Result:
     warnings: list[str] = field(default_factory=list)
     wealth_samples: dict = field(default_factory=dict)   # {"Ist": array, "Ziel": array} in EUR (Stichprobe)
     steuer: dict = field(default_factory=dict)           # Verlusttopf vorher/Gewinne/nachher (EUR)
+    stress: pd.DataFrame | None = None                   # Faktor-Modus: Szenario × Ist/Ziel (EUR)
+    etf_kurs: float = float("nan")                       # Weltmarkt-ETF (EUR) zum Lauf, fürs Journal
+    gebuehren: float = 0.0                               # Summe Ordergebühren (EUR)
 
 
 def kd_after_tax(kd_meta: dict | None, rf: float, default_spread: float) -> tuple[float, float]:
@@ -268,6 +276,7 @@ def rebalance(positions: list[dict], valuations: list[dict], closes: pd.DataFram
     rf_h = (1 + p.rf) ** p.horizon_years - 1
     sigma = (rets.std() * np.sqrt(52)).reindex(names).fillna(0.30).clip(0.10, 1.0).to_numpy()
     rand = np.zeros(len(names), bool)
+    schocks: dict[str, np.ndarray] = {}   # Stresstest: gemeinsame Schocks je Zeile (Faktor-Modus)
     if faktor:
         # v3 Phase 4: Halte-Rendite aus der impliziten Rendite zum Kurs (domain/irr.hold_returns) statt Wert/Kurs − 1
         rf_ccy = np.array([{"USD": p.rf_usd, "JPY": p.rf_jpy}.get(v["waehrung"], p.rf) for v in valuations])
@@ -290,6 +299,7 @@ def rebalance(positions: list[dict], valuations: list[dict], closes: pd.DataFram
         keys = [k if k != OHNE_BRANCHE else f"firma|{nm}" for k, nm in zip(keys, names)]
         b = {k: p.tau_branche * _rng(p.seed, f"bias|{k}").standard_normal(n) for k in set(keys)}
         dz = p.sigma_zins * _rng(p.seed, "zins").standard_normal(n)
+        schocks = {"zins": dz, **{f"branche|{k}": v for k, v in b.items() if not k.startswith("firma|")}}
         R_model = (1 + R_model) * np.column_stack(
             [np.maximum((1 + x["irr_ek"] + b[k] - x["d_e"] * (1 - t) * dz) / (1 + x["irr_ek"]), 0.0) ** p.horizon_years
              for x, k, (_, t) in zip(hr, keys, kd)]) - 1
@@ -341,6 +351,7 @@ def rebalance(positions: list[dict], valuations: list[dict], closes: pd.DataFram
         mw = np.log(closes[MARKET_TICKER].dropna().resample("W-FRI").last()).diff().dropna()
         var_m = float(mw.var() * 52)
         f = np.sqrt(var_m / p.horizon_years) * _rng(p.seed, "markt").standard_normal(len(R))
+        schocks["markt"] = f
         m = np.maximum(1 + np.median(R, axis=0), 1e-9) ** (1 / p.horizon_years) - 1
         R = (1 + R) * np.maximum((1 + m[None, :] + bt["beta"][None, :] * f[:, None]) / (1 + m[None, :]), 0.0) \
             ** p.horizon_years - 1
@@ -387,12 +398,23 @@ def rebalance(positions: list[dict], valuations: list[dict], closes: pd.DataFram
             anchor = np.insert(anchor, k_akt, 0.0)            # ETF-Spalte ohne Ankergewicht
     # Konsistenzregel (Nutzerentscheid 18.11.2026, Variante a): Kurs über dem fairen Wert (P50 der Bewertung) ⇒ kein
     # Ziel, nur Abbau. Sonst kauft das Portfolio, was die eigene Bewertung zu teuer findet (Rendite zum Kurs vs. WACC).
-    # ponytail: harte Grenze ohne Toleranz ⇒ Titel mit P50 ≈ Kurs kippen mit jeder Kursbewegung (DATA MODUL 18.11.: −2 %);
-    # Upgrade: Toleranzband oder P(Wert > Kurs) ≥ Schwelle.
-    ueber_wert = np.array([v["p50_neu"] < px for v, px in zip(valuations, px_local)]) & ~rand[:k_akt]
-    hi[:k_akt][ueber_wert] = 0.0
-    if ueber_wert.any():
-        warnings.append("Kurs über dem fairen Wert (P50) ⇒ Ziel 0: " + ", ".join(np.array(names[:k_akt])[ueber_wert]) + ".")
+    # Toleranzband (30.11.2026, Hysterese): Bestand zwischen P50 und P50 · (1 + Band) wird gehalten (kein Zukauf), erst
+    # darüber abgebaut ⇒ Titel mit P50 ≈ Kurs kippen nicht mehr mit jeder Kursbewegung (DATA MODUL 18.11.: −2 %).
+    p50_lokal = np.array([v["p50_neu"] for v in valuations])
+    ueber_wert = (p50_lokal < px_local) & ~rand[:k_akt]
+    im_band = ueber_wert & (w_ist[:k_akt] > 0) & (px_local <= p50_lokal * (1 + p.band_abbau))
+    hi[:k_akt][ueber_wert & ~im_band] = 0.0
+    hi[:k_akt][im_band] = np.minimum(hi[:k_akt][im_band], w_ist[:k_akt][im_band])
+    if (ueber_wert & ~im_band).any():
+        warnings.append("Kurs über dem fairen Wert (P50) ⇒ Ziel 0: "
+                        + ", ".join(np.array(names[:k_akt])[ueber_wert & ~im_band]) + ".")
+    if im_band.any():
+        warnings.append(f"Im Toleranzband (Kurs bis {p.band_abbau:.0%} über P50) gehalten, kein Zukauf: "
+                        + ", ".join(np.array(names[:k_akt])[im_band]) + ".")
+        klein = im_band & (2 * p.gebuehr_eur > p.band_abbau * w_ist[:k_akt] * total)
+        if klein.any():
+            warnings.append("Band deckt die Rundreise-Gebühr (2 × Gebühr) nicht – Position zu klein: "
+                            + ", ".join(np.array(names[:k_akt])[klein]) + ".")
     # Prüfkriterium Baustein 1: Wert-Lesart (P50 vs. Kurs, WACC) und Rendite-Lesart (Rendite zum Kurs vs. ETF) sollen
     # übereinstimmen; Widerspruch = WACC der Bewertung weicht von der ETF-Messlatte ab (Beta/Hebel) ⇒ Bewertung prüfen.
     wert_hoch = np.array([v["p50_neu"] > px for v, px in zip(valuations, px_local)])
@@ -402,25 +424,38 @@ def rebalance(positions: list[dict], valuations: list[dict], closes: pd.DataFram
                         + ", ".join(f"{nm} ({'Wert > Kurs' if wh else 'Wert < Kurs'}, Vorsprung {e:+.1%})"
                                     for nm, wh, e in zip(np.array(names[:k_akt])[widerspruch], wert_hoch[widerspruch],
                                                          edge[:k_akt][widerspruch])) + ".")
-    frozen = rand.copy()
-    lo[frozen] = hi[frozen] = w_ist[frozen]
     named = {g for g in groups if groups.count(g) > 1}
     caps = [([i for i, g in enumerate(groups) if g == name], p.group_cap) for name in sorted(named)]
-    for _ in range(len(names) + 1):
-        w = kelly_weights(R, rf_h, p.fraction, p.max_w, p.min_cash, p.allow_short, lo, hi, caps,
-                          kappa=p.kappa, anchor=anchor, horizon=p.horizon_years)
-        delta, target = orders(shares, px_eur, cash_eur, w, p.min_order_eur)
-        # Kauf unter der Mindestorder ⇒ Sparplan (unten), nicht einfrieren; nur zu kleine Verkäufe frieren ein
-        new = (delta == 0) & ~np.isclose(w, w_ist, atol=1e-4) & ~frozen & ((w < w_ist) | (p.sparplan_monate <= 0))
-        if not new.any():
-            break
-        frozen |= new
+    lo0, hi0 = lo.copy(), hi.copy()
+
+    def optimize(R_opt):
+        lo, hi = lo0.copy(), hi0.copy()
+        frozen = rand.copy()
         lo[frozen] = hi[frozen] = w_ist[frozen]
+        for _ in range(len(names) + 1):
+            w = kelly_weights(R_opt, rf_h, p.fraction, p.max_w, p.min_cash, p.allow_short, lo, hi, caps,
+                              kappa=p.kappa, anchor=anchor, horizon=p.horizon_years)
+            delta, target = orders(shares, px_eur, cash_eur, w, p.min_order_eur, gebuehr_eur=p.gebuehr_eur)
+            # Kauf unter der Mindestorder ⇒ Sparplan (unten), nicht einfrieren; nur zu kleine Verkäufe frieren ein
+            new = (delta == 0) & ~np.isclose(w, w_ist, atol=1e-4) & ~frozen & ((w < w_ist) | (p.sparplan_monate <= 0))
+            if not new.any():
+                break
+            frozen |= new
+            lo[frozen] = hi[frozen] = w_ist[frozen]
+        return w, delta, target, frozen
+
+    w, delta, target, frozen = optimize(R)
+    if p.gebuehr_eur > 0 and (delta > 0).any():
+        # Gebühr eines Kaufs auf die Zielposition umgelegt (1 € auf 100 € = 1 %), wie die Kaufsteuer; zweiter Lauf.
+        # ponytail: Ordergröße aus dem ersten Lauf, kein Fixpunkt; Upgrade, wenn Gewichte zwischen den Läufen > 1 pp springen.
+        kosten = np.where(delta > 0, p.gebuehr_eur / np.maximum(w * total, max(p.min_order_eur, 1.0)), 0.0)
+        w, delta, target, frozen = optimize((1 + R) * (1 - kosten)[None, :] - 1)
+    gebuehren = p.gebuehr_eur * int((delta != 0).sum())
     # Sparplan: gewollte Käufe, die als Einzelorder unter der Mindestorder liegen; aus dem Rest-Cash finanziert
     want = np.where((delta == 0) & (w > w_ist + 1e-4) & ~frozen, (w - w_ist) * total, 0.0)
     if p.sparplan_monate <= 0:
         want[:] = 0.0
-    rest = max(cash_eur - float((delta * px_eur).sum()), 0.0)
+    rest = max(cash_eur - float((delta * px_eur).sum()) - gebuehren, 0.0)
     if want.sum() > rest:
         want *= rest / want.sum()
     spar = np.where(want >= max(p.sparplan_monate, 1) * 1.0, want, 0.0)   # TR-Sparplan ab 1 €/Monat
@@ -446,6 +481,10 @@ def rebalance(positions: list[dict], valuations: list[dict], closes: pd.DataFram
                 warnings.append(f"{name}: Bewertung ist {age} Tage alt.")
         except ValueError:
             warnings.append(f"{name}: Stichtag fehlt.")
+
+    # Risikobeitrag (Euler-Zerlegung des Expected Shortfall 5 %): wie viel € jeder Titel zum Verlust in den schlechtesten
+    # 5 % der Szenarien beiträgt, relativ zu Cash; Summe = Shortfall des Depots.
+    rb_ist, rb_ziel = es_beitrag(R, w_ist, rf_h) * total, es_beitrag(R, w, rf_h) * total
 
     table = pd.DataFrame({
         "Firma": names[:k_akt],
@@ -477,6 +516,8 @@ def rebalance(positions: list[dict], valuations: list[dict], closes: pd.DataFram
         "Umsetzung": np.where(delta != 0, "Order", np.where(spar > 0, "Sparplan", ""))[:k_akt],
         "Sparplan €/Monat": np.where(spar > 0, spar / max(p.sparplan_monate, 1), np.nan)[:k_akt],
         "Ziel Stück": target[:k_akt],
+        "P5-Beitrag Ist €": rb_ist[:k_akt],
+        "P5-Beitrag Ziel €": rb_ziel[:k_akt],
     })
     if mit_etf:
         e = k_akt
@@ -486,9 +527,10 @@ def rebalance(positions: list[dict], valuations: list[dict], closes: pd.DataFram
             "Vola p. a.": np.sqrt(var_m), "Gruppe": "ETF", "Ist-Gewicht": w_ist[e], "Ziel-Gewicht": w[e],
             "Δ Gewicht": w[e] - w_ist[e], "Order Stück": delta[e], "Order €": delta[e] * px_eur[e],
             "Umsetzung": "Order" if delta[e] != 0 else ("Sparplan" if spar[e] > 0 else ""),
-            "Sparplan €/Monat": spar[e] / max(p.sparplan_monate, 1) if spar[e] > 0 else np.nan, "Ziel Stück": target[e]}
-    # Cash-Zeile: Ziel = was der Optimizer übrig lässt; Order € = Cash-Veränderung durch die Orders
-    cash_order = -float((delta * px_eur).sum()) - float(spar.sum())
+            "Sparplan €/Monat": spar[e] / max(p.sparplan_monate, 1) if spar[e] > 0 else np.nan, "Ziel Stück": target[e],
+            "P5-Beitrag Ist €": rb_ist[e], "P5-Beitrag Ziel €": rb_ziel[e]}
+    # Cash-Zeile: Ziel = was der Optimizer übrig lässt; Order € = Cash-Veränderung durch Orders und Gebühren
+    cash_order = -float((delta * px_eur).sum()) - float(spar.sum()) - gebuehren
     table.loc[len(table)] = {
         "Firma": "Cash (EUR)", "Ist-Gewicht": cash_eur / total if total > 0 else 0.0,
         "Ziel-Gewicht": 1.0 - float(w.sum()),
@@ -512,11 +554,163 @@ def rebalance(positions: list[dict], valuations: list[dict], closes: pd.DataFram
         warnings.append(f"Verkaufsgewinne {g_sum:,.0f} € übersteigen den Verlusttopf {verlusttopf_eur:,.0f} € – "
                         f"≈ {0.26375 * (g_sum - verlusttopf_eur):,.0f} € Steuer (KapESt + Soli).")
 
-    W = {"Ist": wealth(R, w_ist, rf_h) * total, "Ziel": wealth(R, w, rf_h) * total}
+    W = {"Ist": wealth(R, w_ist, rf_h) * total, "Ziel": wealth(R, w, rf_h) * total - gebuehren * (1 + rf_h)}
 
     def stats(arr):
         return {"p5": float(np.percentile(arr, 5)), "p50": float(np.median(arr)),
                 "p95": float(np.percentile(arr, 95)), "mean": float(arr.mean()), "start": total}
 
+    stress = None
+    if schocks:
+        # Stresstest aus den Szenarien selbst: Zeilen, in denen der Schock im äußeren 5-%-Band liegt (Zinsen hoch,
+        # Markt tief, Branche liegt daneben). Median-Endvermögen dort gegen den Median aller Szenarien.
+        def band(x, hoch):
+            return x >= np.quantile(x, 0.95) if hoch else x <= np.quantile(x, 0.05)
+        szen = [("Zinsen steigen (oberste 5 % der Zinsschocks)", band(schocks["zins"], True))]
+        if "markt" in schocks:
+            szen.append(("Weltmarkt fällt (unterste 5 %)", band(schocks["markt"], False)))
+        aktiv = {key for key, a, b_ in zip(keys, w_ist, w) if a > 1e-4 or b_ > 1e-4}   # Branchen mit Gewicht
+        szen += [(f"Modell liegt bei {k.split('|', 1)[1]} daneben (unterste 5 %)", band(v, False))
+                 for k, v in sorted(schocks.items()) if k.startswith("branche|") and k.split("|", 1)[1] in aktiv]
+        med = {"Ist": float(np.median(W["Ist"])), "Ziel": float(np.median(W["Ziel"]))}
+        stress = pd.DataFrame([
+            {"Szenario": nm, "Ist €": stress_median(R, w_ist, rf_h, m) * total,
+             "Ziel €": stress_median(R, w, rf_h, m) * total - gebuehren * (1 + rf_h)} for nm, m in szen])
+        stress["Ist Δ €"] = stress["Ist €"] - med["Ist"]
+        stress["Ziel Δ €"] = stress["Ziel €"] - med["Ziel"]
+
+    if gebuehren:
+        warnings.append(f"Ordergebühren: {int(round(gebuehren / p.gebuehr_eur))} Orders × {p.gebuehr_eur:.2f} € = "
+                        f"{gebuehren:.2f} € (im Cash berücksichtigt).")
     sample = {k: v[:: max(1, len(v) // 5000)] for k, v in W.items()}   # für Diagramme
-    return Result(table, stats(W["Ist"]), stats(W["Ziel"]), corr, warnings, sample, steuer)
+    etf_kurs = float(closes[MARKET_TICKER].dropna().iloc[-1]) if MARKET_TICKER in closes else float("nan")
+    return Result(table, stats(W["Ist"]), stats(W["Ziel"]), corr, warnings, sample, steuer, stress, etf_kurs, gebuehren)
+
+
+# ── Kurs-Trigger (Stufe 2, 30.11.2026) ───────────────────────────────────────────────────────
+
+def _kurs_bei(m_ziel, median_pa, px0: float, steps: int = 14) -> float:
+    """Kurs, bei dem die Median-Rendite p. a. *median_pa(x)* = *m_ziel* (fällt mit dem Kurs), Bisektion in log(Kurs)
+    zwischen px0/4 und 4·px0. Außerhalb ⇒ Rand (0 bzw. inf); IRR unbrauchbar ⇒ NaN."""
+    lo, hi = np.log(px0 / 4), np.log(px0 * 4)
+    f_lo, f_hi = median_pa(np.exp(lo)) - m_ziel, median_pa(np.exp(hi)) - m_ziel
+    if not (np.isfinite(f_lo) and np.isfinite(f_hi)):
+        return float("nan")
+    if f_lo < 0:
+        return 0.0          # selbst zu einem Viertel des Kurses kein Vorsprung
+    if f_hi > 0:
+        return float("inf")
+    for _ in range(steps):
+        mid = (lo + hi) / 2
+        f = median_pa(np.exp(mid)) - m_ziel
+        if not np.isfinite(f):
+            return float("nan")
+        lo, hi = (mid, hi) if f > 0 else (lo, mid)
+    return float(np.exp((lo + hi) / 2))
+
+
+def kurs_trigger(positions: list[dict], valuations: list[dict], table: pd.DataFrame, p: Params) -> pd.DataFrame:
+    """Kauf- und Verkaufsgrenze je Titel (Faktor-Modus), in lokaler Währung und EUR, wie `rebalance` entscheidet:
+      Kauf, solange Kurs < P50 (Regel a) und Vorsprung > 0. Vorsprung nach Baustein 3 = k · (m − ETF), Kosten
+      (Kaufsteuer, Gebühr F / Order €) unverkürzt danach ⇒ nötige Median-Rendite m* = ETF + ((1+ETF)/(1−Kosten)^(1/h) − 1 − ETF)/k.
+      Verkauf (nur Bestand): Kurs > P50 · (1 + Band) oder Vorsprung ≤ 0 (ohne Gebühr), plus Gebühr / Positionswert.
+    Median der Halte-Rendite ohne Branchen-/Zins-/Titelstreuung (mittelwertfrei, verschiebt den Median kaum).
+    # ponytail: ~15 hold_returns-Aufrufe je Titel; nur auf Knopfdruck, Laufzeit wächst mit der Titelzahl."""
+    t = table.set_index("Firma")
+    etf, h, k = p.rf + p.erp, p.horizon_years, max(p.k_vorsprung, 1e-6)
+    rows = []
+    for pos, v in zip(positions, valuations):
+        if pos["firma"] not in t.index or "results" not in v:
+            continue
+        r = t.loc[pos["firma"]]
+        fx = r["Wert P50 €"] / v["p50_neu"] if v["p50_neu"] else 1.0
+        px0 = r["Kurs €"] / fx
+        rf_c = {"USD": p.rf_usd, "JPY": p.rf_jpy}.get(v["waehrung"], p.rf)
+        kd, _ = kd_after_tax(v.get("kd"), rf_c, p.kd_spread)
+        par = (1 + p.rf) / (1 + rf_c)                         # Zinsparität p. a. (USD/JPY → EUR)
+        cache: dict[float, float] = {}
+
+        def median_pa(x, v=v, kd=kd, par=par, cache=cache):
+            if x not in cache:
+                hr = hold_returns(v["results"], x, kd, h)
+                cache[x] = (float("nan") if hr["am_rand"] > RAND_MAX_ANTEIL else
+                            max(1 + float(np.median(hr["R"])), 1e-9) ** (1 / h) * par - 1)
+            return cache[x]
+
+        def m_noetig(kosten):
+            return etf + ((1 + etf) / max(1 - kosten, 1e-9) ** (1 / h) - 1 - etf) / k
+
+        steuer = float(pos.get("kaufsteuer_pct") or 0) / 100
+        order = float(r["Order €"]) if r["Order €"] > 0 else 0.0
+        sparplan = r.get("Umsetzung") == "Sparplan"
+        c_kauf = 0.0 if sparplan else p.gebuehr_eur / max(order, p.min_order_eur, 1.0)
+        kauf = min(v["p50_neu"], _kurs_bei(m_noetig(steuer + c_kauf), median_pa, px0))
+        wert = float(pos.get("stueck") or 0) * float(r["Kurs €"])
+        verkauf = float("nan")
+        if wert > 0:
+            grenze = min(v["p50_neu"] * (1 + p.band_abbau), _kurs_bei(m_noetig(steuer), median_pa, px0))
+            verkauf = grenze * (1 + p.gebuehr_eur / wert)
+        rows.append({"Firma": pos["firma"], "Ticker": pos["ticker"], "Währung": v["waehrung"], "Kurs": px0,
+                     "Kauflimit": kauf, "Verkaufslimit": verkauf,
+                     "Kauflimit €": kauf * fx, "Verkaufslimit €": verkauf * fx,
+                     "Abstand Kauf": kauf / px0 - 1, "Abstand Verkauf": verkauf / px0 - 1,
+                     "Gebühr im Limit": c_kauf, "Bestand": wert > 0})
+    return pd.DataFrame(rows)
+
+
+# ── Entscheidungsjournal (Stufe 4, 30.11.2026) ───────────────────────────────────────────────
+
+JOURNAL_DATEI = "depot_journal.csv"
+JOURNAL_COLS = ["datum", "firma", "ticker", "kurs_eur", "p50_eur", "rendite_pa", "vorsprung_pa", "ist_w", "ziel_w",
+                "order_eur", "etf_kurs", "kappa", "k", "band", "gebuehr"]
+
+
+def journal_path(depot_path: str | Path) -> Path:
+    return Path(depot_path).parent / JOURNAL_DATEI
+
+
+def journal_append(path: str | Path, positions: list[dict], res: Result, p: Params, today: date | None = None) -> int:
+    """Hängt je Titel des Laufs eine Zeile an das Journal (Semikolon-CSV) an. Rückgabe: Anzahl Zeilen."""
+    today = today or date.today()
+    tick = {pos["firma"]: pos["ticker"] for pos in positions}
+    t = res.table[res.table["Firma"].isin(tick)]
+    new = pd.DataFrame({
+        "datum": today.isoformat(), "firma": t["Firma"], "ticker": t["Firma"].map(tick), "kurs_eur": t["Kurs €"],
+        "p50_eur": t["Wert P50 €"], "rendite_pa": t["Rendite p. a."], "vorsprung_pa": t["Vorsprung p. a."],
+        "ist_w": t["Ist-Gewicht"], "ziel_w": t["Ziel-Gewicht"], "order_eur": t["Order €"], "etf_kurs": res.etf_kurs,
+        "kappa": p.kappa, "k": p.k_vorsprung, "band": p.band_abbau, "gebuehr": p.gebuehr_eur})[JOURNAL_COLS]
+    path = Path(path)
+    new.to_csv(path, sep=";", index=False, mode="a", header=not path.exists(), encoding="utf-8")
+    return len(new)
+
+
+def load_journal(path: str | Path) -> pd.DataFrame:
+    path = Path(path)
+    return pd.read_csv(path, sep=";", encoding="utf-8") if path.exists() else pd.DataFrame(columns=JOURNAL_COLS)
+
+
+def journal_auswertung(journal: pd.DataFrame, table: pd.DataFrame, etf_kurs: float,
+                       today: date | None = None) -> pd.DataFrame:
+    """Je festgehaltenem Lauf: Kursrendite seitdem (EUR) von Ziel-, Ist- und ETF-Depot (Cash 0 %) und die
+    Rangkorrelation von Vorsprung und tatsächlicher Überrendite gegen den ETF. Heutige Kurse aus *table*.
+    # ponytail: ohne Dividenden (EUNL thesauriert ⇒ Aktien leicht benachteiligt); Titel ohne heutigen Kurs fallen raus."""
+    today = today or date.today()
+    if journal.empty:
+        return pd.DataFrame()
+    jetzt = table.set_index("Firma")["Kurs €"]
+    rows = []
+    for datum, g in journal.groupby("datum"):
+        g = g[g["firma"].isin(jetzt.index)]
+        if g.empty:
+            continue
+        r = jetzt.reindex(g["firma"]).to_numpy() / g["kurs_eur"].to_numpy() - 1
+        r_etf = etf_kurs / float(g["etf_kurs"].iloc[0]) - 1 if np.isfinite(g["etf_kurs"].iloc[0]) else np.nan
+        ueber = pd.Series(r - r_etf)
+        rows.append({"Datum": datum, "Tage": (today - date.fromisoformat(str(datum))).days, "Titel": len(g),
+                     "Ziel-Depot": float(g["ziel_w"].to_numpy() @ r), "Ist-Depot": float(g["ist_w"].to_numpy() @ r),
+                     "ETF": r_etf,
+                     # Auswahl: Aktienteil des Ziel-Depots gegen denselben Anteil im ETF (Cash-Quote herausgerechnet)
+                     "Auswahl vs. ETF": float(g["ziel_w"].to_numpy() @ r) - r_etf * float(g["ziel_w"].sum()),
+                     "Rangkorr. Vorsprung/Überrendite": float(pd.Series(g["vorsprung_pa"].to_numpy()).corr(ueber, method="spearman"))
+                     if len(g) >= 3 else np.nan})
+    return pd.DataFrame(rows)

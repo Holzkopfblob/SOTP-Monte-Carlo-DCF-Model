@@ -195,6 +195,7 @@ def orders(
     target_w: np.ndarray,
     min_order_eur: float = 0.0,
     lot: float = 1e-6,
+    gebuehr_eur: float = 0.0,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Order je Titel (Vorzeichen = Kauf/Verkauf) und Zielstück, in Vielfachen von *lot*
     (Standard: Bruchstücke auf 6 Stellen; lot=1 für ganze Aktien).
@@ -202,7 +203,7 @@ def orders(
     Orders unter *min_order_eur* entfallen (Zielstück = Bestand). Fehlt danach Cash für die
     Käufe (z. B. weil ein kleiner Verkauf entfallen ist), werden die Käufe anteilig gekürzt;
     fiele dabei einer unter die Mindestorder, entfällt der kleinste Kauf und der Rest wird neu
-    verteilt. Der Vorschlag überzieht das Konto nie."""
+    verteilt. Der Vorschlag überzieht das Konto nie, auch nicht mit *gebuehr_eur* je Order."""
     shares = np.asarray(shares, float)
     prices_eur = np.asarray(prices_eur, float)
     total = cash_eur + float(shares @ prices_eur)
@@ -221,12 +222,26 @@ def orders(
     while True:
         buys = delta > 0
         need = float(delta[buys] @ prices_eur[buys])
-        if need <= avail + 1e-9:
+        cash = avail - gebuehr_eur * int((delta != 0).sum())          # jede Order kostet die Gebühr
+        if need <= cash + 1e-9:
             break
-        scaled = to_lot(delta[buys] * avail / need)
+        scaled = to_lot(delta[buys] * max(cash, 0.0) / need)
         if np.all(scaled * prices_eur[buys] >= min_order_eur):
             delta[buys] = scaled
             break
         idx = np.flatnonzero(buys)
         delta[idx[np.argmin(delta[buys] * prices_eur[buys])]] = 0.0   # kleinsten Kauf streichen
     return delta, shares + delta
+
+
+def es_beitrag(R: np.ndarray, w: np.ndarray, rf_h: float, q: float = 0.05) -> np.ndarray:
+    """Euler-Zerlegung des Expected Shortfall: Beitrag je Titel = E[w_i (R_i − rf_h) | Vermögen ≤ q-Quantil].
+    Additiv: Summe = mittleres Endvermögen der schlechtesten q der Szenarien − (1 + rf_h) (Startvermögen 1)."""
+    W = wealth(R, w, rf_h)
+    tail = W <= np.quantile(W, q)
+    return np.asarray(w, float) * (R[tail] - rf_h).mean(axis=0)
+
+
+def stress_median(R: np.ndarray, w: np.ndarray, rf_h: float, maske: np.ndarray) -> float:
+    """Median-Endvermögen (Start 1) in den Szenarien der *maske*, z. B. Zinsschock im oberen 5-%-Band."""
+    return float(np.median(wealth(R[maske], w, rf_h)))

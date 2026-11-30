@@ -145,7 +145,7 @@ def test_rate_shock_hits_levered_titles_together_and_helps_net_cash(monkeypatch)
                 "irr_p95": 0.1, "am_rand": 0.0}
     monkeypatch.setattr(ps, "hold_returns", fake)
     seen, real = {}, ps.kelly_weights
-    monkeypatch.setattr(ps, "kelly_weights", lambda R, *a, **k: seen.setdefault("R", R) is R and real(R, *a, **k))
+    monkeypatch.setattr(ps, "kelly_weights", lambda R, *a, **k: (seen.setdefault("R", R), real(R, *a, **k))[1])
     rebalance(positions, valuations, closes, 1000.0, Params(tau_branche=0.0, sigma_zins=0.02, horizon_years=10, sigma_idio_5j=0.0, k_vorsprung=1.0),
               date(2026, 11, 14))
     lr = np.log1p(seen["R"])
@@ -239,7 +239,7 @@ def test_titelstreuung_baustein5_median_bleibt_breite_wie_kalibriert(monkeypatch
         v.update(schock={}, results=np.full(len(v["samples"]), v["p50_neu"]))
     _fake_irr(monkeypatch, {})
     seen, real = {}, ps.kelly_weights
-    monkeypatch.setattr(ps, "kelly_weights", lambda R, *a, **k: seen.setdefault("R", R) is R and real(R, *a, **k))
+    monkeypatch.setattr(ps, "kelly_weights", lambda R, *a, **k: (seen.setdefault("R", R), real(R, *a, **k))[1])
     p = Params(tau_branche=0.0, sigma_zins=0.0, horizon_years=10, sigma_idio_5j=0.2, idio_exponent=0.5, k_vorsprung=1.0)
     rebalance(positions, valuations, closes, 1000.0, p, date(2026, 11, 14))
     lr = np.log1p(seen["R"])
@@ -277,7 +277,7 @@ def test_etf_als_asset_traegt_den_kern(monkeypatch):
         v.update(schock={}, results=v["samples"])
     _fake_irr(monkeypatch, {})
     seen, real = {}, ps.kelly_weights
-    monkeypatch.setattr(ps, "kelly_weights", lambda R, *a, **k: seen.setdefault("R", R) is R and real(R, *a, **k))
+    monkeypatch.setattr(ps, "kelly_weights", lambda R, *a, **k: (seen.setdefault("R", R), real(R, *a, **k))[1])
     p = Params(horizon_years=10, faktor_szenarien=True, min_order_eur=0.0, etf_investierbar=True)
     res = rebalance(positions, valuations, closes, 1100.0, p, date(2026, 11, 14), etf_stueck=0.0)
     t = res.table.set_index("Firma")
