@@ -18,7 +18,8 @@ import pandas as pd
 import streamlit as st
 
 from application.portfolio_service import (
-    Params, find_valuations, journal_append, journal_auswertung, journal_path, kurs_trigger, load_depot, load_journal,
+    Params, find_valuations, journal_append, journal_auswertung, journal_path, kurs_trigger, kurse_eur_tr, load_depot,
+    load_journal,
     rebalance, save_depot, simulate_valuation,
 )
 from domain.base_rates import SEKTOREN
@@ -378,7 +379,9 @@ def _journal_section(res_state: dict, path: str) -> None:
     j = load_journal(journal_path(path))
     if j.empty:
         return
-    a = journal_auswertung(j, res_state["res"].table, res_state["res"].etf_kurs)
+    waehrung = {pos["ticker"]: v["waehrung"] for pos, v in zip(res_state["positions"], res_state["valuations"])}
+    closes = _closes(tuple(sorted({q["ticker"] for q in res_state["positions"]})))   # gecacht, kein neuer Abruf
+    a = journal_auswertung(j, kurse_eur_tr(closes, waehrung))
     if a.empty:
         return
     st.markdown(f"##### Entscheidungsjournal · {len(a)} festgehaltene Läufe")
@@ -394,9 +397,10 @@ def _journal_section(res_state: dict, path: str) -> None:
                  column_config={c: st.column_config.NumberColumn(format="percent")
                                 for c in ["Ziel-Depot", "Ist-Depot", "ETF", "Auswahl vs. ETF"]}
                  | {"Rangkorr. Vorsprung/Überrendite": st.column_config.NumberColumn(format="%.2f")})
-    st.caption("Kursrendite seit dem Lauf in EUR, ohne Dividenden (der ETF thesauriert, Aktien sind also leicht "
-               "benachteiligt), Cash mit 0 %. Rangkorrelation > 0: Titel mit größerem Vorsprung liefen tatsächlich "
-               "besser als der ETF. Aussagekräftig erst nach Monaten und vielen Läufen.")
+    st.caption("Rendite seit dem Schlusskurs des Lauftags in EUR, inklusive Dividenden (dividendenbereinigte Kurse, "
+               "brutto vor Quellensteuer; der ETF thesauriert), Cash mit 0 %. Mehrere Läufe an einem Tag: der letzte "
+               "zählt. Rangkorrelation > 0: Titel mit größerem Vorsprung liefen tatsächlich besser als der ETF. "
+               "Aussagekräftig erst nach Monaten und vielen Läufen.")
 
 
 def _risk_section(res) -> None:

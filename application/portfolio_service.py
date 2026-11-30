@@ -715,22 +715,38 @@ def load_journal(path: str | Path) -> pd.DataFrame:
     return pd.read_csv(path, sep=";", encoding="utf-8") if path.exists() else pd.DataFrame(columns=JOURNAL_COLS)
 
 
-def journal_auswertung(journal: pd.DataFrame, table: pd.DataFrame, etf_kurs: float,
-                       today: date | None = None) -> pd.DataFrame:
-    """Je festgehaltenem Lauf: Kursrendite seitdem (EUR) von Ziel-, Ist- und ETF-Depot (Cash 0 %) und die
-    Rangkorrelation von Vorsprung und tatsächlicher Überrendite gegen den ETF. Heutige Kurse aus *table*.
-    # ponytail: ohne Dividenden (EUNL thesauriert ⇒ Aktien leicht benachteiligt); Titel ohne heutigen Kurs fallen raus."""
+def kurse_eur_tr(closes: pd.DataFrame, waehrung: dict[str, str]) -> pd.DataFrame:
+    """Total-Return-Reihen in EUR je Ticker plus Spalte „ETF“ (Weltmarkt, thesaurierend) fürs Journal.
+    *closes* aus fetch_closes sind dividendenbereinigt (yfinance auto_adjust) ⇒ Rendite inkl. Dividenden."""
+    out = {t: to_eur(closes, t, c) for t, c in waehrung.items() if t in closes}
+    if MARKET_TICKER in closes:
+        out["ETF"] = closes[MARKET_TICKER]
+    return pd.DataFrame(out)
+
+
+def journal_auswertung(journal: pd.DataFrame, kurse: pd.DataFrame, today: date | None = None) -> pd.DataFrame:
+    """Je festgehaltenem Lauf: Rendite seitdem inkl. Dividenden (EUR) von Ziel-, Ist- und ETF-Depot (Cash 0 %) und die
+    Rangkorrelation von Vorsprung und tatsächlicher Überrendite gegen den ETF. *kurse* = kurse_eur_tr(...): Rendite =
+    letzter Wert / Schlusskurs am Lauftag (bereinigt), so zählen zwischendurch gezahlte Dividenden mit.
+    Mehrere Läufe an einem Tag: je Titel zählt der letzte.
+    # ponytail: Schlusskurs des Lauftags statt Uhrzeit des Klicks; Kurshistorie 3 J. ⇒ ältere Läufe fallen raus;
+    # Quellensteuer auf Dividenden nicht abgezogen (Total Return brutto)."""
     today = today or date.today()
-    if journal.empty:
+    if journal.empty or kurse.empty:
         return pd.DataFrame()
-    jetzt = table.set_index("Firma")["Kurs €"]
+    journal = journal.drop_duplicates(["datum", "firma"], keep="last")
+    jetzt = kurse.ffill().iloc[-1]
     rows = []
     for datum, g in journal.groupby("datum"):
-        g = g[g["firma"].isin(jetzt.index)]
+        tag = pd.Timestamp(str(datum))
+        if tag < kurse.index[0]:
+            continue
+        damals = kurse.loc[:tag].ffill().iloc[-1]
+        g = g[g["ticker"].isin(kurse.columns) & g["ticker"].map(lambda t: np.isfinite(damals.get(t, np.nan)))]
         if g.empty:
             continue
-        r = jetzt.reindex(g["firma"]).to_numpy() / g["kurs_eur"].to_numpy() - 1
-        r_etf = etf_kurs / float(g["etf_kurs"].iloc[0]) - 1 if np.isfinite(g["etf_kurs"].iloc[0]) else np.nan
+        r = (jetzt[g["ticker"]] / damals[g["ticker"]]).to_numpy() - 1
+        r_etf = float(jetzt["ETF"] / damals["ETF"] - 1) if "ETF" in kurse else np.nan
         ueber = pd.Series(r - r_etf)
         rows.append({"Datum": datum, "Tage": (today - date.fromisoformat(str(datum))).days, "Titel": len(g),
                      "Ziel-Depot": float(g["ziel_w"].to_numpy() @ r), "Ist-Depot": float(g["ist_w"].to_numpy() @ r),

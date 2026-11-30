@@ -168,10 +168,25 @@ def test_journal_schreibt_und_wertet_aus(tmp_path):
     journal_append(path, positions, res, Params(), today=TODAY)                 # zweites Mal: keine zweite Kopfzeile
     j = load_journal(path)
     assert len(j) == 6 and list(j["ticker"][:3]) == ["A", "B", "C"]
-    later = res.table.copy()
-    later.loc[later["Firma"].isin(["A", "B", "C"]), "Kurs €"] *= 1.10            # alle Titel +10 %
-    a = journal_auswertung(j.iloc[:3], later, etf_kurs=105.0, today=date(2026, 12, 14))
+    # Bereinigte Reihen: Kurs +6 % plus Dividende 4 % ⇒ Total Return +10 %; der rohe Kurs allein gäbe nur +6 %
+    import pandas as pd
+    idx = pd.to_datetime(["2026-11-13", "2026-11-14", "2026-12-14"])
+    kurse = pd.DataFrame({"A": [99.0, 100.0, 110.0], "B": [49.0, 50.0, 55.0], "C": [79.0, 80.0, 88.0],
+                          "ETF": [99.0, 100.0, 105.0]}, index=idx)
+    a = journal_auswertung(j, kurse, today=date(2026, 12, 14))                  # j enthält den Lauf doppelt
+    assert len(a) == 1
     row = a.iloc[0]
     assert row["Tage"] == 30 and row["ETF"] == pytest.approx(0.05)
-    zw = j["ziel_w"][:3].sum()
+    zw = j["ziel_w"][:3].sum()                                                  # einfach, nicht doppelt gezählt
     assert row["Ziel-Depot"] == pytest.approx(0.10 * zw) and row["Auswahl vs. ETF"] == pytest.approx(0.05 * zw)
+
+
+def test_kurse_eur_tr_rechnet_usd_um_und_haengt_etf_an():
+    import pandas as pd
+
+    from application.portfolio_service import kurse_eur_tr
+    from domain.beta import MARKET_TICKER
+    idx = pd.to_datetime(["2026-11-13", "2026-11-14"])
+    closes = pd.DataFrame({"X": [110.0, 110.0], "EURUSD=X": [1.1, 1.1], MARKET_TICKER: [100.0, 101.0]}, index=idx)
+    k = kurse_eur_tr(closes, {"X": "USD", "FEHLT": "EUR"})
+    assert list(k.columns) == ["X", "ETF"] and k["X"].iloc[-1] == pytest.approx(100.0)
