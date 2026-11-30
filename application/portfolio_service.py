@@ -589,24 +589,45 @@ def rebalance(positions: list[dict], valuations: list[dict], closes: pd.DataFram
 
 # ── Kurs-Trigger (Stufe 2, 30.11.2026) ───────────────────────────────────────────────────────
 
-def _kurs_bei(m_ziel, median_pa, px0: float, steps: int = 14) -> float:
-    """Kurs, bei dem die Median-Rendite p. a. *median_pa(x)* = *m_ziel* (fällt mit dem Kurs), Bisektion in log(Kurs)
-    zwischen px0/4 und 4·px0. Außerhalb ⇒ Rand (0 bzw. inf); IRR unbrauchbar ⇒ NaN."""
-    lo, hi = np.log(px0 / 4), np.log(px0 * 4)
-    f_lo, f_hi = median_pa(np.exp(lo)) - m_ziel, median_pa(np.exp(hi)) - m_ziel
-    if not (np.isfinite(f_lo) and np.isfinite(f_hi)):
+def _kurs_bei(m_ziel, median_pa, px0: float, obere: float | None = None, tol: float = 1e-5, max_iter: int = 40) -> float:
+    """Kurs, bei dem die Median-Rendite p. a. *median_pa(x)* = *m_ziel* (fällt mit dem Kurs), zwischen px0/4 und 4·px0
+    (bzw. *obere*, wenn die Wurzel bekanntlich darunter liegt). Regula falsi (Illinois) in log(Kurs): m ist dort fast
+    linear ⇒ ~5 Auswertungen statt ~16 bei Bisektion. Außerhalb ⇒ Rand (0 bzw. inf); IRR unbrauchbar ⇒ NaN."""
+    hoch = obere if obere else px0 * 4
+    b = np.log(hoch)
+    fb = median_pa(hoch) - m_ziel
+    # Unterer Rand: bei sehr tiefem Kurs übersteigt die Nettokasse den Börsenwert (IRR am Rand, z. B. Autobauer)
+    # ⇒ zum Kurs hin rücken, bis die IRR aussagekräftig ist.
+    for teiler in (4.0, 2.0, 1.25, 1.0):
+        a = np.log(min(px0, hoch) / teiler)
+        fa = median_pa(np.exp(a)) - m_ziel
+        if np.isfinite(fa):
+            break
+    if not (np.isfinite(fa) and np.isfinite(fb)):
         return float("nan")
-    if f_lo < 0:
+    if fa < 0:
         return 0.0          # selbst zu einem Viertel des Kurses kein Vorsprung
-    if f_hi > 0:
+    if fb > 0:
         return float("inf")
-    for _ in range(steps):
-        mid = (lo + hi) / 2
-        f = median_pa(np.exp(mid)) - m_ziel
-        if not np.isfinite(f):
+    c, seite = (a + b) / 2, 0
+    for _ in range(max_iter):
+        c = (a * fb - b * fa) / (fb - fa) if fb != fa else (a + b) / 2
+        fc = median_pa(np.exp(c)) - m_ziel
+        if not np.isfinite(fc):
             return float("nan")
-        lo, hi = (mid, hi) if f > 0 else (lo, mid)
-    return float(np.exp((lo + hi) / 2))
+        if abs(fc) < tol or b - a < 1e-6:
+            break
+        if fc > 0:          # Wurzel rechts von c
+            a, fa = c, fc
+            if seite == 1:
+                fb /= 2     # Illinois: festhängendes Ende halbieren
+            seite = 1
+        else:
+            b, fb = c, fc
+            if seite == -1:
+                fa /= 2
+            seite = -1
+    return float(np.exp(c))
 
 
 def kurs_trigger(positions: list[dict], valuations: list[dict], table: pd.DataFrame, p: Params) -> pd.DataFrame:
@@ -615,7 +636,7 @@ def kurs_trigger(positions: list[dict], valuations: list[dict], table: pd.DataFr
       (Kaufsteuer, Gebühr F / Order €) unverkürzt danach ⇒ nötige Median-Rendite m* = ETF + ((1+ETF)/(1−Kosten)^(1/h) − 1 − ETF)/k.
       Verkauf (nur Bestand): Kurs > P50 · (1 + Band) oder Vorsprung ≤ 0 (ohne Gebühr), plus Gebühr / Positionswert.
     Median der Halte-Rendite ohne Branchen-/Zins-/Titelstreuung (mittelwertfrei, verschiebt den Median kaum).
-    # ponytail: ~15 hold_returns-Aufrufe je Titel; nur auf Knopfdruck, Laufzeit wächst mit der Titelzahl."""
+    # ponytail: ~7 hold_returns-Aufrufe je Grenze, seriell; nur auf Knopfdruck, Laufzeit wächst mit der Titelzahl."""
     t = table.set_index("Firma")
     etf, h, k = p.rf + p.erp, p.horizon_years, max(p.k_vorsprung, 1e-6)
     rows = []
@@ -644,12 +665,17 @@ def kurs_trigger(positions: list[dict], valuations: list[dict], table: pd.DataFr
         order = float(r["Order €"]) if r["Order €"] > 0 else 0.0
         sparplan = r.get("Umsetzung") == "Sparplan"
         c_kauf = 0.0 if sparplan else p.gebuehr_eur / max(order, p.min_order_eur, 1.0)
-        kauf = min(v["p50_neu"], _kurs_bei(m_noetig(steuer + c_kauf), median_pa, px0))
+        def grenze(deckel, m_ziel):   # min(deckel, Kurs mit m = m_ziel); Vorsprung schon am Deckel ⇒ eine Auswertung
+            f = median_pa(deckel)
+            if not np.isfinite(f):
+                return float("nan")
+            return deckel if f >= m_ziel else _kurs_bei(m_ziel, median_pa, px0, obere=deckel)
+
+        kauf = grenze(v["p50_neu"], m_noetig(steuer + c_kauf)) if v["p50_neu"] > 0 else 0.0
         wert = float(pos.get("stueck") or 0) * float(r["Kurs €"])
         verkauf = float("nan")
-        if wert > 0:
-            grenze = min(v["p50_neu"] * (1 + p.band_abbau), _kurs_bei(m_noetig(steuer), median_pa, px0))
-            verkauf = grenze * (1 + p.gebuehr_eur / wert)
+        if wert > 0 and v["p50_neu"] > 0:
+            verkauf = grenze(v["p50_neu"] * (1 + p.band_abbau), m_noetig(steuer)) * (1 + p.gebuehr_eur / wert)
         rows.append({"Firma": pos["firma"], "Ticker": pos["ticker"], "Währung": v["waehrung"], "Kurs": px0,
                      "Kauflimit": kauf, "Verkaufslimit": verkauf,
                      "Kauflimit €": kauf * fx, "Verkaufslimit €": verkauf * fx,

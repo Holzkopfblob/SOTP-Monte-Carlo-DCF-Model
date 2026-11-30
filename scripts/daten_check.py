@@ -164,6 +164,14 @@ def check(depot_path: Path, today: date | None = None) -> tuple[list[str], list[
         f = folder / p["datei"] if p.get("datei") else (Path(vals[p["firma"]][-1]) if p["firma"] in vals else None)
         if f is not None and f.name not in reg:
             hinweis.append(f"Register: {f.name} nicht eingetragen ({p['ticker']})")
+
+    # ── Entscheidungsjournal (neben depot.json): Titel, die nicht mehr im Depot stehen, fallen aus der Auswertung ──
+    journal = depot_path.parent / "depot_journal.csv"
+    if journal.exists():
+        with open(journal, encoding="utf-8", newline="") as f:
+            weg = sorted({r["ticker"] for r in csv.DictReader(f, delimiter=";")} - depot_t)
+        if weg:
+            hinweis.append("Journal: Ticker nicht mehr im Depot (fehlen in der Auswertung): " + ", ".join(weg))
     return fehler, hinweis
 
 

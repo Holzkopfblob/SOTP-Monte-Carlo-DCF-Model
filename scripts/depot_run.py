@@ -2,19 +2,22 @@
 
 Aufruf (aus dem Repo, mit .venv):
   python scripts/depot_run.py <depot.json> [--kappa 0,0.005,0.01] [--detail 0.01] [--n 20000] [--min-order 100]
+                              [--gebuehr 1] [--band 0.05] [--trigger trigger.csv]
 Mehrere κ ⇒ Vergleichstabelle der Ziel-Gewichte; --detail κ ⇒ Orders und Sparpläne für dieses κ.
+--trigger ⇒ Kauf-/Verkaufslimits (κ aus --detail, sonst das letzte κ) als Semikolon-CSV für Kursalarme.
 """
 from __future__ import annotations
 
 import argparse
 import sys
+import time
 from datetime import date
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import pandas as pd  # noqa: E402
 
-from application.portfolio_service import Params, find_valuations, load_depot, rebalance  # noqa: E402
+from application.portfolio_service import Params, find_valuations, kurs_trigger, load_depot, rebalance  # noqa: E402
 from application.universe_simulation import simulate_universe  # noqa: E402
 from application.labor import labor_parameter  # noqa: E402
 from infrastructure.market_data import fetch_bund_3y, fetch_closes, fetch_damodaran_erp, fetch_jgb_3y, fetch_treasury_3y  # noqa: E402
@@ -28,6 +31,9 @@ def main() -> None:
     ap.add_argument("--n", type=int, default=20_000)
     ap.add_argument("--min-order", type=float, default=Params.min_order_eur)
     ap.add_argument("--erp", type=float, default=None, help="Standard: Damodaran live (monatlich)")
+    ap.add_argument("--gebuehr", type=float, default=Params.gebuehr_eur, help="Ordergebühr je Order (EUR)")
+    ap.add_argument("--band", type=float, default=Params.band_abbau, help="Toleranzband Regel a)")
+    ap.add_argument("--trigger", help="CSV-Datei für Kauf-/Verkaufslimits")
     a = ap.parse_args()
 
     depot = load_depot(a.depot)
@@ -45,9 +51,12 @@ def main() -> None:
     print(f"rf EUR {rf:.4f}, USD {rf_usd:.4f}, JPY {rf_jpy:.4f}; {len(pos)} Titel; Bewertungen: "
           + ", ".join(f"{p['ticker']}={f.stem.split('_')[1]}" for p, f in zip(pos, files)))
 
+    def params(k):
+        return Params(kappa=k, horizon_years=10, rf=rf, rf_usd=rf_usd, rf_jpy=rf_jpy, faktor_szenarien=True,
+                      min_order_eur=a.min_order, erp=erp, gebuehr_eur=a.gebuehr, band_abbau=a.band, **lp)
+
     def run(k):
-        p = Params(kappa=k, horizon_years=10, rf=rf, rf_usd=rf_usd, rf_jpy=rf_jpy, faktor_szenarien=True, min_order_eur=a.min_order,
-                   erp=erp, **lp)
+        p = params(k)
         return rebalance(pos, v, closes, depot["cash_eur"], p, date.today(), depot.get("verlusttopf_eur", 0.0),
                          etf_stueck=depot.get("etf_stueck", 0.0))
 
@@ -78,6 +87,19 @@ def main() -> None:
                  "Sparplan €/Monat"]].round(4).to_string(index=False))
         for w in r.warnings:
             print("  ⚠", w)
+        if r.stress is not None:
+            print("\n=== Stress (Median-Endvermögen 10 J.) ===")
+            print(r.stress.round(0).to_string(index=False))
+
+    if a.trigger:
+        k = a.detail if a.detail is not None else ks[-1]
+        r = run(k)
+        t0 = time.perf_counter()
+        trig = kurs_trigger(pos, v, r.table, params(k))
+        trig.to_csv(a.trigger, sep=";", index=False, decimal=",", encoding="utf-8")
+        print(f"\n=== Kurs-Trigger κ = {k:g} ({time.perf_counter() - t0:.1f} s) → {a.trigger} ===")
+        print(trig[["Firma", "Währung", "Kurs", "Kauflimit", "Abstand Kauf", "Verkaufslimit", "Abstand Verkauf",
+                    "Gebühr im Limit"]].round(3).to_string(index=False))
 
 
 if __name__ == "__main__":

@@ -225,6 +225,29 @@ def upside_chart(t: pd.DataFrame) -> go.Figure:
     return _layout(fig, max(340, 30 * len(names) + 90))
 
 
+def risk_contribution_chart(t: pd.DataFrame) -> go.Figure:
+    """Beitrag je Gruppe zum Verlust in den schlechtesten 5 % der Szenarien (Expected Shortfall, Euler-Zerlegung,
+    relativ zu Cash), Ist (orange) gegen Ziel (blau). Positiv = trägt zum Verlust bei; Werte als Beschriftung."""
+    d = t[t["Firma"] != CASH].copy()
+    d["Gruppe"] = d["Gruppe"].fillna("Ohne Gruppe")
+    g = -d.groupby("Gruppe")[["P5-Beitrag Ist €", "P5-Beitrag Ziel €"]].sum()
+    g = g.loc[(g.abs() > 0.5).any(axis=1)].sort_values("P5-Beitrag Ziel €")
+    fig = go.Figure()
+    for col, label, color in (("P5-Beitrag Ist €", "Ist", IST), ("P5-Beitrag Ziel €", "Ziel", ZIEL)):
+        fig.add_bar(y=g.index, x=g[col], orientation="h", name=label, marker=dict(color=color, cornerradius=4),
+                    text=[f"{num(v, 0)} €" if abs(v) >= 0.5 else "" for v in g[col]], textposition="outside",
+                    cliponaxis=False,
+                    textfont=dict(color=MUTED, size=12),
+                    hovertemplate=label + " · %{y}<br>Verlustbeitrag: %{x:,.0f} €<extra></extra>")
+    fig.add_vline(x=0, line=dict(color="#c3c9d3", width=1))
+    fig.update_layout(barmode="group", bargap=0.3, legend=dict(orientation="h", y=1.08, x=0, title=None))
+    hi = float(max(g.to_numpy().max(initial=0), 1.0))
+    lo = float(min(g.to_numpy().min(initial=0), 0.0))
+    fig.update_xaxes(tickformat=",.0f", title="Beitrag zum Verlust im schlechtesten 5-%-Fall (€)",
+                     range=[lo * 1.3, hi * 1.3])
+    return _layout(fig, max(280, 52 * len(g) + 100))
+
+
 def corr_heatmap(corr: pd.DataFrame) -> go.Figure:
     """Korrelation der Wochenrenditen (EUR) als divergierende Heatmap um 0."""
     short = [n.replace(", Inc.", "").replace(" Inc.", "").replace(" AG", "").replace(" Corporation", "")[:18] for n in corr.index]

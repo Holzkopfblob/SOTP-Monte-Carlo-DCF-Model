@@ -73,6 +73,14 @@ def test_kauflimit_ist_der_kurs_mit_vorsprung_null(monkeypatch):
             <= trig["Kauflimit"].to_numpy() + 1e-9).all()
 
 
+def test_kurs_bei_rueckt_vom_unbrauchbaren_unteren_rand_ab():
+    """Unter 30 % des Kurses IRR am Rand (NaN, Nettokasse > Börsenwert) ⇒ Suche startet näher am Kurs (MBG 30.11.)."""
+    from application.portfolio_service import _kurs_bei
+    m = lambda x: float("nan") if x < 30 else 0.10 - 0.05 * np.log(x / 100)   # m(100) = 10 %, fällt mit dem Kurs
+    x = _kurs_bei(0.12, m, px0=100.0)
+    assert x == pytest.approx(100 * np.exp(-0.4), rel=1e-3)
+
+
 def test_es_beitrag_summiert_zum_shortfall():
     R = np.random.default_rng(1).lognormal(0.0, 0.4, (20_000, 3)) - 1
     w = np.array([0.3, 0.5, 0.1])
@@ -90,6 +98,65 @@ def test_stress_nur_im_faktor_modus(monkeypatch):
     positions[1]["sektor"] = "Telko"
     s = rebalance(positions, valuations, closes, 1100.0, Params(horizon_years=10), today=TODAY).stress
     assert s["Szenario"].str.startswith("Zinsen").any() and s["Szenario"].str.contains("Telko").any()
+
+
+def _seite():
+    import streamlit as st
+
+    import presentation.pages.portfolio as pf
+    from domain.beta import MARKET_TICKER
+    from tests.test_portfolio_service import _setup
+
+    def universe(items, mtimes):
+        _, valuations, _ = _setup()
+        for v in valuations:
+            v.update(schock={"sektor": "Telko"}, results=v["samples"])
+        return valuations
+
+    def closes(tickers):
+        _, _, c = _setup()
+        c[MARKET_TICKER] = c["B"]
+        return c
+    pf._bund_3y = lambda: (0.03, "test")
+    pf._treasury_3y = lambda: (0.045, "test")
+    pf._jgb_3y = lambda: (0.018, "test")
+    pf._erp = lambda: (0.0441, "2026-11-01", True)
+    pf._simulate_universe = universe
+    pf._closes = closes
+    pf.labor_parameter = lambda: {}
+    pf.render_portfolio(st.container())
+
+
+def test_seite_trigger_journal_stress_ende_zu_ende(tmp_path, monkeypatch):
+    import json
+
+    from streamlit.testing.v1 import AppTest
+    bew = tmp_path / "bewertungen"
+    bew.mkdir()
+    for f in "ABC":
+        (bew / f"{f}_2026-11-10.json").write_text(json.dumps(
+            {"metadata": {"company": f, "stichtag": "2026-11-10"}, "ergebnis": {"preis_je_aktie": {"p50": 1.0}}}))
+    depot = tmp_path / "depot.json"
+    depot.write_text(json.dumps({"bewertungen_ordner": str(bew), "cash_eur": 1100.0, "positionen": [
+        {"firma": f, "ticker": f, "stueck": s, "datei": "", "einstand_eur": None, "kaufdatum": "", "gruppe": "",
+         "sektor": "Telko"}
+        for f, s in (("A", 9.0), ("B", 0.0), ("C", 0.0))]}))
+    monkeypatch.setenv("SOTP_DEPOT", str(depot))
+    _fake_irr(monkeypatch, {})
+    at = AppTest.from_function(_seite, default_timeout=120)
+    at.run()
+    next(b for b in at.button if "Zielgewichte" in b.label).click()
+    at.run()
+    assert not at.exception, at.exception
+    assert any("Zinsen steigen" in str(df.value) for df in at.dataframe)           # Stresstest im Reiter Risiko
+    next(b for b in at.button if "Lauf festhalten" in b.label).click()
+    at.run()
+    assert (tmp_path / "depot_journal.csv").exists() and not at.exception, at.exception
+    next(b for b in at.button if "Kurs-Trigger" in b.label).click()
+    at.run()
+    assert not at.exception, at.exception
+    assert any("Kauflimit" in df.value.columns for df in at.dataframe)
+    assert any("Entscheidungsjournal" in m.value for m in at.markdown)
 
 
 def test_journal_schreibt_und_wertet_aus(tmp_path):
