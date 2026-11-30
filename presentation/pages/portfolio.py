@@ -217,7 +217,10 @@ def _settings() -> Params:
             "„Markt hat recht“ (p)", 0.0, 0.9, 0.3, 0.05,
             help="Szenario-Mischung: In diesem Anteil der Szenarien ist der Kurs fair und die Aktie "
                  "verdient nur ihre Marktrendite (Zins + Risikoprämie). 0 = Modell voll glauben.")
-        fraction = b.slider("Kelly-Faktor", 0.1, 1.0, 0.5, 0.05, help="½ = halbes Kelly (CRRA γ = 2).")
+        fraction = b.slider("Risikoneigung (Kelly-Faktor)", 0.1, 1.0, 0.5, 0.05,
+                            help="Wie viel Gesamtrisiko du bei gegebener Erwartung trägst – Geschmack, nicht messbar. "
+                                 "1 = volles Kelly (maximales Wachstum; Depot halbiert sich zwischendurch mit 50 %), "
+                                 "½ = halbes Kelly (CRRA γ = 2; Halbierung mit 12,5 %).")
         max_w = c.slider("Max. Gewicht je Titel (Notbremse)", 0.05, 1.0, 0.35, 0.01)
         d, e, f = st.columns(3)
         erp_default, erp_day, erp_frisch = _erp()
@@ -252,13 +255,18 @@ def _settings() -> Params:
                                        "1 = ein Schalter für alle. 0,4: Die Lücke Modell/Markt hängt zu ~40 % am "
                                        "Marktmultiple (Value-Stil des Modells, Querschnitt 16.11.2026).")
         j, k_ = st.columns(2)
-        kappa = j.slider("Modellmisstrauen (κ)", 0.0, 0.05, 0.01, 0.0025, format="%.4f",
-                         help="Robustes Kelly (Hansen–Sargent): Strafe κ · KL(Gewichte ‖ Anker), Anker ∝ Vorsprung über "
+        kappa = j.slider("Ankertreue (κ)", 0.0, 0.05, 0.01, 0.0025, format="%.4f",
+                         help="Wie weit die Gewichte von der Faustregel „Gewicht nach Vorsprung“ abweichen dürfen. "
+                              "Robustes Kelly (Hansen–Sargent): Strafe κ · KL(Gewichte ‖ Anker), Anker ∝ Vorsprung über "
                               "Zins + Risikoprämie. 0 = klassisches Kelly (Ecklösungen). > 0: jeder unterbewertete Titel "
                               "bekommt einen Anteil, je größer der Vorsprung desto mehr; ohne Vorsprung 0.")
         spar_m = k_.number_input("Sparplan über Monate", 0, 24, 6, 1,
                                  help="Käufe unter der Mindestorder als Sparplan (Trade Republic, ab 1 €) statt sie "
                                       "auszulassen. 0 = aus (alter Stand: einfrieren).")
+        lp = {"k_vorsprung": Params.k_vorsprung, "sigma_idio_5j": Params.sigma_idio_5j, **labor_parameter()}
+        st.caption(f"Vorsprung-Glaube (k) {num(lp['k_vorsprung'], 3)} · Titelstreuung (σ_x, 5 J.) "
+                   f"{pct(lp['sigma_idio_5j'])} – gemessen im monatlichen Labor, nicht einstellbar. "
+                   "Vom Modell-Vorsprung über der ETF-Messlatte wird nur der Anteil k geglaubt.")
         m, n_ = st.columns(2)
         gebuehr = m.number_input("Ordergebühr je Order (EUR)", 0.0, 10.0, Params.gebuehr_eur, 0.5,
                                  help="Fremdkostenpauschale je Einzelorder (Trade Republic 1 €). Mindert die Rendite "
@@ -581,7 +589,7 @@ def _controls_and_kpis(tabs, positions, cash, folder, topf, transaktionen, etf_s
     p = _settings()
     page_header("Portfolio-Balancing", target=title_slot,
                 eyebrow=f"Depot · {len(positions)} Titel · Messlatte ETF {pct(p.rf + p.erp)} · "
-                        f"κ {f'{p.kappa:g}'.replace('.', ',')}")
+                        f"Ankertreue κ {f'{p.kappa:g}'.replace('.', ',')} · Vorsprung-Glaube k {num(p.k_vorsprung, 3)}")
     sig = hashlib.sha1(json.dumps([positions, cash, folder, topf, transaktionen, etf_stueck, p.__dict__],
                                   sort_keys=True, default=str)
                        .encode()).hexdigest()
@@ -595,7 +603,7 @@ def _controls_and_kpis(tabs, positions, cash, folder, topf, transaktionen, etf_s
     elif res_state:
         welt = ("Faktor-Szenarien (Basisraten)" if p.faktor_szenarien else
                 f"p = {_pct(p.p_market)}, ρ {str(p.rho_world).replace('.', ',')}, s {str(p.factor_shrink).replace('.', ',')}")
-        c2.caption(f"Berechnet mit {welt}, Kelly {num(p.fraction, 2)}, max. {_pct(p.max_w)} je Titel, "
+        c2.caption(f"Berechnet mit {welt}, Risikoneigung (Kelly) {num(p.fraction, 2)},max. {_pct(p.max_w)} je Titel, "
                    f"{_pct(p.group_cap)} je Gruppe, "
                    f"Cash-Zins {_pct(p.rf)}. Beträge in EUR, USD zum aktuellen Kurs.")
 
