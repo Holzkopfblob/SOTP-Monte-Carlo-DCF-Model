@@ -46,7 +46,11 @@ def fetch_roh_bereinigt(tickers: list[str], start: str) -> tuple[pd.DataFrame, p
 DE_LISTING = {"GOOGL": "ABEA.DE", "VZ": "BAC.DE", "CHKP": "CPW.F", "NVDA": "NVD.DE", "JNJ": "JNJ.DE",
               "IBM": "IBM.DE", "ARW": "ARW.F", "TMUS": "TM5.DE", "T": "SOBA.DE", "MSFT": "MSF.DE", "PG": "PRG.DE",
               "GM": "8GM.DE", "F": "FMC1.DE", "TTE": "TOTB.DE", "GEV": "Y5C.DE", "AMZN": "AMZ.DE", "META": "FB2A.DE",
-              "ANT": "1ANT.DE", "FCX": "FPMB.DE", "BKNG": "PCE1.DE", "LIN": "LIN.DE", "MDT": "2M6.DE", "UNH": "UNH.DE", "MCD": "MDO.DE", "UNP": "UNP.DE", "CVX": "CHV.DE", "LLY": "LLY.DE", "AVGO": "1YD.DE", "NEE": "FP3.DE", "DUK": "D2MN.DE"}
+              "ANT": "1ANT.DE", "FCX": "FPMB.DE", "BKNG": "PCE1.DE", "LIN": "LIN.DE", "MDT": "2M6.DE", "UNH": "UNH.DE", "MCD": "MDO.DE", "UNP": "UNP.DE", "CVX": "CHV.DE", "LLY": "LLY.DE", "AVGO": "1YD.DE", "NEE": "FP3.DE", "DUK": "D2MN.DE",
+              # geprüft 01.12.2026 (±3 %); ohne Listing: HON, GE, DD (2X0 ≠ nach Reverse-Split), XOM; AZN Xetra veraltet ⇒ .F
+              "RTX": "5UR.DE", "LMT": "LOM.DE", "GD": "GDX.DE", "MMM": "MMM.DE", "ETN": "3EC.DE", "DE": "DCO.DE",
+              "CAT": "CAT1.DE", "MRK": "6MK.DE", "PFE": "PFE.DE", "ABBV": "4AB.DE", "ABT": "ABL.DE", "TMO": "TN8.DE",
+              "DHR": "DAP.DE", "CVS": "CVS.DE", "AZN": "ZEG.F", "NVO": "NOV.DE"}
 
 
 def overlay_de(df: pd.DataFrame, de: dict[str, str], de_closes: pd.DataFrame | None = None) -> pd.DataFrame:

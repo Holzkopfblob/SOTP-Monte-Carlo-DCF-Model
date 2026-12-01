@@ -54,3 +54,11 @@ def test_update_config_schreibt_ueberleitung_und_metadaten():
     assert cfg["ui_state"]["segments"][0]["seg_0_basrev"] == 1200.0
     assert cfg["ueberleitung"][0]["von"] == "2026-11-01" and cfg["metadata"]["kurs_bei_recherche"] == 11.0
     assert old["ui_state"]["segments"][0]["seg_0_basrev"] == 1000.0           # alte Version unverändert
+
+
+def test_evaluate_reicht_ist_fcff_an_c11(capsys):
+    from application.research_kit import evaluate
+    cfg = evaluate(_cfg(), 10.0, ist_fcff=1.0, rdcf=[("WACC", None, -2.0, 2.0)])
+    c11 = [z for z in capsys.readouterr().out.splitlines() if " C11 " in z]
+    assert cfg["metadata"]["ist_fcff_jahr1"] == 1.0
+    assert c11 and "vs. Ist" in c11[0] and "eintragen" not in c11[0]

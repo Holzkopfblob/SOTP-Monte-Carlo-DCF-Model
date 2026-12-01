@@ -226,10 +226,13 @@ def plan_check(old: dict, base_old: list[float], base_new: list[float], quarters
 # ── Rechnen, prüfen, speichern ──────────────────────────────────────────────────────────────────────────
 
 def evaluate(cfg: dict, kurs: float, *, old: dict | None = None, rdcf: list[tuple] | None = None,
-             verbose: bool = True) -> dict:
+             ist_fcff: float | None = None, verbose: bool = True) -> dict:
     """Import-Check wie die App, Engine-Lauf, Checks, Szenarien, Reverse DCF und (mit *old*) Überleitung.
-    *rdcf*: [(Name, Muster | None für alle WACC, lo, hi)]; Standard WACC −6…+20 pp. Schreibt ``ergebnis``."""
+    *rdcf*: [(Name, Muster | None für alle WACC, lo, hi)]; Standard WACC −6…+20 pp. Schreibt ``ergebnis``.
+    *ist_fcff*: Ist-FCFF Jahr 1 (Mio.) für C11, landet wie in der App in ``metadata.ist_fcff_jahr1``."""
     out = print if verbose else (lambda *a, **k: None)
+    if ist_fcff:
+        cfg["metadata"]["ist_fcff_jahr1"] = float(ist_fcff)
     parse_config_text(f"```json\n{json.dumps(cfg, ensure_ascii=False)}\n```")
     sc = build_simulation_config(cfg)
     r = MonteCarloEngine(sc).run()
@@ -240,7 +243,7 @@ def evaluate(cfg: dict, kurs: float, *, old: dict | None = None, rdcf: list[tupl
         f"P(> Kurs) {np.mean(r.price_per_share > kurs):.1%}")
     for name, ev in r.segment_evs.items():
         out(f"  {name}: EV P50 {np.median(ev):,.0f}; TV/EV {np.median(r.segment_tv_ev_ratios[name]):.0%}")
-    for ch in result_checks(sc, r, cfg["metadata"]):
+    for ch in result_checks(sc, r, cfg["metadata"], ist_fcff=cfg["metadata"].get("ist_fcff_jahr1")):
         if ch.status != "ok" and "✅" not in str(ch.status):
             out(f"  {ch.status} C{ch.id} {ch.name}: {ch.detail}")
     if "irr" in cfg["ergebnis"]:
