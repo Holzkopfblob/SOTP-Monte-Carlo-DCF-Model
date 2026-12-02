@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import csv
 import json
+import re
 from functools import lru_cache
 from pathlib import Path
 
@@ -79,6 +80,25 @@ def evaluate(real: pd.DataFrame, folder: str | Path) -> pd.DataFrame:
         rows.append({**z.to_dict(), "p5": 100 * np.percentile(dist, 5), "p50": 100 * np.median(dist),
                      "p95": 100 * np.percentile(dist, 95), "pit": pit(dist, ist), "fehler": ""})
     return pd.DataFrame(rows)
+
+
+MELDUNG = re.compile(r"\b(?:Q[1-4]|H[12]|Halbjahr|9M|GJ|FY|10-Q|10-K|Trading Update)", re.I)
+
+
+def missing_actuals(termine: pd.DataFrame, real: pd.DataFrame, positions: list[dict], today: str) -> pd.DataFrame:
+    """Gemeldete Zahlen ohne Ist-Wert: Termin (Quartal/GJ) ≤ heute, nicht erledigt, und für den Ticker keine Zeile in
+    realisierungen.csv mit erfasst_am ≥ Termin. realisierungen.csv führt Kurznamen („Marvell“) ⇒ Zuordnung zum
+    Depot-Ticker über den Namensanfang (eindeutig, sonst ausgelassen)."""
+    last: dict[str, str] = {}
+    for firma, erfasst in zip(real.get("firma", []), real.get("erfasst_am", [])):
+        hits = {p["ticker"] for p in positions if p["firma"].lower().startswith(str(firma).lower())}
+        if len(hits) == 1:
+            t = hits.pop()
+            last[t] = max(last.get(t, ""), str(erfasst))
+    t = termine[(termine["datum"] <= today) & (termine["status"] != "erledigt")
+                & termine["ereignis"].str.contains(MELDUNG)].copy()
+    t["letzter_ist"] = t["ticker"].map(last).fillna("")
+    return t[t["letzter_ist"] < t["datum"]][["ticker", "datum", "ereignis", "letzter_ist", "aktion"]].sort_values("datum")
 
 
 def convergence(register_csv: str | Path, prices_now: dict[str, float]) -> pd.DataFrame:

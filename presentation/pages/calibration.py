@@ -7,13 +7,15 @@ vergleicht realisierte Werte mit den Jahr-1-Verteilungen der damaligen Bewertung
 from __future__ import annotations
 
 import os
+from datetime import date
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import streamlit as st
 
-from application.calibration_service import convergence, evaluate, load_realisierungen
+from application.calibration_service import convergence, evaluate, load_realisierungen, missing_actuals
+from application.holdings_service import RESEARCH
 from application.portfolio_service import load_depot
 from domain.calibration import summarize, verdict
 from infrastructure.market_data import fetch_closes
@@ -41,6 +43,19 @@ def render_calibration(container) -> None:
         depot = load_depot(os.environ.get("SOTP_DEPOT", "depot.json"))
         folder = Path(depot.get("bewertungen_ordner", ""))
         real_csv = folder / "realisierungen.csv"
+        termine_csv = RESEARCH / "termine.csv"
+        if termine_csv.exists():
+            fehlt = missing_actuals(pd.read_csv(termine_csv, sep=";", dtype=str, keep_default_na=False),
+                                    load_realisierungen(real_csv), depot.get("positionen", []), date.today().isoformat())
+            if len(fehlt):
+                with st.expander(f"Ist-Werte fällig: {len(fehlt)} Meldung(en) ohne Eintrag", icon="🔔", expanded=True):
+                    st.dataframe(fehlt, hide_index=True, width="stretch",
+                                 column_config={"ticker": "Ticker", "datum": "Termin", "ereignis": "Meldung",
+                                                "letzter_ist": "Letzter Ist-Eintrag",
+                                                "aktion": st.column_config.TextColumn("Aktion", width="large")})
+                    st.caption("Termin aus termine.csv ist erreicht, aber realisierungen.csv hat seither keinen Eintrag. "
+                               "Wachstum erst ab 9M, Marge schon nach einem Quartal (Definition der Analyse). Termine "
+                               "mit Status „geschätzt“ können sich verschieben.")
         if not real_csv.exists():
             st.info("Noch keine realisierten Werte (realisierungen.csv neben den Bewertungen).")
             return
