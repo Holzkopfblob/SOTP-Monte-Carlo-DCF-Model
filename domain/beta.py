@@ -44,6 +44,15 @@ SEKTOR_BRANCHE = {
     "Immobilien": "Real Estate (Operations & Services)",
 }
 FALLBACK_BRANCHE = "Total Market (without financials)"
+# Blume (1971) für das Equity-Beta in der Bewertung (Nutzerentscheid 02.12.2026): Der Markt preist das Branchen-β kaum
+# (Reverse-DCF-Lücke −3,3 pp je β-Punkt, n 97, Vault 06_INVEST/SOTP-Modell/Markt-WACC je Branche 2026-12-02.md).
+# Nicht in der Portfolio-Hürde: dort schrumpft Vasicek die Regression schon zum Prior.
+BLUME_W = 2 / 3
+
+
+def blume(beta_e: float) -> float:
+    """Equity-Beta zur Marktmitte 1 ziehen: β' = ⅔·β + ⅓."""
+    return BLUME_W * beta_e + (1 - BLUME_W)
 
 
 def debt_beta(d_v: float) -> float:

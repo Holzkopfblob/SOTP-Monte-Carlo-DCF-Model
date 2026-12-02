@@ -24,7 +24,7 @@ import pandas as pd
 from application.scenario_service import (
     apply_ops, named_steps_for, preset_patterns, reverse_dcf, run_scenarios, walk,
 )
-from domain.beta import MARKET_TICKER, ols_2f, shrink_to_zero, term_factor
+from domain.beta import MARKET_TICKER, blume, ols_2f, shrink_to_zero, term_factor
 from domain.checks import result_checks
 from domain.models import DEFAULT_INTRA_PARAM_CORR
 from infrastructure.config_io import apply_config, build_simulation_config, parse_config_text, summarize_results
@@ -90,12 +90,15 @@ def fade_pert(m1: float, mt: float, lam: float, half: float) -> tuple:
 
 def wacc(rf: float, d_v: float, spread: float, tax: float, beta_u: float, beta_src: str,
          crp: float = 0.0, erp: float = ERP) -> tuple[float, str]:
-    """WACC und Herleitungstext: β levered nach Hamada, k_e = rf + β·ERP + CRP, k_d = (rf + Spread)·(1−t)."""
+    """WACC und Herleitungstext: β levered nach Hamada, dann Blume (⅔·β + ⅓), k_e = rf + β·ERP + CRP,
+    k_d = (rf + Spread)·(1−t)."""
     d_e = d_v / (1 - d_v)
-    beta = beta_u * (1 + (1 - tax / 100) * d_e)
+    beta_l = beta_u * (1 + (1 - tax / 100) * d_e)
+    beta = blume(beta_l)
     ke, kd = rf + beta * erp + crp, (rf + spread) * (1 - tax / 100)
     w = (1 - d_v) * ke + d_v * kd
-    txt = (f"rf {rf:.2f} % + β {beta:.2f} (unlevered {beta_u}, {beta_src}, D/E {d_e:.2f}) × ERP {erp} %"
+    txt = (f"rf {rf:.2f} % + β {beta:.2f} (Blume aus levered {beta_l:.2f}; unlevered {beta_u}, {beta_src}, "
+           f"D/E {d_e:.2f}) × ERP {erp} %"
            + (f" + Länderzuschlag {crp:.1f} pp" if crp else "")
            + f" = k_e {ke:.2f} %; k_d ({rf:.2f} + {spread:.2f}) × {1 - tax / 100:.2f} = {kd:.2f} %; D/V {d_v:.0%} ⇒ {w:.2f} %")
     return round(w, 2), txt
@@ -272,6 +275,19 @@ def evaluate(cfg: dict, kurs: float, *, old: dict | None = None, rdcf: list[tupl
     first = next(iter(rd_all))
     cfg["ergebnis"].update(szenarien=res, reverse_dcf={**rd_all[first], "hebel": first})
     return cfg
+
+
+def parallel(fn, items: list, workers: int | None = None):
+    """Massenläufe (Neubewertungen) auf mehrere Kerne verteilen: liefert (item, Ergebnis | Exception) in
+    Fertigstellungsreihenfolge. *fn* muss auf Modulebene stehen (Pickle), das aufrufende Skript braucht unter Windows
+    ``if __name__ == "__main__":``. Standard: alle Kerne bis auf zwei (App und System bleiben bedienbar)."""
+    from concurrent.futures import ProcessPoolExecutor, as_completed
+    workers = workers or max(1, (os.cpu_count() or 2) - 2)
+    with ProcessPoolExecutor(max_workers=workers) as ex:
+        futs = {ex.submit(fn, it): it for it in items}
+        for fut in as_completed(futs):
+            exc = fut.exception()
+            yield futs[fut], exc if exc else fut.result()
 
 
 def save(cfg: dict, out_path: Path, vault_name: str | None = None) -> None:
