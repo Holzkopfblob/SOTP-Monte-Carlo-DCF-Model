@@ -122,7 +122,7 @@ def _seite():
     pf._jgb_3y = lambda: (0.018, "test")
     pf._erp = lambda: (0.0441, "2026-11-01", True)
     pf._simulate_universe = universe
-    pf._closes = closes
+    pf._closes = lambda tickers: (closes(tickers), __import__("datetime").datetime(2026, 12, 2, 14, 30))
     pf._roh_bereinigt = lambda tickers, start: (closes(tickers), closes(tickers))
     pf.labor_parameter = lambda: {}
     pf.render_portfolio(st.container())

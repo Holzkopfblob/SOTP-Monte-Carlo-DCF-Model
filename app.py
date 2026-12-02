@@ -137,7 +137,8 @@ _VIEWS = {
 
 with st.sidebar:
     render_app_header(title="SOTP Monte-Carlo", caption="DCF · FCFF · Szenarien")
-    view = st.radio("Ansicht", list(_VIEWS), format_func=_VIEWS.get, key="app_view", label_visibility="collapsed")
+    view = st.radio("Ansicht", list(_VIEWS), index=list(_VIEWS).index("Portfolio"),   # Alltag: Depot zuerst
+                    format_func=_VIEWS.get, key="app_view", label_visibility="collapsed")
     meta = (st.session_state.get("cfg_passthrough") or {}).get("metadata") or {}
 
 

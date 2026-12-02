@@ -25,6 +25,19 @@ def eur(x: float | None, dec: int = 0) -> str:
     return "–" if x is None or (isinstance(x, float) and math.isnan(x)) else f"{num(x, dec)} €"
 
 
+_RECHTSFORM = (", Inc.", " Inc.", " Corporation", " Holding N.V.", " Holding SE", " Group Plc", " plc", " S.A.",
+               " N.V.", " SE & Co. KGaA", " AG & Co. KGaA", " AG", " SE", " Ltd.", " Group", " Company")
+
+
+def short_name(name: str, max_len: int = 26) -> str:
+    """Firmenname ohne Rechtsform, für Achsen, Tickets und Tabellen: 'Deutsche Telekom AG' → 'Deutsche Telekom'."""
+    for s in _RECHTSFORM:
+        if name.endswith(s) or f"{s} " in name:
+            name = name.replace(s, "")
+    name = name.strip().rstrip(",")
+    return name if len(name) <= max_len else name[: max_len - 1] + "…"
+
+
 def mio(x: float) -> str:
     """Amounts in Mio.; from 10.000 Mio. in Mrd. so metric cards don't truncate."""
     return f"{num(x / 1_000, 1)} Mrd." if abs(x) >= 10_000 else f"{num(x)} Mio."

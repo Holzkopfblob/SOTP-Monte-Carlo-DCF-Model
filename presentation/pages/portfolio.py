@@ -10,7 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-from datetime import date
+from datetime import date, datetime
 from html import escape
 from pathlib import Path
 
@@ -29,7 +29,8 @@ from infrastructure.market_data import (
 )
 from application.holdings_service import ALT_TAGE, QUARTAL_TAGE, closed_positions, holdings, work_queue
 from domain.ledger import TYPEN, apply_to_positions
-from presentation.format import num, pct
+from presentation.explanations import BEGRIFFE
+from presentation.format import eur, num, pct, short_name
 from presentation.layout.base import page_header
 from presentation.charts.portfolio import (
     corr_heatmap, dumbbell_chart, group_donuts, holdings_chart, return_chart, risk_contribution_chart, upside_chart,
@@ -82,8 +83,8 @@ def _jgb_3y() -> tuple[float, str]:
 
 
 @st.cache_data(ttl=3600, show_spinner=False)
-def _closes(tickers: tuple[str, ...]) -> pd.DataFrame:
-    return fetch_closes(list(tickers))
+def _closes(tickers: tuple[str, ...]) -> tuple[pd.DataFrame, datetime]:
+    return fetch_closes(list(tickers)), datetime.now()   # Abrufzeit mit gecacht ⇒ zeigt das echte Alter der Kurse
 
 
 @st.cache_data(ttl=3600, show_spinner=False)
@@ -92,17 +93,14 @@ def _roh_bereinigt(tickers: tuple[str, ...], start: str) -> tuple[pd.DataFrame, 
 
 
 def _eur(x: float, dec: int = 0) -> str:
-    return f"{x:,.{dec}f} €".replace(",", "X").replace(".", ",").replace("X", ".")
+    return eur(x, dec)
 
 
 def _pct(x: float, signed: bool = False) -> str:
-    return (f"{x:+.1%}" if signed else f"{x:.1%}").replace(".", ",")
+    return pct(x, 1, signed)
 
 
-def _short(name: str) -> str:
-    for s in (", Inc.", " Inc.", " AG", " Corporation", " Ltd.", " Group"):
-        name = name.replace(s, "")
-    return name
+_short = short_name
 
 
 # ── Bereiche ──────────────────────────────────────────────────────────────────────────────
@@ -114,7 +112,13 @@ def _mtime(path: str) -> float | None:
         return None
 
 
+def _editor_changed(key: str) -> bool:
+    s = st.session_state.get(key) or {}
+    return any(s.get(k) for k in ("edited_rows", "added_rows", "deleted_rows"))
+
+
 def _depot_tab(depot: dict, path: str, vals: dict, files: dict, extern: bool = False) -> tuple[list[dict], float, str, float, list[dict], float]:
+    hint = st.empty()   # „ungespeichert“ steht oben, wird aber erst nach den Eingaben bekannt
     st.markdown("##### Positionen")
     st.caption("Stück 0 = Beobachtung. Titel derselben **Gruppe** wechseln in der Szenario-Mischung gemeinsam "
                "in die Welt „Markt hat recht“ (gemeinsamer Modellfehler, z. B. alle Autobauer).")
@@ -203,7 +207,14 @@ def _depot_tab(depot: dict, path: str, vals: dict, files: dict, extern: bool = F
                                  step=1.0, format="%.4f", help="Bestand im iShares Core MSCI World. Der ETF ist Messlatte "
                                  "und Marktfaktor, standardmäßig aber kein Anlageziel (nur analysierte Aktien); ein "
                                  "Bestand wird dann zum Verkauf vorgeschlagen.")
-    if c1.button("Depot speichern", width="stretch"):
+    ungespeichert = (_editor_changed("pf_editor") or _editor_changed("pf_tx_editor")
+                     or cash != float(depot.get("cash_eur", 0.0)) or topf != float(depot.get("verlusttopf_eur", 0.0))
+                     or etf_stueck != float(depot.get("etf_stueck", 0.0))
+                     or folder != depot.get("bewertungen_ordner", ""))
+    st.session_state.pf_ungespeichert = ungespeichert
+    if ungespeichert:
+        hint.warning("Ungespeicherte Änderungen – unten „Depot speichern“.", icon=":material/edit_note:")
+    if c1.button("Depot speichern", width="stretch", type="primary" if ungespeichert else "secondary"):
         if extern:  # Klick traf auf einen frisch von außen geladenen Stand: nichts überschreiben
             st.warning("Nicht gespeichert: depot.json hatte sich geändert. Bitte Eingaben prüfen und erneut speichern.")
         else:
@@ -211,7 +222,8 @@ def _depot_tab(depot: dict, path: str, vals: dict, files: dict, extern: bool = F
                               "etf_stueck": etf_stueck, "positionen": positions, "transaktionen": transaktionen})
             st.session_state.pf_depot = load_depot(path)
             st.session_state.pf_loaded = (path, _mtime(path))  # eigenes Speichern ist keine Änderung von außen
-            st.toast(f"Gespeichert: {path}", icon="✅")
+            st.session_state.pf_gespeichert = path
+            st.rerun()
     return positions, cash, folder, topf, transaktionen, etf_stueck
 
 
@@ -271,17 +283,17 @@ def _settings() -> Params:
                                        "Marktmultiple (Value-Stil des Modells, Querschnitt 16.11.2026).")
         j, k_ = st.columns(2)
         kappa = j.slider("Ankertreue (κ)", 0.0, 0.05, 0.01, 0.0025, format="%.4f",
-                         help="Wie weit die Gewichte von der Faustregel „Gewicht nach Vorsprung“ abweichen dürfen. "
-                              "Robustes Kelly (Hansen–Sargent): Strafe κ · KL(Gewichte ‖ Anker), Anker ∝ Vorsprung über "
+                         help="Wie weit die Gewichte von der Faustregel „Gewicht nach Alpha“ abweichen dürfen. "
+                              "Robustes Kelly (Hansen–Sargent): Strafe κ · KL(Gewichte ‖ Anker), Anker ∝ Alpha über "
                               "Zins + Risikoprämie. 0 = klassisches Kelly (Ecklösungen). > 0: jeder unterbewertete Titel "
-                              "bekommt einen Anteil, je größer der Vorsprung desto mehr; ohne Vorsprung 0.")
+                              "bekommt einen Anteil, je größer das Alpha desto mehr; ohne Alpha 0.")
         spar_m = k_.number_input("Sparplan über Monate", 0, 24, 6, 1,
                                  help="Käufe unter der Mindestorder als Sparplan (Trade Republic, ab 1 €) statt sie "
                                       "auszulassen. 0 = aus (alter Stand: einfrieren).")
         lp = {"k_vorsprung": Params.k_vorsprung, "sigma_idio_5j": Params.sigma_idio_5j, **labor_parameter()}
-        st.caption(f"Vorsprung-Glaube (k) {num(lp['k_vorsprung'], 3)} · Titelstreuung (σ_x, 5 J.) "
+        st.caption(f"Alpha-Glaube (k) {num(lp['k_vorsprung'], 3)} · Titelstreuung (σ_x, 5 J.) "
                    f"{pct(lp['sigma_idio_5j'])} – gemessen im monatlichen Labor, nicht einstellbar. "
-                   "Vom Modell-Vorsprung über der ETF-Messlatte wird nur der Anteil k geglaubt.")
+                   "Vom Modell-Alpha über der ETF-Messlatte wird nur der Anteil k geglaubt.")
         m, n_ = st.columns(2)
         gebuehr = m.number_input("Ordergebühr je Order (EUR)", 0.0, 10.0, Params.gebuehr_eur, 0.5,
                                  help="Fremdkostenpauschale je Einzelorder (Trade Republic 1 €). Mindert die Rendite "
@@ -300,15 +312,18 @@ def _settings() -> Params:
 def _kpis(res, n_buy: int, n_sell: int, turnover: float, horizon: int) -> None:
     ist, ziel = res.wealth_ist, res.wealth_ziel
     start = ziel["start"]
+    cash_w = float(res.table.loc[res.table["Firma"] == _CASH, "Ist-Gewicht"].sum())
     k = st.columns(4)
-    k[0].metric("Depotwert heute", _eur(start), border=True)
-    k[1].metric(f"Erwartet in {horizon} J. (Median)", _eur(ziel["p50"]),
-                f"{_pct(ziel['p50'] / start - 1, True)} · Ist {_eur(ist['p50'])}", border=True)
-    k[2].metric("Pessimistisch (P5)", _eur(ziel["p5"]), f"{_pct(ziel['p5'] / start - 1, True)} ggü. heute",
-                delta_color="normal" if ziel["p5"] >= start else "inverse", border=True)
-    k[3].metric("Orders (Verkauf · Kauf)", f"{n_sell} · {n_buy}",
-                f"Umschlag {_eur(turnover)} · Gebühren {_eur(res.gebuehren)}",
-                delta_color="off", delta_arrow="off", border=True)
+    k[0].metric("Depotwert heute", _eur(start), f"davon Cash {_pct(cash_w)}", delta_color="off", delta_arrow="off",
+                border=True, help=f"Cash {_eur(cash_w * start)}. Aktien zum aktuellen Kurs in EUR.")
+    k[1].metric(f"Erwartet in {horizon} J. (Median, Ziel)", _eur(ziel["p50"]), _pct(ziel["p50"] / start - 1, True),
+                border=True, help=f"Median des Ziel-Depots nach {horizon} Jahren. Ist-Depot: {_eur(ist['p50'])}.")
+    k[2].metric("Schlechte 5 % (P5, Ziel)", _eur(ziel["p5"]), _pct(ziel["p5"] / start - 1, True),
+                delta_color="normal" if ziel["p5"] >= start else "inverse", border=True,
+                help="In 5 % der Szenarien liegt das Ziel-Depot am Horizont darunter.")
+    k[3].metric("Orders (Verkauf · Kauf)", f"{n_sell} · {n_buy}", f"Umschlag {_eur(turnover)}",
+                delta_color="off", delta_arrow="off", border=True,
+                help=f"Summe aller Orderbeträge. Gebühren {_eur(res.gebuehren)}.")
 
 
 def _order_card(row: pd.Series, buy: bool) -> None:
@@ -317,10 +332,10 @@ def _order_card(row: pd.Series, buy: bool) -> None:
     st.markdown(
         f'<div class="sotp-ticket">{side}<span class="name">{escape(_short(row["Firma"]))}</span>'
         f'<span class="amt">{_eur(abs(row["Order €"]))}</span>'
-        f'<span class="meta">{num(abs(row["Order Stück"]), 4)} Stück zu {_eur(row["Kurs €"], 2)} · Gewicht '
-        f'{_pct(row["Ist-Gewicht"])} → <b>{_pct(row["Ziel-Gewicht"])}</b> · erwartet {_pct(row["Rendite p. a."])} p. a., '
-        f'Alpha {_pct(row["Vorsprung p. a."], True)} (β {num(row["Beta"], 2)}) · Modell '
-        f'{_pct(row["Upside P50"], True)} zum fairen Wert</span></div>',
+        f'<span class="meta">{num(abs(row["Order Stück"]), 4)} Stück zu {_eur(row["Kurs €"], 2)} · Ist '
+        f'{_pct(row["Ist-Gewicht"])} → Ziel <b>{_pct(row["Ziel-Gewicht"])}</b> · Rendite p. a. '
+        f'{_pct(row["Rendite p. a."])} · Alpha p. a. {_pct(row["Vorsprung p. a."], True)} · Potenzial '
+        f'{_pct(row["Upside P50"], True)}</span></div>',
         unsafe_allow_html=True)
 
 
@@ -352,8 +367,7 @@ def _orders_tab(t: pd.DataFrame, steuer: dict) -> None:
         st.dataframe(sp[["Firma", "Sparplan €/Monat", "Ist-Gewicht", "Ziel-Gewicht"]]
                      .assign(Firma=sp["Firma"].map(_short)), hide_index=True, width="stretch",
                      column_config={"Sparplan €/Monat": st.column_config.NumberColumn(format="euro"),
-                                    "Ist-Gewicht": st.column_config.NumberColumn(format="percent"),
-                                    "Ziel-Gewicht": st.column_config.NumberColumn(format="percent")})
+                                    "Ist-Gewicht": _b("ist"), "Ziel-Gewicht": _b("ziel")})
     if steuer.get("gewinne"):
         st.caption(f"Aktienverlusttopf: {_eur(steuer['topf_vorher'])} − Verkaufsgewinne {_eur(steuer['gewinne'])} "
                    f"= {_eur(steuer['topf_nachher'])}.")
@@ -370,9 +384,9 @@ def _trigger_section(res_state: dict) -> None:
     if c1.button("Kurs-Trigger berechnen", icon=":material/notifications:", width="stretch"):
         with st.spinner("Kauf- und Verkaufsgrenzen je Titel suchen …"):
             res_state["trigger"] = kurs_trigger(res_state["positions"], res_state["valuations"], res_state["res"].table, pr)
-    c2.caption("Kauflimit: Kurs, unter dem der Titel Vorsprung vor dem ETF hat und unter P50 liegt, abzüglich Gebühr "
+    c2.caption("Kauflimit: Kurs, unter dem der Titel ein positives Alpha hat und unter P50 liegt, abzüglich Gebühr "
                f"({_eur(pr.gebuehr_eur, 2)} auf die geplante Order, Sparplan frei) und Kaufsteuer. Verkaufslimit (Bestand): "
-               f"P50 + {_pct(pr.band_abbau)} Toleranz oder Vorsprung 0, plus Gebühr. Etwa 1 s je Titel.")
+               f"P50 + {_pct(pr.band_abbau)} Toleranz oder Alpha 0, plus Gebühr. Etwa 1 s je Titel.")
     trig = res_state.get("trigger")
     if trig is None or trig.empty:
         return
@@ -398,7 +412,7 @@ def _journal_button(res_state: dict, path: str) -> None:
     jp = journal_path(path)
     c1, c2 = st.columns([1, 3])
     if c1.button("Lauf festhalten", icon=":material/bookmark_add:", width="stretch",
-                 help="Schreibt Ziel, Vorsprung, Kurs und P50 je Titel ins Entscheidungsjournal (neben der Depot-Datei)."):
+                 help="Schreibt Ziel, Alpha, Kurs und fairen Wert je Titel ins Entscheidungsjournal (neben der Depot-Datei)."):
         n = journal_append(jp, res_state["positions"], res_state["res"], res_state["p"])
         st.toast(f"{n} Zeilen ins Journal: {jp.name}", icon="✅")
     c2.caption(f"Entscheidungsjournal `{jp.name}`: Festgehaltene Läufe wertet der Reiter „Bestand“ gegen den ETF aus "
@@ -435,7 +449,7 @@ def _journal_section(res_state: dict, path: str) -> None:
     st.caption("Rendite seit dem Schlusskurs des Lauftags in EUR, inklusive Dividenden nach ausländischer "
                "Quellensteuer (ganz abgezogen, da unter dem Sparerpauschbetrag nichts anrechenbar ist: US 15 %, FR 12,8 %, "
                "IT 26 % …; der ETF thesauriert und trägt seine Quellensteuer selbst), vor deutscher Steuer, Cash mit 0 %. "
-               "Mehrere Läufe an einem Tag: der letzte zählt. Rangkorrelation > 0: Titel mit größerem Vorsprung liefen tatsächlich besser als der ETF. "
+               "Mehrere Läufe an einem Tag: der letzte zählt. Rangkorrelation > 0: Titel mit größerem Alpha liefen tatsächlich besser als der ETF. "
                "Aussagekräftig erst nach Monaten und vielen Läufen.")
 
 
@@ -455,6 +469,25 @@ def _risk_section(res) -> None:
                "(Euler-Zerlegung des Expected Shortfall, Summe = Verlust des Depots). Je Titel in der Tabelle „Bewertungen“.")
 
 
+def _b(key: str, fmt: str = "percent", progress_max: float | None = None):
+    """Spaltenformat aus dem Glossar: gleicher Name und Hilfetext auf der ganzen Seite."""
+    name, hilfe = BEGRIFFE[key]
+    if progress_max is not None:
+        return st.column_config.ProgressColumn(name, min_value=0.0, max_value=progress_max, format=fmt, help=hilfe)
+    return st.column_config.NumberColumn(name, format=fmt, help=hilfe)
+
+
+def _kopf_mit_schalter(titel: str, key: str) -> bool:
+    """Überschrift links, Schalter „Alle Spalten“ rechts in derselben Zeile."""
+    head, tog = st.columns([4, 1], vertical_alignment="bottom")
+    head.markdown(f"##### {titel}")
+    return tog.toggle("Alle Spalten", key=key, help="Zeigt auch Prüfkennzahlen (IRR, β, Risiko, Multiples, Ergebnis-Details).")
+
+
+_KERN_BEWERTUNG = ["Firma", "Kurs €", "Wert P50 €", "Upside P50", "Rendite p. a.", "Vorsprung p. a.", "P(Wert>Kurs)",
+                   "Ist-Gewicht", "Ziel-Gewicht", "Alter (Tage)"]
+
+
 def _valuations_table(t: pd.DataFrame, ages: dict) -> None:
     v = t[t["Firma"] != _CASH].copy()
     v["Alter (Tage)"] = v["Firma"].map(ages)
@@ -462,34 +495,37 @@ def _valuations_table(t: pd.DataFrame, ages: dict) -> None:
            "IRR P50", "IRR EK", "D/E", "Rendite p. a.", "Beta", "Hürde p. a.", "Vorsprung p. a.", "Restrisiko p. a.",
            "E[R] Horizont", "Vola p. a.", "Gruppe",
            "Ist-Gewicht", "Ziel-Gewicht", "P5-Beitrag Ziel €"]]
+    v = v.sort_values(["Ziel-Gewicht", "Vorsprung p. a."], ascending=False)
+    alle = _kopf_mit_schalter(f"Alle Bewertungen · {len(v)} Titel", "pf_bew_alle")
     st.dataframe(
-        v, hide_index=True, width="stretch",
+        v, hide_index=True, width="stretch", column_order=None if alle else _KERN_BEWERTUNG,
         column_config={
+            "Firma": st.column_config.TextColumn(width="medium"),
             "Kurs €": st.column_config.NumberColumn(format="euro"),
-            "Wert P50 €": st.column_config.NumberColumn(format="euro"),
-            "Upside P50": st.column_config.NumberColumn("Modell-Potenzial", format="percent"),
+            "Wert P50 €": _b("fair", "euro"),
+            "Upside P50": _b("potenzial"),
+            "Alter (Tage)": st.column_config.NumberColumn("Bewertet vor (Tagen)", format="%d",
+                                                          help="Rechendatum der Bewertung; Datenstand siehe Bestand."),
             "EV/EBITDA": st.column_config.NumberColumn("EV/EBITDA (Markt)", format="localized"),
             "Faktor ×": st.column_config.NumberColumn("Value-Korrektur", format="localized",
                                                       help="Multiplikator auf den Modellwert (Regler s)."),
-            "P(Wert>Kurs)": st.column_config.ProgressColumn("P(Wert > Kurs, korrigiert)", min_value=0.0, max_value=1.0, format="percent"),
+            "P(Wert>Kurs)": _b("p_wert", progress_max=1.0),
             "IRR P50": st.column_config.NumberColumn("IRR (Unternehmen)", format="percent",
                                                      help="Implizite Rendite der Cashflows zum Kurs, Median (Faktor-Modus)."),
             "IRR EK": st.column_config.NumberColumn("IRR Eigenkapital", format="percent",
                                                     help="Mit Hebel D/E zum Markt: r + D/E · (r − Fremdkapitalkosten)."),
             "D/E": st.column_config.NumberColumn("Hebel D/E", format="localized"),
-            "Rendite p. a.": st.column_config.NumberColumn("Rendite p. a.", format="percent",
-                                                           help="Median der Halte-Rendite pro Jahr (EUR)."),
+            "Rendite p. a.": _b("rendite"),
             "Beta": st.column_config.NumberColumn("β", format="localized",
                                                   help="Regression auf MSCI World (EUR, Wochen, 3 J.), Vasicek-geschrumpft."),
-            "Hürde p. a.": st.column_config.NumberColumn("Hürde p. a.", format="percent", help="Erwartete ETF-Rendite (Zins + Risikoprämie), für alle Titel gleich."),
-            "Vorsprung p. a.": st.column_config.NumberColumn("Alpha p. a.", format="percent",
-                                                             help="Rendite zum Kurs − ETF-Rendite. > 0 = schlägt die Alternative ETF."),
+            "Hürde p. a.": _b("messlatte"),
+            "Vorsprung p. a.": _b("alpha"),
             "Restrisiko p. a.": st.column_config.NumberColumn("Restrisiko p. a.", format="percent",
                                                               help="Titelspezifische Vola (Residuen der Regression)."),
             "E[R] Horizont": st.column_config.NumberColumn("Erwartet gesamt (Horizont, Mittel)", format="percent"),
             "Vola p. a.": st.column_config.NumberColumn(format="percent"),
-            "Ist-Gewicht": st.column_config.NumberColumn(format="percent"),
-            "Ziel-Gewicht": st.column_config.ProgressColumn("Ziel", min_value=0.0, max_value=0.5, format="percent"),
+            "Ist-Gewicht": _b("ist"),
+            "Ziel-Gewicht": _b("ziel", progress_max=0.35),
             "P5-Beitrag Ziel €": st.column_config.NumberColumn("Risikobeitrag P5 (Ziel)", format="euro",
                                                                help="Beitrag zum Verlust in den schlechtesten 5 % der "
                                                                     "Welten (negativ = Verlust), relativ zu Cash."),
@@ -520,29 +556,29 @@ def _work_queue_section(t: pd.DataFrame, positions: list[dict], datenstand: dict
 def _bestand_tab(t: pd.DataFrame, positions: list[dict], cash: float, topf: float, transaktionen: list[dict],
                  datenstand: dict) -> None:
     held, new, tot = holdings(t, positions, cash, transaktionen=transaktionen)
-    k = st.columns(4)
-    k[0].metric("Depot gesamt", _eur(tot["gesamt"]), f"Cash {_eur(tot['cash'])} · "
-                f"{_pct(tot['cash'] / tot['gesamt']) if tot['gesamt'] else '–'}", delta_color="off", delta_arrow="off", border=True)
+    k = st.columns(3)   # Depotwert und Cash stehen schon in der Kopfzeile
     if transaktionen and "ergebnis" in tot:
-        k[1].metric("Ergebnis gesamt", _eur(tot["ergebnis"]),
-                    f"offen {_eur(tot['gewinn'])} · real. {_eur(tot['realisiert'])}",
+        k[0].metric("Ergebnis gesamt", _eur(tot["ergebnis"]), f"offen {_eur(tot['gewinn'])}",
                     delta_color="off", delta_arrow="off", border=True,
                     help=f"Offen {_eur(tot['gewinn'])} + realisiert {_eur(tot['realisiert'])} + Dividenden "
                          f"{_eur(tot['dividenden'])}. Vor Steuern; Gebühren stecken in Einstand und Erlös "
                          "(Trade Republic weist sie so aus).")
     elif tot.get("einstand"):
-        k[1].metric("Gewinn/Verlust seit Kauf", _eur(tot["gewinn"]), _pct(tot["gewinn_pct"], True), border=True)
+        k[0].metric("Gewinn/Verlust seit Kauf", _eur(tot["gewinn"]), _pct(tot["gewinn_pct"], True), border=True)
     else:
-        k[1].metric("Gewinn/Verlust seit Kauf", "–", "Einstand fehlt", delta_color="off", delta_arrow="off", border=True)
-    k[2].metric("Alpha des Bestands", _pct(tot.get("alpha_gewichtet", float("nan")), True),
+        k[0].metric("Gewinn/Verlust seit Kauf", "–", "Einstand fehlt", delta_color="off", delta_arrow="off", border=True)
+    k[1].metric("Alpha des Bestands", _pct(tot.get("alpha_gewichtet", float("nan")), True),
                 "p. a., wertgewichtet", delta_color="off", delta_arrow="off", border=True,
-                help="Erwartete Rendite über der ETF-Rendite, gewichtet mit dem heutigen Wert.")
-    k[3].metric("Aktienverlusttopf", _eur(topf), f"{tot.get('n', 0)} Positionen", delta_color="off", delta_arrow="off", border=True)
+                help=BEGRIFFE["alpha"][1] + " Gewichtet mit dem heutigen Wert der Positionen.")
+    k[2].metric("Aktienverlusttopf", _eur(topf), f"{tot.get('n', 0)} Positionen", delta_color="off", delta_arrow="off",
+                border=True, help="Verrechnet Gewinne aus Aktienverkäufen (Stand Bank).")
     _work_queue_section(t, positions, datenstand, tot["gesamt"])
     if held.empty:
         st.info("Noch keine Positionen mit Stückzahl > 0 – im Reiter „Depot“ eintragen.", icon="ℹ️")
     else:
+        st.markdown(f"##### Gewinn und Verlust je Position · {_eur(held['Gewinn €'].sum())}")
         st.plotly_chart(holdings_chart(held), width="stretch", config={"displayModeBar": False})
+        st.caption("Seit Kauf, in € (Text: in % vom Einstand). Blau Gewinn, orange Verlust, grau ohne Einstand.")
         cfg = {
             "Firma": st.column_config.TextColumn(width="medium"),
             "Stück": st.column_config.NumberColumn(format="localized"),
@@ -556,20 +592,24 @@ def _bestand_tab(t: pd.DataFrame, positions: list[dict], cash: float, topf: floa
             "Realisiert €": st.column_config.NumberColumn(format="euro"),
             "Dividenden €": st.column_config.NumberColumn(format="euro"),
             "Ergebnis gesamt €": st.column_config.NumberColumn("Ergebnis gesamt", format="euro"),
-            "Fairer Wert €": st.column_config.NumberColumn("Fairer Wert P50", format="euro"),
-            "Potenzial": st.column_config.NumberColumn("Zum fairen Wert", format="percent"),
-            "Rendite p. a.": st.column_config.NumberColumn(format="percent"),
+            "Fairer Wert €": _b("fair", "euro"),
+            "Potenzial": _b("potenzial"),
+            "Rendite p. a.": _b("rendite"),
             "Beta": st.column_config.NumberColumn("β", format="localized"),
-            "Alpha p. a.": st.column_config.NumberColumn(format="percent"),
-            "Ziel-Gewicht": st.column_config.ProgressColumn("Ziel", min_value=0.0, max_value=0.35, format="percent"),
+            "Alpha p. a.": _b("alpha"),
+            "Ziel-Gewicht": _b("ziel", progress_max=0.35),
             "These": st.column_config.TextColumn(width="large"),
         }
-        st.dataframe(held.drop(columns=["Ticker"]), hide_index=True, width="stretch", column_config=cfg)
+        alle = _kopf_mit_schalter(f"Positionen · {len(held)}", "pf_bestand_alle")
+        kern = ["Firma", "Wert €", "Gewicht", "Gewinn €", "Gewinn %", "Fairer Wert €", "Potenzial", "Alpha p. a.",
+                "Ziel-Gewicht", "Aktion", "Nächster Termin"]
+        st.dataframe(held.drop(columns=["Ticker"]), hide_index=True, width="stretch", column_config=cfg,
+                     column_order=None if alle else kern)
         if tot.get("ohne_einstand"):
             st.caption("Einstand fehlt für: " + ", ".join(tot["ohne_einstand"]) + " (Reiter „Depot“).")
     if not new.empty:
         st.markdown(f"##### Neu ins Depot · {len(new)} Titel")
-        st.dataframe(new[["Firma", "Kurs €", "Fairer Wert €", "Rendite p. a.", "Beta", "Alpha p. a.", "Ziel-Gewicht",
+        st.dataframe(new[["Firma", "Kurs €", "Fairer Wert €", "Potenzial", "Alpha p. a.", "Ziel-Gewicht",
                           "Aktion", "Nächster Termin", "These"]],
                      hide_index=True, width="stretch", column_config=cfg)
     closed = closed_positions(positions, transaktionen)
@@ -612,6 +652,11 @@ def render_portfolio(container) -> None:
                 st.warning("depot.json wurde von außen geändert und neu geladen. Ungespeicherte Eingaben im Reiter "
                            "Depot sind verworfen.", icon="🔄")
             st.session_state.pf_loaded = (path, mtime)
+        gespeichert = st.session_state.pop("pf_gespeichert", None)
+        if gespeichert:  # Editor-Deltas gehören zum alten Stand; nach dem Speichern verwerfen (vor den Widgets)
+            for k in ("pf_editor", "pf_tx_editor"):
+                st.session_state.pop(k, None)
+            st.toast(f"Gespeichert: {gespeichert}", icon="✅")
         depot = st.session_state.pf_depot
         folder0 = st.session_state.get("pf_folder") or depot.get("bewertungen_ordner", "")
         vals = find_valuations(folder0) if folder0 and Path(folder0).is_dir() else {}
@@ -636,7 +681,7 @@ def _controls_and_kpis(tabs, positions, cash, folder, topf, transaktionen, etf_s
     p = _settings()
     page_header("Portfolio-Balancing", target=title_slot,
                 eyebrow=f"Depot · {len(positions)} Titel · Messlatte ETF {pct(p.rf + p.erp)} · "
-                        f"Ankertreue κ {f'{p.kappa:g}'.replace('.', ',')} · Vorsprung-Glaube k {num(p.k_vorsprung, 3)}")
+                        f"Ankertreue κ {f'{p.kappa:g}'.replace('.', ',')} · Alpha-Glaube k {num(p.k_vorsprung, 3)}")
     sig = hashlib.sha1(json.dumps([positions, cash, folder, topf, transaktionen, etf_stueck, p.__dict__],
                                   sort_keys=True, default=str)
                        .encode()).hexdigest()
@@ -645,20 +690,26 @@ def _controls_and_kpis(tabs, positions, cash, folder, topf, transaktionen, etf_s
     c1, c2 = st.columns([1, 3])
     run = c1.button("Zielgewichte berechnen", type="primary", icon=":material/balance:", width="stretch",
                     disabled=not positions)
+    if st.session_state.get("pf_ungespeichert"):
+        c2.warning("Ungespeicherte Änderungen im Reiter „Depot“ – sie zählen schon in der Berechnung, gehen beim "
+                   "Schließen aber verloren.", icon=":material/edit_note:")
     if stale:
         c2.warning("Eingaben geändert – das Ergebnis in den Reitern ist veraltet.", icon=":material/history:")
     elif res_state:
-        welt = ("Faktor-Szenarien (Basisraten)" if p.faktor_szenarien else
-                f"p = {_pct(p.p_market)}, ρ {str(p.rho_world).replace('.', ',')}, s {str(p.factor_shrink).replace('.', ',')}")
-        c2.caption(f"Berechnet mit {welt}, Risikoneigung (Kelly) {num(p.fraction, 2)},max. {_pct(p.max_w)} je Titel, "
-                   f"{_pct(p.group_cap)} je Gruppe, "
-                   f"Cash-Zins {_pct(p.rf)}. Beträge in EUR, USD zum aktuellen Kurs.")
+        zeit = res_state.get("kurse_zeit")
+        alter = int((datetime.now() - zeit).total_seconds() // 60) if zeit else None
+        welt = ("Faktor-Szenarien" if p.faktor_szenarien else
+                f"p {_pct(p.p_market)}, ρ {num(p.rho_world, 2)}, s {num(p.factor_shrink, 2)}")
+        c2.caption((f"Kurse von {zeit:%H:%M} Uhr (vor {alter} Min., Yahoo, deutsche Plätze ≈ 15 Min. verzögert) · "
+                    if zeit else "") +
+                   f"{welt} · Kelly {num(p.fraction, 2)} · max. {_pct(p.max_w)} je Titel, {_pct(p.group_cap)} je Gruppe")
 
     if run:
-        with st.spinner("Bewertungen neu simulieren, Kurse laden, optimieren …"):
+        with st.status("Zielgewichte berechnen …", expanded=True) as status:
             try:
                 valuations, ages = [], {}
                 paths = [files[pos["datei"]] if pos["datei"] else vals[pos["firma"]][-1] for pos in positions]
+                st.write(f"1 · {len(paths)} Bewertungen simulieren (beim ersten Lauf ~1 Min.) …")
                 if p.faktor_szenarien:
                     valuations = _simulate_universe(
                         tuple((q["firma"], str(f), q.get("sektor") or None) for q, f in zip(positions, paths)),
@@ -670,12 +721,16 @@ def _controls_and_kpis(tabs, positions, cash, folder, topf, transaktionen, etf_s
                         ages[pos["firma"]] = (date.today() - date.fromisoformat(val["stichtag"])).days
                     except ValueError:
                         ages[pos["firma"]] = None
-                closes = _closes(tuple(sorted({q["ticker"] for q in positions})))
+                st.write("2 · Kurse laden (Yahoo) …")
+                closes, kurse_zeit = _closes(tuple(sorted({q["ticker"] for q in positions})))
+                st.write("3 · Optimieren …")
                 res = rebalance(positions, valuations, closes, cash, p, verlusttopf_eur=topf, etf_stueck=etf_stueck)
             except (ValueError, KeyError) as e:
+                status.update(label="Berechnung fehlgeschlagen", state="error")
                 st.error(str(e))
                 return
-        st.session_state.pf_result = res_state = {"sig": sig, "res": res, "ages": ages, "p": p,
+            status.update(label=f"Berechnet · Kurse von {kurse_zeit:%H:%M}", state="complete", expanded=False)
+        st.session_state.pf_result = res_state = {"sig": sig, "res": res, "ages": ages, "p": p, "kurse_zeit": kurse_zeit,
                                                   "positions": positions, "valuations": valuations}
         stale = False
 
@@ -719,11 +774,11 @@ def _controls_and_kpis(tabs, positions, cash, folder, topf, transaktionen, etf_s
             st.plotly_chart(return_chart(t), width="stretch", config={"displayModeBar": False})
             st.caption(f"Erwartete Rendite pro Jahr (Median über {pr.horizon_years} J., in EUR, aus der IRR zum Kurs "
                        f"mit Hebel und Cashflow-Szenarien). Raute = Messlatte ETF-Rendite (Zins + Risikoprämie, für alle "
-                       "gleich). Blau = Rendite über dem ETF (Vorsprung), orange = darunter. Gewicht: Treynor–Black-Anker (Vorsprung / Restrisiko²) im "
+                       "gleich). Blau = Alpha über 0, orange = darunter. Gewicht: Treynor–Black-Anker (Alpha / Restrisiko²) im "
                        "robusten Kelly, dazu Korrelation und Gruppengrenze.")
         else:
             st.plotly_chart(upside_chart(t), width="stretch", config={"displayModeBar": False})
-            st.caption(f"Balken: Modell-Potenzial (Wert P50 / Kurs − 1). Raute: erwartete Rendite in "
+            st.caption(f"Balken: Potenzial (fairer Wert / Kurs − 1). Raute: erwartete Rendite in "
                        f"{pr.horizon_years} Jahren nach Mischung mit p = {_pct(pr.p_market)} „Markt hat recht“ "
                        f"(Marktrendite {_pct(pr.rf + pr.erp)} p. a.).")
         _valuations_table(t, ages)

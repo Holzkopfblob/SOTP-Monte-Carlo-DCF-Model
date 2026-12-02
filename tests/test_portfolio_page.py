@@ -18,7 +18,7 @@ def _page():
     pf._erp = lambda: (0.0441, "2026-11-01", True)
     pf._simulate_universe = lambda items, mtimes: [{"stichtag": "2026-11-01"} for _ in items]
     pf._simulate = lambda path, mtime: {"stichtag": "2026-11-01"}
-    pf._closes = lambda tickers: None
+    pf._closes = lambda tickers: (None, __import__("datetime").datetime(2026, 12, 2, 14, 30))
     pf.rebalance = stub_rebalance
     pf.render_portfolio(st.container())
 

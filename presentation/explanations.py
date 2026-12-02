@@ -8,6 +8,19 @@ without touching widget logic.
 """
 from __future__ import annotations
 
+# Glossar der Portfolio-Seite: ein Name und ein Hilfetext je Größe, überall gleich (Spalten, Karten, Tickets, Hover).
+BEGRIFFE: dict[str, tuple[str, str]] = {
+    "fair": ("Fairer Wert (P50)", "Median des Modellwerts je Aktie aus der Monte-Carlo-Bewertung, in EUR."),
+    "potenzial": ("Potenzial", "Fairer Wert (P50) ÷ Kurs − 1. Positiv: Das Modell sieht die Aktie unter Wert."),
+    "rendite": ("Rendite p. a.", "Erwartete Rendite pro Jahr zum heutigen Kurs (Median über den Horizont, in EUR)."),
+    "messlatte": ("Messlatte (ETF)", "Erwartete Rendite des Weltmarkt-ETF: Zins + Risikoprämie, für alle Titel gleich."),
+    "alpha": ("Alpha p. a.", "Rendite p. a. minus Messlatte (ETF). Über 0 schlägt der Titel die Alternative ETF."),
+    "ist": ("Ist", "Anteil am Depotwert heute."),
+    "ziel": ("Ziel", "Anteil nach der Optimierung (robustes Kelly, Grenzen je Titel und Gruppe)."),
+    "datenstand": ("Datenstand", "Bilanzstichtag der zuletzt eingearbeiteten Zahlen."),
+    "p_wert": ("P(Wert > Kurs)", "Anteil der Szenarien, in denen der faire Wert über dem heutigen Kurs liegt."),
+}
+
 
 def text_fcff() -> str:
     return r"""
