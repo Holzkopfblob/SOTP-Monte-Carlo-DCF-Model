@@ -227,80 +227,120 @@ def _depot_tab(depot: dict, path: str, vals: dict, files: dict, extern: bool = F
     return positions, cash, folder, topf, transaktionen, etf_stueck
 
 
+# Standardwerte der Regler an einer Stelle: Regler lesen daraus, die Kopfzeile meldet Abweichungen.
+STANDARD = {"fraction": 0.5, "max_w": 0.35, "group_cap": 0.20, "kappa": 0.01, "min_order": 100.0,
+            "gebuehr": Params.gebuehr_eur, "spar_m": 6, "min_cash": 0.0, "band": Params.band_abbau,
+            "faktor": True, "p_market": 0.3, "rho": 0.4, "shrink": 0.0, "short": False}
+_ANZEIGE = {"fraction": ("Kelly", lambda v: num(v, 2)), "max_w": ("max. je Titel", pct),
+            "group_cap": ("max. je Gruppe", pct), "kappa": ("κ", lambda v: num(v, 4)),
+            "min_order": ("Mindestorder", eur), "gebuehr": ("Gebühr", lambda v: eur(v, 2)),
+            "spar_m": ("Sparplan", lambda v: f"{v} Mon."), "min_cash": ("Mindest-Cash", pct),
+            "band": ("Toleranz", pct), "faktor": ("Faktor-Szenarien", lambda v: "an" if v else "aus"),
+            "p_market": ("p", pct), "rho": ("ρ", lambda v: num(v, 2)), "shrink": ("s", lambda v: num(v, 2)),
+            "short": ("Short", lambda v: "an" if v else "aus")}
+
+
+def _abweichungen(markt: dict[str, tuple[float, float]]) -> list[str]:
+    """Regler, deren Wert vom Standard (bzw. vom geladenen Marktwert) abweicht, als „Name Wert“."""
+    out = []
+    for k, (label, fmt) in _ANZEIGE.items():
+        v = st.session_state.get(f"pf_set_{k}", STANDARD[k])
+        if (k in ("p_market", "rho", "shrink") and st.session_state.get("pf_set_faktor", True)):
+            continue                                   # Altmodus-Regler wirken im Faktor-Modus nicht
+        if v != STANDARD[k]:
+            out.append(f"{label} {fmt(v)}")
+    for label, (v, live) in markt.items():
+        if abs(v - live) > 1e-9:
+            out.append(f"{label} {pct(v, 2)} (live {pct(live, 2)})")
+    return out
+
+
 def _settings() -> Params:
     rf_default, rf_day = _bund_3y()
     usd_default, usd_day = _treasury_3y()
     jpy_default, jpy_day = _jgb_3y()
-    with st.expander("Annahmen der Optimierung", expanded=False):
-        # Faktor-Modus (Standard seit 18.11.2026): Modellunsicherheit steckt in den Faktor-Schocks (Verteilung) und im
-        # robusten Kelly κ (Gewichte); die alte Markt-Welt (p, ρ) und die Value-Korrektur s sind dort ohne Wirkung.
-        faktor = st.toggle("Faktor-Szenarien (v3)", True,
-                           help="Alle Bewertungen in denselben n Welten: Umsatz- und Margenschocks aus Makro, Branche und "
-                                "Firma, Breite aus den SEC-Basisraten. Ersetzt Kurs-Korrelation, „Markt hat recht“ (p, ρ) "
-                                "und s. Rendite = implizite Rendite (IRR) zum Kurs über 10 J. statt Wert/Kurs. "
-                                "Erster Lauf lädt die SEC-Daten aus dem Cache (~1 Min.).")
-        a, b, c = st.columns(3)
-        p_market = 0.0 if faktor else a.slider(
-            "„Markt hat recht“ (p)", 0.0, 0.9, 0.3, 0.05,
-            help="Szenario-Mischung: In diesem Anteil der Szenarien ist der Kurs fair und die Aktie "
-                 "verdient nur ihre Marktrendite (Zins + Risikoprämie). 0 = Modell voll glauben.")
-        fraction = b.slider("Risikoneigung (Kelly-Faktor)", 0.1, 1.0, 0.5, 0.05,
+    erp_default, erp_day, erp_frisch = _erp()
+    markt = {"Risikoprämie": (st.session_state.get("pf_set_erp", erp_default), erp_default),
+             "Bund": (st.session_state.get("pf_set_rf", rf_default), rf_default),
+             "Treasury": (st.session_state.get("pf_set_rf_usd", usd_default), usd_default),
+             "JGB": (st.session_state.get("pf_set_rf_jpy", jpy_default), jpy_default)}
+    abw = _abweichungen(markt)
+    st.caption(("Abweichend vom Standard: " + " · ".join(abw)) if abw else
+               "Annahmen: Standard (Marktdaten live).")
+    S = STANDARD
+    with st.expander("Annahmen der Optimierung", expanded=False, icon=":material/tune:"):
+        st.markdown("**Orders & Cash**")
+        a, b, c, d, e = st.columns(5)
+        min_order = a.number_input("Mindestorder (EUR)", 0.0, value=S["min_order"], step=50.0, key="pf_set_min_order")
+        gebuehr = b.number_input("Ordergebühr je Order (EUR)", 0.0, 10.0, S["gebuehr"], 0.5, key="pf_set_gebuehr",
+                                 help="Fremdkostenpauschale je Einzelorder (Trade Republic 1 €). Mindert die Rendite "
+                                      "kleiner Käufe (1 € auf 100 € = 1 %) und steht im Cash. Sparpläne gebührenfrei.")
+        spar_m = c.number_input("Sparplan über Monate", 0, 24, S["spar_m"], 1, key="pf_set_spar_m",
+                                help="Käufe unter der Mindestorder als Sparplan (Trade Republic, ab 1 €) statt sie "
+                                     "auszulassen. 0 = aus (alter Stand: einfrieren).")
+        min_cash = d.slider("Mindest-Cash", 0.0, 0.5, S["min_cash"], 0.01, key="pf_set_min_cash",
+                            help="0 = Cash-Quote bestimmt der Optimierer.")
+        band = e.slider("Toleranz über fairem Wert", 0.0, 0.2, S["band"], 0.01, format="%.2f", key="pf_set_band",
+                        help="Gehaltene Titel werden erst abgebaut, wenn der Kurs mehr als diesen Anteil über dem fairen "
+                             "Wert liegt; dazwischen halten ohne Zukauf. Ohne Bestand: kein Kauf darüber. 0 = harte Kante.")
+
+        st.markdown("**Risiko**")
+        a, b, c, d = st.columns(4)
+        fraction = a.slider("Risikoneigung (Kelly-Faktor)", 0.1, 1.0, S["fraction"], 0.05, key="pf_set_fraction",
                             help="Wie viel Gesamtrisiko du bei gegebener Erwartung trägst – Geschmack, nicht messbar. "
                                  "1 = volles Kelly (maximales Wachstum; Depot halbiert sich zwischendurch mit 50 %), "
                                  "½ = halbes Kelly (CRRA γ = 2; Halbierung mit 12,5 %).")
-        max_w = c.slider("Max. Gewicht je Titel (Notbremse)", 0.05, 1.0, 0.35, 0.01)
-        d, e, f = st.columns(3)
-        erp_default, erp_day, erp_frisch = _erp()
-        if not erp_frisch:
-            st.warning(f"Damodaran-ERP nicht erreichbar – letzter Wert vom {erp_day}.")
-        erp = d.number_input("Risikoprämie p. a. (ETF-Messlatte)", 0.0, 0.1, erp_default, 0.0025, format="%.4f",
-                             help=f"Damodaran, implizite ERP vom {erp_day} (monatlich). "
-                                  "Messlatte für alle Titel: erwartete Rendite des Weltmarkt-ETF = Zins + diese Prämie. "
-                                  "Kaufen nur, wenn die Rendite zum Kurs darüber liegt. Ohne Faktor-Modus "
-                                  "zusätzlich die Rendite der Markt-Welt.")
-        rf = e.number_input("Cash-Zins p. a. (Bund 3 J.)", 0.0, 0.1, rf_default, 0.0025, format="%.4f",
-                            help=f"Bundesbank-Zinsstruktur 3 Jahre, Stand {rf_day}.")
-        rf_usd = e.number_input("US-Zins p. a. (Treasury 3 J.)", 0.0, 0.1, usd_default, 0.0025, format="%.4f",
-                                help=f"FRED DGS3, Stand {usd_day}. Faktor-Modus: USD-Renditen per Zinsparität in EUR, "
-                                     "Fremdkapitalkosten je Währung.")
-        rf_jpy = e.number_input("JPY-Zins p. a. (JGB 3 J.)", 0.0, 0.1, jpy_default, 0.0025, format="%.4f",
-                                help=f"Finanzministerium Japan, Stand {jpy_day}. Wie US-Zins: Zinsparität, k_d.")
-        min_order = f.number_input("Mindestorder (EUR)", 0.0, value=100.0, step=50.0)
-        g, h, i = st.columns(3)
-        min_cash = g.slider("Mindest-Cash", 0.0, 0.5, 0.0, 0.01, help="0 = Cash-Quote bestimmt der Optimizer.")
-        allow_short = h.toggle("Short erlauben", False, help="Brutto Σ|Gewicht| ≤ 1 − Mindest-Cash (kein Hebel).")
-        group_cap = i.slider("Max. Gewicht je Gruppe", 0.05, 1.0, 0.20, 0.01,
+        max_w = b.slider("Max. Gewicht je Titel (Notbremse)", 0.05, 1.0, S["max_w"], 0.01, key="pf_set_max_w")
+        group_cap = c.slider("Max. Gewicht je Gruppe", 0.05, 1.0, S["group_cap"], 0.01, key="pf_set_group_cap",
                              help="Summe aller Titel einer benannten Gruppe (Spalte „Gruppe“ im Depot), z. B. Auto.")
-        factor_shrink, rho_world = 0.0, 0.4
-        if not faktor:
-            factor_shrink = st.slider("Value-Stil herausnehmen (s)", 0.0, 1.0, 0.0, 0.05,
-                                      help="Das Modell hält Firmen mit niedrigem EV/EBITDA systematisch für billiger "
-                                           "(Querschnitt 16.11.2026). s = 0: Modell voll glauben, s = 1: diesen Anteil "
-                                           "der Lücke ganz herausnehmen, nur die firmenspezifische Überzeugung bleibt.")
-            rho_world = st.slider("Gemeinsamer Modellfehler (ρ)", 0.0, 1.0, 0.4, 0.05,
-                                  help="Wie stark „Markt hat recht“ alle Titel zugleich trifft. 0 = je Gruppe unabhängig, "
-                                       "1 = ein Schalter für alle. 0,4: Die Lücke Modell/Markt hängt zu ~40 % am "
-                                       "Marktmultiple (Value-Stil des Modells, Querschnitt 16.11.2026).")
-        j, k_ = st.columns(2)
-        kappa = j.slider("Ankertreue (κ)", 0.0, 0.05, 0.01, 0.0025, format="%.4f",
+        kappa = d.slider("Ankertreue (κ)", 0.0, 0.05, S["kappa"], 0.0025, format="%.4f", key="pf_set_kappa",
                          help="Wie weit die Gewichte von der Faustregel „Gewicht nach Alpha“ abweichen dürfen. "
                               "Robustes Kelly (Hansen–Sargent): Strafe κ · KL(Gewichte ‖ Anker), Anker ∝ Alpha über "
                               "Zins + Risikoprämie. 0 = klassisches Kelly (Ecklösungen). > 0: jeder unterbewertete Titel "
                               "bekommt einen Anteil, je größer das Alpha desto mehr; ohne Alpha 0.")
-        spar_m = k_.number_input("Sparplan über Monate", 0, 24, 6, 1,
-                                 help="Käufe unter der Mindestorder als Sparplan (Trade Republic, ab 1 €) statt sie "
-                                      "auszulassen. 0 = aus (alter Stand: einfrieren).")
         lp = {"k_vorsprung": Params.k_vorsprung, "sigma_idio_5j": Params.sigma_idio_5j, **labor_parameter()}
-        st.caption(f"Alpha-Glaube (k) {num(lp['k_vorsprung'], 3)} · Titelstreuung (σ_x, 5 J.) "
-                   f"{pct(lp['sigma_idio_5j'])} – gemessen im monatlichen Labor, nicht einstellbar. "
-                   "Vom Modell-Alpha über der ETF-Messlatte wird nur der Anteil k geglaubt.")
-        m, n_ = st.columns(2)
-        gebuehr = m.number_input("Ordergebühr je Order (EUR)", 0.0, 10.0, Params.gebuehr_eur, 0.5,
-                                 help="Fremdkostenpauschale je Einzelorder (Trade Republic 1 €). Mindert die Rendite "
-                                      "kleiner Käufe (1 € auf 100 € = 1 %) und steht im Cash. Sparpläne gebührenfrei.")
-        band = n_.slider("Toleranz über fairem Wert (Bestand)", 0.0, 0.2, Params.band_abbau, 0.01, format="%.2f",
-                         help="Gehaltene Titel werden erst abgebaut, wenn der Kurs mehr als diesen Anteil über P50 "
-                              "liegt; dazwischen halten ohne Zukauf. Ohne Bestand: kein Kauf über P50. 0 = harte Kante.")
+        st.caption(f"Aus dem monatlichen Labor, nicht einstellbar: Alpha-Glaube (k) {num(lp['k_vorsprung'], 3)} – vom "
+                   f"Modell-Alpha wird nur dieser Anteil geglaubt · Titelstreuung (σ_x, 5 J.) {pct(lp['sigma_idio_5j'])}.")
+
+        st.markdown("**Marktdaten** · live geladen, nur zum Durchspielen ändern")
+        a, b, c, d = st.columns(4)
+        if not erp_frisch:
+            st.warning(f"Damodaran-ERP nicht erreichbar – letzter Wert vom {erp_day}.")
+        erp = a.number_input("Risikoprämie p. a.", 0.0, 0.1, erp_default, 0.0025, format="%.4f", key="pf_set_erp",
+                             help=f"Damodaran, implizite ERP vom {erp_day} (monatlich). Messlatte (ETF) = Zins + diese "
+                                  "Prämie. Kaufen nur, wenn die Rendite zum Kurs darüber liegt.")
+        rf = b.number_input("Cash-Zins p. a. (Bund 3 J.)", 0.0, 0.1, rf_default, 0.0025, format="%.4f", key="pf_set_rf",
+                            help=f"Bundesbank-Zinsstruktur 3 Jahre, Stand {rf_day}.")
+        rf_usd = c.number_input("US-Zins p. a. (Treasury 3 J.)", 0.0, 0.1, usd_default, 0.0025, format="%.4f",
+                                key="pf_set_rf_usd", help=f"FRED DGS3, Stand {usd_day}. USD-Renditen per Zinsparität "
+                                                          "in EUR, Fremdkapitalkosten je Währung.")
+        rf_jpy = d.number_input("JPY-Zins p. a. (JGB 3 J.)", 0.0, 0.1, jpy_default, 0.0025, format="%.4f",
+                                key="pf_set_rf_jpy", help=f"Finanzministerium Japan, Stand {jpy_day}.")
+        st.caption(f"Stand: Risikoprämie {erp_day} · Bund {rf_day} · Treasury {usd_day} · JGB {jpy_day}")
+
+        # Popover statt if: der Inhalt wird immer gerendert, die Werte bleiben beim Zuklappen erhalten.
+        with st.popover("Expertenregler", icon=":material/science:"):
+            faktor = st.toggle("Faktor-Szenarien (v3)", S["faktor"], key="pf_set_faktor",
+                               help="Alle Bewertungen in denselben n Welten: Umsatz- und Margenschocks aus Makro, "
+                                    "Branche und Firma, Breite aus den SEC-Basisraten. Ersetzt Kurs-Korrelation, „Markt "
+                                    "hat recht“ (p, ρ) und s. Rendite = IRR zum Kurs über 10 J. statt Wert/Kurs.")
+            allow_short = st.toggle("Short erlauben", S["short"], key="pf_set_short",
+                                    help="Brutto Σ|Gewicht| ≤ 1 − Mindest-Cash (kein Hebel).")
+            st.caption("Nur ohne Faktor-Szenarien wirksam (Altmodus):")
+            p_market = st.slider("„Markt hat recht“ (p)", 0.0, 0.9, S["p_market"], 0.05, key="pf_set_p_market",
+                                 disabled=faktor,
+                                 help="In diesem Anteil der Szenarien ist der Kurs fair und die Aktie verdient nur ihre "
+                                      "Marktrendite (Zins + Risikoprämie). 0 = Modell voll glauben.")
+            rho_world = st.slider("Gemeinsamer Modellfehler (ρ)", 0.0, 1.0, S["rho"], 0.05, key="pf_set_rho",
+                                  disabled=faktor,
+                                  help="Wie stark „Markt hat recht“ alle Titel zugleich trifft. 0 = je Gruppe "
+                                       "unabhängig, 1 = ein Schalter für alle.")
+            factor_shrink = st.slider("Value-Stil herausnehmen (s)", 0.0, 1.0, S["shrink"], 0.05, key="pf_set_shrink",
+                                      disabled=faktor,
+                                      help="Anteil der Lücke Modell/Markt, der am Marktmultiple hängt, herausnehmen "
+                                           "(Querschnitt 16.11.2026). 0 = Modell voll glauben.")
+        if faktor:
+            p_market, factor_shrink, rho_world = 0.0, 0.0, 0.4      # im Faktor-Modus ohne Wirkung (wie bisher)
     return Params(kappa=kappa, sparplan_monate=int(spar_m), fraction=fraction, max_w=max_w, min_cash=min_cash, min_order_eur=min_order,
                   gebuehr_eur=gebuehr, band_abbau=band,
                   allow_short=allow_short, rf=rf, p_market=p_market, erp=erp, group_cap=group_cap,

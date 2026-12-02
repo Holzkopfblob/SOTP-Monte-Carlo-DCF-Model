@@ -70,6 +70,18 @@ def test_externe_aenderung_wird_nachgeladen(tmp_path, monkeypatch):
     assert not any("von außen geändert" in w.value for w in at.warning)
 
 
+def test_annahmen_kopfzeile_meldet_abweichung(tmp_path, monkeypatch):
+    _berechnen(tmp_path, monkeypatch)
+    at = AppTest.from_function(_page, default_timeout=60)
+    at.run()
+    assert any("Annahmen: Standard" in c.value for c in at.caption)
+    at.slider(key="pf_set_fraction").set_value(0.6).run()
+    assert any("Abweichend vom Standard: Kelly 0,60" in c.value for c in at.caption)
+    assert not any(w.value.startswith("Ungespeicherte") for w in at.warning)   # Regler sind keine Depot-Änderung
+    at.number_input(key="pf_set_rf").set_value(0.05).run()
+    assert any("Bund 5,00 % (live 3,00 %)" in c.value for c in at.caption)
+
+
 def test_kaufsteuer_kommt_bei_rebalance_an(tmp_path, monkeypatch):
     """Regression 19.11.2026: die Seite baute Positionen aus fester Spaltenliste, kaufsteuer_pct fiel weg."""
     err = _berechnen(tmp_path, monkeypatch, kaufsteuer_pct=0.4)
