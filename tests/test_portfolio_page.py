@@ -48,6 +48,28 @@ def test_berechnen_reicht_alle_eingaben_an_rebalance(tmp_path, monkeypatch):
     assert any("stub erreicht: cash=1000.0 topf=50.0 etf=2.0 ks=[None]" in e for e in err), err
 
 
+def test_externe_aenderung_wird_nachgeladen(tmp_path, monkeypatch):
+    """Regression 02.12.2026: aufnahme() ergänzte depot.json, die App hielt den alten Stand und „Depot speichern“
+    überschrieb die neue Position."""
+    import os
+    _berechnen(tmp_path, monkeypatch)
+    depot = tmp_path / "depot.json"
+    d = json.loads(depot.read_text())
+    d["positionen"].append({**d["positionen"][0], "firma": "B AG", "ticker": "B", "stueck": 0.0})
+    depot.write_text(json.dumps(d))
+    st_ = os.stat(depot)
+    os.utime(depot, (st_.st_atime, st_.st_mtime + 5))  # mtime-Auflösung des Dateisystems sicher überspringen
+    at = AppTest.from_function(_page, default_timeout=60)
+    at.run()
+    at.session_state.pf_loaded = (str(depot), st_.st_mtime - 5)  # Stand „vor der externen Änderung“
+    at.run()
+    assert not at.exception, at.exception
+    assert [p["ticker"] for p in at.session_state.pf_depot["positionen"]] == ["A", "B"]
+    assert any("von außen geändert" in w.value for w in at.warning)
+    at.run()
+    assert not any("von außen geändert" in w.value for w in at.warning)
+
+
 def test_kaufsteuer_kommt_bei_rebalance_an(tmp_path, monkeypatch):
     """Regression 19.11.2026: die Seite baute Positionen aus fester Spaltenliste, kaufsteuer_pct fiel weg."""
     err = _berechnen(tmp_path, monkeypatch, kaufsteuer_pct=0.4)

@@ -107,7 +107,14 @@ def _short(name: str) -> str:
 
 # ── Bereiche ──────────────────────────────────────────────────────────────────────────────
 
-def _depot_tab(depot: dict, path: str, vals: dict, files: dict) -> tuple[list[dict], float, str, float, list[dict], float]:
+def _mtime(path: str) -> float | None:
+    try:
+        return os.path.getmtime(path)
+    except OSError:
+        return None
+
+
+def _depot_tab(depot: dict, path: str, vals: dict, files: dict, extern: bool = False) -> tuple[list[dict], float, str, float, list[dict], float]:
     st.markdown("##### Positionen")
     st.caption("Stück 0 = Beobachtung. Titel derselben **Gruppe** wechseln in der Szenario-Mischung gemeinsam "
                "in die Welt „Markt hat recht“ (gemeinsamer Modellfehler, z. B. alle Autobauer).")
@@ -197,10 +204,14 @@ def _depot_tab(depot: dict, path: str, vals: dict, files: dict) -> tuple[list[di
                                  "und Marktfaktor, standardmäßig aber kein Anlageziel (nur analysierte Aktien); ein "
                                  "Bestand wird dann zum Verkauf vorgeschlagen.")
     if c1.button("Depot speichern", width="stretch"):
-        save_depot(path, {"bewertungen_ordner": folder, "cash_eur": cash, "verlusttopf_eur": topf, "etf_stueck": etf_stueck,
-                          "positionen": positions, "transaktionen": transaktionen})
-        st.session_state.pf_depot = load_depot(path)
-        st.toast(f"Gespeichert: {path}", icon="✅")
+        if extern:  # Klick traf auf einen frisch von außen geladenen Stand: nichts überschreiben
+            st.warning("Nicht gespeichert: depot.json hatte sich geändert. Bitte Eingaben prüfen und erneut speichern.")
+        else:
+            save_depot(path, {"bewertungen_ordner": folder, "cash_eur": cash, "verlusttopf_eur": topf,
+                              "etf_stueck": etf_stueck, "positionen": positions, "transaktionen": transaktionen})
+            st.session_state.pf_depot = load_depot(path)
+            st.session_state.pf_loaded = (path, _mtime(path))  # eigenes Speichern ist keine Änderung von außen
+            st.toast(f"Gespeichert: {path}", icon="✅")
     return positions, cash, folder, topf, transaktionen, etf_stueck
 
 
@@ -562,13 +573,24 @@ def render_portfolio(container) -> None:
         path = os.environ.get("SOTP_DEPOT", "depot.json")
         with file_col.popover("Depot-Datei", icon=":material/folder_open:", width="stretch"):
             path = st.text_input("Pfad", path, key="pf_path")
-        if st.session_state.get("pf_loaded") != path:
+        # Schlüssel (Pfad, mtime): nach_analyse/aufnahme() schreiben depot.json von außen; ohne mtime überschrieb
+        # „Depot speichern“ diese Positionen mit dem alten Stand im Session-State.
+        mtime = _mtime(path)
+        loaded = st.session_state.get("pf_loaded")
+        extern = False
+        if loaded != (path, mtime):
             try:
                 st.session_state.pf_depot = load_depot(path)
             except (OSError, ValueError) as e:  # JSONDecodeError ist ein ValueError
                 st.error(f"Depot-Datei nicht lesbar: {e}")
                 return
-            st.session_state.pf_loaded = path
+            extern = isinstance(loaded, tuple) and loaded[0] == path
+            if extern:  # Editoren halten Änderungen als Zeilen-Delta zum alten Stand ⇒ verwerfen, sonst falsche Zeilen
+                for k in ("pf_editor", "pf_tx_editor", "pf_folder"):
+                    st.session_state.pop(k, None)
+                st.warning("depot.json wurde von außen geändert und neu geladen. Ungespeicherte Eingaben im Reiter "
+                           "Depot sind verworfen.", icon="🔄")
+            st.session_state.pf_loaded = (path, mtime)
         depot = st.session_state.pf_depot
         folder0 = st.session_state.get("pf_folder") or depot.get("bewertungen_ordner", "")
         vals = find_valuations(folder0) if folder0 and Path(folder0).is_dir() else {}
@@ -580,7 +602,7 @@ def render_portfolio(container) -> None:
         tabs = st.tabs([":material/inventory_2: Bestand", ":material/swap_horiz: Orders", ":material/donut_large: Allokation",
                         ":material/query_stats: Bewertungen", ":material/ssid_chart: Risiko", ":material/edit_note: Depot"])
         with tabs[5]:
-            positions, cash, folder, topf, transaktionen, etf_stueck = _depot_tab(depot, path, vals, files)
+            positions, cash, folder, topf, transaktionen, etf_stueck = _depot_tab(depot, path, vals, files, extern)
         if not vals:
             head.warning("Keine Bewertungen im Ordner gefunden – Ordner im Reiter „Depot“ prüfen.")
             return
