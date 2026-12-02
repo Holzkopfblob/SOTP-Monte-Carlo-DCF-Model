@@ -92,8 +92,9 @@ def group_donuts(t: pd.DataFrame) -> go.Figure:
 
 def dumbbell_chart(t: pd.DataFrame) -> go.Figure:
     """Ist → Ziel je Titel: grauer Punkt = Ist, farbiger Punkt = Ziel (blau aufstocken, orange abbauen), Linie dazwischen.
-    Sortiert nach Ziel; Cash unten; Titel ohne Ist und Ziel entfallen."""
-    d = t[(t["Ist-Gewicht"].abs() >= 0.005) | (t["Ziel-Gewicht"].abs() >= 0.005)].copy()   # < 0,5 % beidseitig: weglassen
+    Sortiert nach Ziel; Cash unten. Gehaltene Titel immer (auch 25-€-Reste verlangen eine Entscheidung), Beobachtungen
+    nur mit Ziel ≥ 0,5 % (sonst ~85 Zeilen ohne Aussage)."""
+    d = t[(t["Ist-Gewicht"].abs() > 0) | (t["Ziel-Gewicht"].abs() >= 0.005)].copy()
     cash = d[d["Firma"] == CASH]
     d = pd.concat([cash, d[d["Firma"] != CASH].sort_values(["Ziel-Gewicht", "Ist-Gewicht"])])
     names = [_short(n) for n in d["Firma"]]
