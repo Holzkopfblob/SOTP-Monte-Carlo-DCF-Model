@@ -6,6 +6,8 @@ inkl. Nebenkosten, verbrauchte Stücke nach FIFO (zuerst gekaufte zuerst verkauf
 
 Transaktion (dict): datum (JJJJ-MM-TT), ticker, typ ∈ {kauf, verkauf, dividende, gebuehr}, stueck, kurs_eur
 (je Stück), betrag_eur (Dividende netto gutgeschrieben bzw. Gebühr ohne Order), steuer_eur, notiz.
+Beträge sind Gesamtbeträge der Buchung, nur kurs_eur ist je Stück. steuer_eur beim Kauf (Finanztransaktionssteuer
+FR/IT/ES) zählt zu den Anschaffungskosten (Nutzerentscheid 02.12.2026), beim Verkauf/Dividende nur in ``steuern``.
 Bei Trade Republic ist die Ordergebühr im Kurs enthalten (Kauf: Einstand inkl. Gebühr, Verkauf: Erlös nach Gebühr,
 Nutzerentscheid 18.11.2026); gebuehr_eur bleibt optional für andere Banken.
 """
@@ -63,7 +65,7 @@ def book(transaktionen: list[dict]) -> dict[str, Konto]:
             if st <= 0:
                 k.warnungen.append(f"{t.get('datum')}: Kauf ohne Stückzahl")
                 continue
-            kosten = st * kurs + fee
+            kosten = st * kurs + fee + _f(t.get("steuer_eur"))   # Kaufsteuer (FR/IT/ES) = Anschaffungsnebenkosten
             k.lots.append([str(t.get("datum") or ""), st, kosten / st])
             k.investiert += kosten
         elif typ == "verkauf":

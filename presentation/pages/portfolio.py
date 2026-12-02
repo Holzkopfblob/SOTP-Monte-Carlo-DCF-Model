@@ -139,7 +139,9 @@ def _depot_tab(depot: dict, path: str, vals: dict, files: dict) -> tuple[list[di
     )
     st.markdown("##### Transaktionen")
     st.caption("Jede Order und Dividende eine Zeile. Kauf: Kurs = Einstand je Stück inkl. Gebühr (wie bei Trade "
-               "Republic angezeigt). Verkauf: Kurs = Erlös je Stück nach Gebühr. Dividende: gutgeschriebener Betrag. "
+               "Republic angezeigt). Verkauf: Kurs = Erlös je Stück nach Gebühr. Dividende € und Steuer € sind "
+               "Gesamtbeträge der Buchung: Dividende netto wie gutgeschrieben, Steuer = einbehaltene Quellen-/"
+               "Kapitalertragsteuer. Kaufsteuer (FR/IT/ES) beim Kauf unter Steuer € ⇒ zählt zum Einstand. "
                "Veräußerungsgewinne nach FIFO wie die Bank (§ 20 Abs. 4 EStG).")
     tx_cols = ["datum", "ticker", "typ", "stueck", "kurs_eur", "betrag_eur", "steuer_eur", "notiz"]
     tx = pd.DataFrame(depot.get("transaktionen") or [], columns=tx_cols)

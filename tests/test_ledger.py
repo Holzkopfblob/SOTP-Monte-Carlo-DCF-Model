@@ -37,3 +37,15 @@ def test_apply_ueberschreibt_nur_gebuchte_ticker():
     out, _ = apply_to_positions(pos, [T("2026-01-02", "kauf", 3, 10, 1)])
     assert out[0]["stueck"] == 3 and out[0]["einstand_eur"] == pytest.approx(31 / 3, abs=1e-4)
     assert out[1] == pos[1]
+
+
+def test_kaufsteuer_zaehlt_zum_einstand():
+    """VINCI 02.12.2026: FTT 0,4 % als Steuer € beim Kauf ⇒ Anschaffungsnebenkosten, mindert späteren Gewinn."""
+    k = book([{"datum": "2026-12-02", "ticker": "DG.PA", "typ": "kauf", "stueck": 2, "kurs_eur": 100.0, "steuer_eur": 0.8},
+              {"datum": "2026-12-10", "ticker": "DG.PA", "typ": "verkauf", "stueck": 2, "kurs_eur": 110.0}])["DG.PA"]
+    assert k.investiert == pytest.approx(200.8)
+    assert k.realisiert == pytest.approx(220.0 - 200.8)
+    assert k.steuern == pytest.approx(0.8)                  # weiter als Steuer sichtbar, nirgends abgezogen
+    offen = book([{"datum": "2026-12-02", "ticker": "SAN.PA", "typ": "kauf", "stueck": 4, "kurs_eur": 100.0,
+                   "steuer_eur": 1.6}])["SAN.PA"]
+    assert offen.einstand == pytest.approx(100.4)
