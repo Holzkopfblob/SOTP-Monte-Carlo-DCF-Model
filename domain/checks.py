@@ -20,6 +20,8 @@ MIN_WACC_TVG_SPREAD = 0.02      # Check 4: WACC − TV-g below 2 pp → warning
 TV_EV_WARN = 0.70               # Check 5: same red line as the TV/EV section
 FCFF_TOL_OK, FCFF_TOL_WARN = 0.10, 0.25   # Check 11: |model/ist − 1|
 FAIR_VALUE_GAP_WARN = 0.50      # Check 9: |P50/Kurs − 1| above 50 % → explain the gap
+RONIC_WACC_WARN = 3.0           # Check 7: implied return on new capital g × NOPAT / reinvestment > 3 × WACC (Telko-Diagnose 12/2026)
+RONIC_CAPEX_MIN = 0.08          # … only for capital-heavy segments: asset-light growth (software, brands) may earn that
 
 
 @dataclass
@@ -96,10 +98,22 @@ def config_checks(segments) -> list[Check]:
         da = _terminal(seg, seg.da_pct_revenue, seg.da_pct_revenue_terminal)
         g_long = g if (seg.terminal_method == TerminalValueMethod.GORDON_GROWTH
                        or seg.revenue_growth_mode == RevenueGrowthMode.FADE) else _rep(seg.revenue_growth)
+        ronic = None
+        if g_long > 0 and cx > da and cx >= RONIC_CAPEX_MIN:
+            nopat = ((_terminal(seg, seg.ebitda_margin, seg.ebitda_margin_terminal) - da)
+                     * (1.0 - _terminal(seg, seg.tax_rate, seg.tax_rate_terminal)))
+            reinvest = (cx - da + _terminal(seg, seg.nwc_pct_delta_revenue, seg.nwc_pct_delta_revenue_terminal)
+                        * g_long / (1.0 + g_long))
+            ronic = g_long * nopat / reinvest if reinvest > 0 else None
         if g_long > 0 and cx <= da:
             out.append(Check("7", f"Capex > D&A im Endwert · {seg.name}", WARN,
                              f"Capex {cx:.1%} ≤ D&A {da:.1%} bei g {g_long:.1%}: dauerhaftes Wachstum "
                              f"ohne Nettoinvestition. D&A terminal unter Capex setzen"))
+        elif ronic is not None and ronic > RONIC_WACC_WARN * wacc:
+            out.append(Check("7", f"Capex > D&A im Endwert · {seg.name}", WARN,
+                             f"Capex {cx:.1%} vs. D&A {da:.1%} bei g {g_long:.1%}: Wachstum verdient implizit "
+                             f"{ronic:.0%} auf neues Kapital (> {RONIC_WACC_WARN:g} × WACC {wacc:.1%}) trotz "
+                             f"kapitalintensivem Geschäft. Begründen oder End-Capex anheben (Telko-Regel: RONIC = WACC)"))
         else:
             out.append(Check("7", f"Capex > D&A im Endwert · {seg.name}", OK,
                              f"Capex {cx:.1%} vs. D&A {da:.1%}"))

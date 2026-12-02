@@ -44,9 +44,37 @@ class TestCheck7:
         assert _by(config_checks([seg]), "7")[0].status == WARN
 
     def test_terminal_capex_above_da_ok(self):
-        seg = SegmentConfig(name="us", revenue_growth_mode=RevenueGrowthMode.FADE,
-                            capex_pct_revenue_terminal=F(0.11), da_pct_revenue_terminal=F(0.105),
-                            terminal_growth_rate=F(0.02))
+        # NOPAT (0.40 − 0.12) × 0.7 = 19.6 %, reinvest 3 pp, g 1 % ⇒ RONIC 6.5 % < 3 × WACC 7 %
+        seg = SegmentConfig(name="us", revenue_growth_mode=RevenueGrowthMode.FADE, wacc=F(0.07),
+                            capex_pct_revenue_terminal=F(0.15), da_pct_revenue_terminal=F(0.12),
+                            ebitda_margin_terminal=F(0.40), tax_rate_terminal=F(0.30),
+                            nwc_pct_delta_revenue_terminal=F(0.0), terminal_growth_rate=F(0.01))
+        assert _by(config_checks([seg]), "7")[0].status == OK
+
+    def test_growth_almost_without_capital_warns(self):
+        # Telko-Muster (DTE Germany, Blume-Stand): Capex nur 0,5 pp über D&A bei g 1,8 % ⇒ RONIC ≈ 70 %
+        seg = SegmentConfig(name="de", revenue_growth_mode=RevenueGrowthMode.FADE, wacc=F(0.07),
+                            capex_pct_revenue_terminal=F(0.122), da_pct_revenue_terminal=F(0.117),
+                            ebitda_margin_terminal=F(0.403), tax_rate_terminal=F(0.30),
+                            nwc_pct_delta_revenue_terminal=F(0.0), terminal_growth_rate=F(0.018))
+        c = _by(config_checks([seg]), "7")[0]
+        assert c.status == WARN and "neues Kapital" in c.detail
+
+    def test_ronic_threshold_is_three_wacc(self):
+        def seg(cx):  # NOPAT 20 %, g 2 %, WACC 8 % ⇒ Grenze 24 % bei Reinvestition 1,67 pp
+            return SegmentConfig(name="x", revenue_growth_mode=RevenueGrowthMode.FADE, wacc=F(0.08),
+                                 capex_pct_revenue_terminal=F(0.10 + cx), da_pct_revenue_terminal=F(0.10),
+                                 ebitda_margin_terminal=F(0.10 + 0.20 / 0.75), tax_rate_terminal=F(0.25),
+                                 nwc_pct_delta_revenue_terminal=F(0.0), terminal_growth_rate=F(0.02))
+        assert _by(config_checks([seg(0.015)]), "7")[0].status == WARN   # RONIC 26,7 %
+        assert _by(config_checks([seg(0.018)]), "7")[0].status == OK     # RONIC 22,2 %
+
+    def test_asset_light_growth_no_warning(self):
+        # Software-Muster: Capex 3 % ⇒ hoher RONIC ist plausibel, keine Warnung
+        seg = SegmentConfig(name="sw", revenue_growth_mode=RevenueGrowthMode.FADE, wacc=F(0.08),
+                            capex_pct_revenue_terminal=F(0.03), da_pct_revenue_terminal=F(0.025),
+                            ebitda_margin_terminal=F(0.38), tax_rate_terminal=F(0.25),
+                            nwc_pct_delta_revenue_terminal=F(0.0), terminal_growth_rate=F(0.03))
         assert _by(config_checks([seg]), "7")[0].status == OK
 
     def test_no_growth_no_warning(self):
