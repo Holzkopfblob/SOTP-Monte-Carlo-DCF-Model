@@ -208,7 +208,8 @@ def return_chart(t: pd.DataFrame, alle: bool = False) -> go.Figure:
         s = d[mask]
         fig.add_bar(y=[_short(n) for n in s["Firma"]], x=s["Vorsprung p. a."], orientation="h", name=label,
                     marker=dict(color=color, cornerradius=4),
-                    text=[pct(v, 1, signed=True) for v in s["Vorsprung p. a."]], textposition="outside",
+                    text=["0,0 %" if abs(v) < 5e-4 else pct(v, 1, signed=True) for v in s["Vorsprung p. a."]],
+                    textposition="outside",
                     cliponaxis=False, textfont=dict(color=MUTED, size=12),
                     customdata=np.column_stack([s["Rendite p. a."], s["Hürde p. a."], s["Ist-Gewicht"],
                                                 s["Ziel-Gewicht"]]),
@@ -216,11 +217,12 @@ def return_chart(t: pd.DataFrame, alle: bool = False) -> go.Figure:
                                   "Messlatte %{customdata[1]:.1%}<br>Ist %{customdata[2]:.1%} → Ziel "
                                   "%{customdata[3]:.1%}<extra></extra>")
     fig.add_vline(x=0, line=dict(color=ZERO, width=1))
-    span = float(max(a.abs().max() if len(a) else 0.0, 0.002))
+    lo, hi = float(min(a.min() if len(a) else 0.0, 0.0)), float(max(a.max() if len(a) else 0.0, 0.0))
+    pad = 0.3 * max(hi - lo, 0.002)        # Platz für die Beschriftung außen, nur auf Seiten mit Werten
     fig.update_layout(legend=dict(orientation="h", y=1.02, yanchor="bottom", x=0, title=None), bargap=0.35,
                       barmode="overlay")
     fig.update_xaxes(tickformat="+.1%", title="Alpha p. a. (Rendite zum Kurs − Messlatte ETF)",
-                     range=[-span * 1.35 if (a < 0).any() else -span * 0.05, span * 1.35])
+                     range=[lo - (pad if lo < 0 else pad * 0.1), hi + (pad if hi > 0 else pad * 0.1)])
     fig.update_yaxes(categoryorder="array", categoryarray=names)
     return _layout(fig, max(300, 26 * len(names) + 110))
 

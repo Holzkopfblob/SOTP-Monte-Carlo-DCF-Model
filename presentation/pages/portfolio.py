@@ -356,7 +356,7 @@ def _kpis(res, n_buy: int, n_sell: int, turnover: float, horizon: int) -> None:
     k = st.columns(4)
     k[0].metric("Depotwert heute", _eur(start), f"davon Cash {_pct(cash_w)}", delta_color="off", delta_arrow="off",
                 border=True, help=f"Cash {_eur(cash_w * start)}. Aktien zum aktuellen Kurs in EUR.")
-    k[1].metric(f"Erwartet in {horizon} J. (Median, Ziel)", _eur(ziel["p50"]), _pct(ziel["p50"] / start - 1, True),
+    k[1].metric(f"Median in {horizon} J. (Ziel)", _eur(ziel["p50"]), _pct(ziel["p50"] / start - 1, True),
                 border=True, help=f"Median des Ziel-Depots nach {horizon} Jahren. Ist-Depot: {_eur(ist['p50'])}.")
     k[2].metric("Schlechte 5 % (P5, Ziel)", _eur(ziel["p5"]), _pct(ziel["p5"] / start - 1, True),
                 delta_color="normal" if ziel["p5"] >= start else "inverse", border=True,
@@ -617,8 +617,12 @@ def _bestand_tab(t: pd.DataFrame, positions: list[dict], cash: float, topf: floa
         st.info("Noch keine Positionen mit Stückzahl > 0 – im Reiter „Depot“ eintragen.", icon="ℹ️")
     else:
         st.markdown(f"##### Gewinn und Verlust je Position · {_eur(held['Gewinn €'].sum())}")
-        st.plotly_chart(holdings_chart(held), width="stretch", config={"displayModeBar": False})
-        st.caption("Seit Kauf, in € (Text: in % vom Einstand). Blau Gewinn, orange Verlust, grau ohne Einstand.")
+        bewegt = held[(held["Gewinn €"].abs() >= 1) | held["Gewinn €"].isna()]
+        if not bewegt.empty:
+            st.plotly_chart(holdings_chart(bewegt), width="stretch", config={"displayModeBar": False})
+        rest = len(held) - len(bewegt)
+        st.caption("Seit Kauf, in € (Text: in % vom Einstand). Blau Gewinn, orange Verlust, grau ohne Einstand."
+                   + (f" {rest} Positionen mit weniger als 1 € Bewegung nur in der Tabelle." if rest else ""))
         cfg = {
             "Firma": st.column_config.TextColumn(width="medium"),
             "Stück": st.column_config.NumberColumn(format="localized"),
@@ -730,20 +734,6 @@ def _controls_and_kpis(tabs, positions, cash, folder, topf, transaktionen, etf_s
     c1, c2 = st.columns([1, 3])
     run = c1.button("Zielgewichte berechnen", type="primary", icon=":material/balance:", width="stretch",
                     disabled=not positions)
-    if st.session_state.get("pf_ungespeichert"):
-        c2.warning("Ungespeicherte Änderungen im Reiter „Depot“ – sie zählen schon in der Berechnung, gehen beim "
-                   "Schließen aber verloren.", icon=":material/edit_note:")
-    if stale:
-        c2.warning("Eingaben geändert – das Ergebnis in den Reitern ist veraltet.", icon=":material/history:")
-    elif res_state:
-        zeit = res_state.get("kurse_zeit")
-        alter = int((datetime.now() - zeit).total_seconds() // 60) if zeit else None
-        welt = ("Faktor-Szenarien" if p.faktor_szenarien else
-                f"p {_pct(p.p_market)}, ρ {num(p.rho_world, 2)}, s {num(p.factor_shrink, 2)}")
-        c2.caption((f"Kurse von {zeit:%H:%M} Uhr (vor {alter} Min., Yahoo, deutsche Plätze ≈ 15 Min. verzögert) · "
-                    if zeit else "") +
-                   f"{welt} · Kelly {num(p.fraction, 2)} · max. {_pct(p.max_w)} je Titel, {_pct(p.group_cap)} je Gruppe")
-
     if run:
         with st.status("Zielgewichte berechnen …", expanded=True) as status:
             try:
@@ -773,6 +763,22 @@ def _controls_and_kpis(tabs, positions, cash, folder, topf, transaktionen, etf_s
         st.session_state.pf_result = res_state = {"sig": sig, "res": res, "ages": ages, "p": p, "kurse_zeit": kurse_zeit,
                                                   "positions": positions, "valuations": valuations}
         stale = False
+
+    # Statuszeile erst nach dem Rechnen füllen: Reiter/Aufklappen lösen keinen neuen Lauf aus, sonst fehlte sie
+    # bis zur nächsten Eingabe. c2 steht trotzdem neben dem Knopf.
+    if st.session_state.get("pf_ungespeichert"):
+        c2.warning("Ungespeicherte Änderungen im Reiter „Depot“ – sie zählen schon in der Berechnung, gehen beim "
+                   "Schließen aber verloren.", icon=":material/edit_note:")
+    if stale:
+        c2.warning("Eingaben geändert – das Ergebnis in den Reitern ist veraltet.", icon=":material/history:")
+    elif res_state:
+        zeit = res_state.get("kurse_zeit")
+        alter = int((datetime.now() - zeit).total_seconds() // 60) if zeit else None
+        welt = ("Faktor-Szenarien" if p.faktor_szenarien else
+                f"p {_pct(p.p_market)}, ρ {num(p.rho_world, 2)}, s {num(p.factor_shrink, 2)}")
+        c2.caption((f"Kurse von {zeit:%H:%M} Uhr (vor {alter} Min., Yahoo, deutsche Plätze ≈ 15 Min. verzögert) · "
+                    if zeit else "") +
+                   f"{welt} · Kelly {num(p.fraction, 2)} · max. {_pct(p.max_w)} je Titel, {_pct(p.group_cap)} je Gruppe")
 
     if not res_state:
         with tabs[0]:
@@ -810,9 +816,8 @@ def _controls_and_kpis(tabs, positions, cash, folder, topf, transaktionen, etf_s
         st.caption("Grauer Punkt = Ist, farbiger Punkt = Ziel (blau aufstocken, orange abbauen). Ziel aus dem robusten "
                    "Kelly (Treynor–Black-Anker) unter Notbremse je Titel und Gruppengrenze; kleine Käufe als Sparplan.")
     with tabs[3]:
-        n_alle = int((t["Firma"] != _CASH).sum())
         head, tog = st.columns([4, 1], vertical_alignment="bottom")
-        alle = tog.toggle(f"Alle {n_alle} Titel", key="pf_chart_alle",
+        alle = tog.toggle("Alle Titel", key="pf_chart_alle",
                           help="Ohne: nur gehaltene oder zum Kauf vorgesehene Titel (Ist oder Ziel > 0).")
         head.markdown("##### Alpha je Titel: Rendite zum Kurs über der Messlatte" if pr.faktor_szenarien
                       else "##### Potenzial je Titel")
