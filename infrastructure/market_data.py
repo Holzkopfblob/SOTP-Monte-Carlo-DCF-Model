@@ -24,7 +24,7 @@ def fetch_closes(tickers: list[str], years: int = 3) -> pd.DataFrame:
     missing = [t for t in syms if t not in df or df[t].dropna().empty]
     if missing:
         raise ValueError(f"Keine Kurse für: {', '.join(missing)}")
-    return overlay_de(df, {t: DE_LISTING[t] for t in tickers if t in DE_LISTING})
+    return overlay_de(df, {t: plaetze(DE_LISTING[t]) for t in tickers if t in DE_LISTING})
 
 
 def fetch_roh_bereinigt(tickers: list[str], start: str) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -47,37 +47,64 @@ DE_LISTING = {"GOOGL": "ABEA.DE", "VZ": "BAC.DE", "CHKP": "CPW.F", "NVDA": "NVD.
               "IBM": "IBM.DE", "ARW": "ARW.F", "TMUS": "TM5.DE", "T": "SOBA.DE", "MSFT": "MSF.DE", "PG": "PRG.DE",
               "GM": "8GM.DE", "F": "FMC1.DE", "TTE": "TOTB.DE", "GEV": "Y5C.DE", "AMZN": "AMZ.DE", "META": "FB2A.DE",
               "ANT": "1ANT.DE", "FCX": "FPMB.DE", "BKNG": "PCE1.DE", "LIN": "LIN.DE", "MDT": "2M6.DE", "UNH": "UNH.DE", "MCD": "MDO.DE", "UNP": "UNP.DE", "CVX": "CHV.DE", "LLY": "LLY.DE", "AVGO": "1YD.DE", "NEE": "FP3.DE", "DUK": "D2MN.DE",
-              # geprüft 01.12.2026 (±3 %); ohne Listing: HON, GE, DD (2X0 ≠ nach Reverse-Split), XOM; AZN Xetra veraltet ⇒ .F
+              # geprüft 01.12.2026 (±3 %); ohne Listing: HON, GE, DD (2X0 ≠ nach Reverse-Split), XOM. Seit 02.12. nur
+              # Symbolstamm-Lieferant: overlay_de nimmt den jüngsten Abschluss über alle Plätze (plaetze()).
               "RTX": "5UR.DE", "LMT": "LOM.DE", "GD": "GDX.DE", "MMM": "MMM.DE", "ETN": "3EC.DE", "DE": "DCO.DE",
               "CAT": "CAT1.DE", "MRK": "6MK.DE", "PFE": "PFE.DE", "ABBV": "4AB.DE", "ABT": "ABL.DE", "TMO": "TN8.DE",
               "DHR": "DAP.DE", "CVS": "CVS.DE", "AZN": "ZEG.F", "NVO": "NOV.DE"}
 
 
-def overlay_de(df: pd.DataFrame, de: dict[str, str], de_closes: pd.DataFrame | None = None) -> pd.DataFrame:
-    """Ist die US-Börse noch zu (letzter US-Kurs älter als der deutsche), gilt der deutsche Kurs × EURUSD als
-    heutiger Kurs in USD. Fehlt der deutsche Abruf, bleibt der US-Schluss (kein Abbruch)."""
+DE_PLAETZE = (".DE", ".F", ".SG", ".MU", ".DU")   # Xetra, Frankfurt, Stuttgart, München, Düsseldorf (Yahoo)
+
+
+def plaetze(sym: str) -> list[str]:
+    """Alle deutschen Yahoo-Plätze zum selben Symbolstamm (ARW.F ⇒ ARW.DE, ARW.F, ARW.SG, …), der eingetragene zuerst."""
+    stamm = sym.rsplit(".", 1)[0]
+    return [sym] + [stamm + p for p in DE_PLAETZE if stamm + p != sym]
+
+
+def juengster(quotes: pd.DataFrame, syms: list[str]) -> tuple[pd.Timestamp, float] | None:
+    """(Zeitpunkt, Kurs) des jüngsten Abschlusses über *syms*; bei gleichem Zeitpunkt gewinnt der frühere in der Liste."""
+    best = None
+    for sym in syms:
+        s = quotes[sym].dropna() if sym in quotes else pd.Series(dtype=float)
+        if not s.empty and (best is None or s.index[-1] > best[0]):
+            best = (s.index[-1], float(s.iloc[-1]))
+    return best
+
+
+def overlay_de(df: pd.DataFrame, de: dict[str, list[str]], de_quotes: pd.DataFrame | None = None) -> pd.DataFrame:
+    """Ist die US-Börse noch zu (letzter US-Kurs älter als der deutsche), gilt der jüngste deutsche Abschluss über alle
+    Plätze × EURUSD als heutiger Kurs in USD. Ein fest gewählter Platz reicht nicht: Parketthandel wie ARW.F hat oft nur
+    einen Abschluss am Morgen (02.12.2026: 166 € um 08:10, Stuttgart 170 € um 09:15, TR 170 €).
+    *de_quotes*: 15-Min.-Kurse mit Uhrzeit. Fehlt der deutsche Abruf, bleibt der US-Schluss (kein Abbruch)."""
     if not de:
         return df
-    if de_closes is None:
+    if de_quotes is None:
         try:
             import yfinance as yf
-            de_closes = yf.download(sorted(set(de.values())), period="5d", progress=False, auto_adjust=True)["Close"]
-            if isinstance(de_closes, pd.Series):
-                de_closes = de_closes.to_frame(next(iter(de.values())))
+            syms = sorted({s for v in de.values() for s in v})
+            de_quotes = yf.download(syms, period="5d", interval="15m", progress=False, auto_adjust=True)["Close"]
+            if isinstance(de_quotes, pd.Series):
+                de_quotes = de_quotes.to_frame(syms[0])
         except Exception:
             return df
+    if de_quotes.index.tz is not None:
+        de_quotes = de_quotes.tz_convert("Europe/Berlin")
     df = df.copy()
     fx = df[FX_TICKER].ffill()
-    for us, sym in de.items():
-        s = de_closes[sym].dropna() if sym in de_closes else pd.Series(dtype=float)
-        if s.empty or s.index[-1] <= df[us].dropna().index[-1]:
+    for us, syms in de.items():
+        best = juengster(de_quotes, syms)
+        if best is None:
             continue
-        day = s.index[-1]
+        day = pd.Timestamp(best[0].date())
+        if day <= df[us].dropna().index[-1]:
+            continue
         if day not in df.index:
             df.loc[day] = float("nan")
             df = df.sort_index()
             fx = df[FX_TICKER].ffill()
-        df.loc[day, us] = float(s.iloc[-1]) * float(fx.loc[day])
+        df.loc[day, us] = best[1] * float(fx.loc[day])
     return df
 
 
