@@ -33,7 +33,7 @@ from presentation.explanations import BEGRIFFE
 from presentation.format import eur, num, pct, short_name
 from presentation.layout.base import page_header
 from presentation.charts.portfolio import (
-    corr_heatmap, dumbbell_chart, group_donuts, holdings_chart, return_chart, risk_contribution_chart, upside_chart,
+    ZAHLEN_BIS, corr_heatmap, dumbbell_chart, group_donuts, holdings_chart, return_chart, risk_contribution_chart, upside_chart,
     wealth_chart,
 )
 
@@ -810,19 +810,26 @@ def _controls_and_kpis(tabs, positions, cash, folder, topf, transaktionen, etf_s
         st.caption("Grauer Punkt = Ist, farbiger Punkt = Ziel (blau aufstocken, orange abbauen). Ziel aus dem robusten "
                    "Kelly (Treynor–Black-Anker) unter Notbremse je Titel und Gruppengrenze; kleine Käufe als Sparplan.")
     with tabs[3]:
+        n_alle = int((t["Firma"] != _CASH).sum())
+        head, tog = st.columns([4, 1], vertical_alignment="bottom")
+        alle = tog.toggle(f"Alle {n_alle} Titel", key="pf_chart_alle",
+                          help="Ohne: nur gehaltene oder zum Kauf vorgesehene Titel (Ist oder Ziel > 0).")
+        head.markdown("##### Alpha je Titel: Rendite zum Kurs über der Messlatte" if pr.faktor_szenarien
+                      else "##### Potenzial je Titel")
         if pr.faktor_szenarien:
-            st.plotly_chart(return_chart(t), width="stretch", config={"displayModeBar": False})
-            st.caption(f"Erwartete Rendite pro Jahr (Median über {pr.horizon_years} J., in EUR, aus der IRR zum Kurs "
-                       f"mit Hebel und Cashflow-Szenarien). Raute = Messlatte ETF-Rendite (Zins + Risikoprämie, für alle "
-                       "gleich). Blau = Alpha über 0, orange = darunter. Gewicht: Treynor–Black-Anker (Alpha / Restrisiko²) im "
-                       "robusten Kelly, dazu Korrelation und Gruppengrenze.")
+            st.plotly_chart(return_chart(t, alle), width="stretch", config={"displayModeBar": False})
+            st.caption(f"Alpha = Rendite p. a. zum Kurs (Median über {pr.horizon_years} J., EUR, IRR mit Hebel und "
+                       f"Cashflow-Szenarien) minus Messlatte (ETF, {pct(pr.rf + pr.erp)} für alle). Blau schlägt den ETF, "
+                       "orange nicht. Rendite und Messlatte je Titel beim Darüberfahren. Gewicht: Treynor–Black-Anker "
+                       "(Alpha / Restrisiko²) im robusten Kelly, dazu Korrelation und Gruppengrenze.")
         else:
-            st.plotly_chart(upside_chart(t), width="stretch", config={"displayModeBar": False})
+            st.plotly_chart(upside_chart(t, alle), width="stretch", config={"displayModeBar": False})
             st.caption(f"Balken: Potenzial (fairer Wert / Kurs − 1). Raute: erwartete Rendite in "
                        f"{pr.horizon_years} Jahren nach Mischung mit p = {_pct(pr.p_market)} „Markt hat recht“ "
                        f"(Marktrendite {_pct(pr.rf + pr.erp)} p. a.).")
         _valuations_table(t, ages)
     with tabs[4]:
+        st.markdown(f"##### Depotwert in {pr.horizon_years} Jahren: Ist gegen Ziel")
         st.plotly_chart(wealth_chart(res.wealth_samples, res.wealth_ist, res.wealth_ziel, pr.horizon_years),
                         width="stretch", config={"displayModeBar": False})
         ist, ziel = res.wealth_ist, res.wealth_ziel
@@ -832,5 +839,10 @@ def _controls_and_kpis(tabs, positions, cash, folder, topf, transaktionen, etf_s
             "P95": [_eur(ist["p95"]), _eur(ziel["p95"])], "Mittel": [_eur(ist["mean"]), _eur(ziel["mean"])],
         }), hide_index=True, width="stretch")
         _risk_section(res)
-        st.markdown("##### Korrelation der Wochenrenditen (EUR, 3 Jahre)")
-        st.plotly_chart(corr_heatmap(res.corr), width="stretch", config={"displayModeBar": False})
+        head, tog = st.columns([4, 1], vertical_alignment="bottom")
+        head.markdown("##### Korrelation der Wochenrenditen (EUR, 3 Jahre)")
+        alle_k = tog.toggle("Alle Titel", key="pf_corr_alle",
+                            help="Ohne: nur Titel mit Ist oder Ziel > 0. Mit allen Titeln wird die Matrix sehr groß.")
+        st.plotly_chart(corr_heatmap(res.corr, t, alle_k), width="stretch", config={"displayModeBar": False})
+        st.caption("Blau = laufen gemeinsam, orange = gegenläufig. Nach Gruppe sortiert: Blöcke zeigen gemeinsame "
+                   f"Branchenrisiken. Zahlen in den Zellen bis {ZAHLEN_BIS} Titel, sonst beim Darüberfahren.")

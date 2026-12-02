@@ -10,23 +10,31 @@ import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 
-from presentation.format import num, pct
+from presentation.format import num, pct, short_name
 
 from presentation.charts.common import COLORS, TEMPLATE, hex_to_rgba, p1_p99_range
-from presentation.theme.tokens import PLOTLY_FONT
+from presentation.theme.tokens import GRID, INK_MUTED, LINE, PLOTLY_FONT
 
 IST, ZIEL = COLORS["secondary"], COLORS["primary"]
-POS, NEG, MID = COLORS["primary"], COLORS["secondary"], "#eef0f4"
+POS, NEG, MID = COLORS["primary"], COLORS["secondary"], GRID
 FONT = PLOTLY_FONT
-MUTED = "#5b6475"
+MUTED = INK_MUTED
+ZERO = "#c3c9d3"          # Nulllinie: etwas kräftiger als das Gitter
+ZAHLEN_BIS = 15           # Heatmap: Zahlen in den Zellen nur bis zu so vielen Titeln, sonst nur im Hover
 
 
 def _layout(fig: go.Figure, height: int, **kw) -> go.Figure:
     fig.update_layout(template=TEMPLATE, height=height, font=FONT, margin=dict(l=8, r=16, t=36, b=8),
                       plot_bgcolor="white", paper_bgcolor="white", hoverlabel=dict(font_size=13), **kw)
-    fig.update_xaxes(gridcolor="#eceff3", zeroline=False, linecolor="#d5dae2")
-    fig.update_yaxes(gridcolor="#eceff3", zeroline=False, linecolor="#d5dae2")
+    fig.update_xaxes(gridcolor=GRID, zeroline=False, linecolor=LINE)
+    fig.update_yaxes(gridcolor=GRID, zeroline=False, linecolor=LINE)
     return fig
+
+
+def mit_gewicht(t: pd.DataFrame, alle: bool = False) -> pd.DataFrame:
+    """Titel ohne Cash; ohne *alle* nur gehaltene oder zum Kauf vorgesehene (Ist oder Ziel > 0)."""
+    d = t[t["Firma"] != CASH]
+    return d if alle else d[(d["Ist-Gewicht"].abs() > 1e-4) | (d["Ziel-Gewicht"].abs() > 1e-4)]
 
 
 # Gruppenfarben: dataviz-Referenzpalette in fester Reihenfolge, je Gruppe fest zugeordnet (Farbe folgt der Gruppe,
@@ -41,9 +49,7 @@ CASH_COLOR = "#a3abb8"
 CASH = "Cash (EUR)"
 
 
-def _short(n: str) -> str:
-    return n.replace(", Inc.", "").replace(" Inc.", "").replace(" AG", "").replace(" Corporation", "") \
-            .replace(" Group Plc", "").replace(" Holding N.V.", "").replace(" S.A.", "").replace(" SE", "")             .replace(" Software Technologies Ltd.", "").replace(" Communications", "").replace(" Group", "")
+_short = short_name
 
 
 def group_weights(t: pd.DataFrame) -> pd.DataFrame:
@@ -163,68 +169,79 @@ def wealth_chart(samples: dict, stats_ist: dict, stats_ziel: dict, horizon: int)
 
 
 def holdings_chart(held: pd.DataFrame) -> go.Figure:
-    """Bestand: Gewinn/Verlust je Position in € (Balken, blau/orange), Text = in % vom Einstand; ohne Einstand grau."""
-    d = held.sort_values("Wert €")
-    names = [n.replace(", Inc.", "").replace(" Inc.", "").replace(" AG", "").replace(" Corporation", "") for n in d["Firma"]]
-    g = d["Gewinn €"].fillna(0.0)
+    """Bestand: Gewinn/Verlust je Position in € (Balken, blau/orange), nach Gewinn sortiert (größter Verlust unten);
+    Text = € und % vom Einstand, erst ab 1 € (sonst Rauschen); ohne Einstand grau."""
+    d = held.assign(_g=held["Gewinn €"].fillna(0.0)).sort_values("_g")
+    names = [_short(n) for n in d["Firma"]]
+    g = d["_g"]
     fig = go.Figure()
     fig.add_bar(y=names, x=g, orientation="h",
                 marker=dict(color=["#c3c9d3" if np.isnan(v) else POS if v >= 0 else NEG for v in d["Gewinn €"]],
                             cornerradius=4),
-                text=["Einstand fehlt" if np.isnan(v) else f"{num(v, 0, signed=True)} € ({pct(pc, 1, signed=True)})"
+                text=["Einstand fehlt" if np.isnan(v) else
+                      f"{num(v, 0, signed=True)} € ({pct(pc, 1, signed=True)})" if abs(v) >= 1 else ""
                       for v, pc in zip(d["Gewinn €"], d["Gewinn %"])],
                 textposition="outside", cliponaxis=False, textfont=dict(color=MUTED, size=12),
-                customdata=np.column_stack([d["Wert €"], d["Gewicht"]]),
-                hovertemplate="%{y}<br>Gewinn: %{x:,.0f} €<br>Wert %{customdata[0]:,.0f} € · %{customdata[1]:.1%}"
-                              "<extra></extra>")
-    fig.add_vline(x=0, line=dict(color="#c3c9d3", width=1))
+                customdata=np.column_stack([d["Wert €"], d["Gewicht"], d["Gewinn %"].fillna(0.0)]),
+                hovertemplate="%{y}<br>Gewinn: %{x:,.0f} € (%{customdata[2]:+.1%})<br>"
+                              "Wert %{customdata[0]:,.0f} € · %{customdata[1]:.1%} des Depots<extra></extra>")
+    fig.add_vline(x=0, line=dict(color=ZERO, width=1))
     fig.update_layout(showlegend=False, bargap=0.4)
     # Room for the outside labels so the longest bar's text never runs into the company names.
     lo, hi = float(min(g.min(), 0.0)), float(max(g.max(), 0.0))
     pad = 0.45 * max(hi - lo, 1.0)
     fig.update_xaxes(tickformat=",.0f", title="Gewinn/Verlust seit Kauf (€)",
                      range=[lo - (pad if lo < 0 else 0), hi + (pad if hi > 0 else 0)])
-    return _layout(fig, max(260, 34 * len(names) + 90))
+    fig.update_yaxes(categoryorder="array", categoryarray=names)
+    return _layout(fig, max(260, 28 * len(names) + 90))
 
 
-def return_chart(t: pd.DataFrame) -> go.Figure:
-    """Faktor-Modus: erwartete Rendite p. a. (Median) je Titel; Raute = ETF-Rendite rf + ERP (für alle gleich).
-    Blau = Rendite über dem ETF (Vorsprung), orange = darunter; Text = Vorsprung in pp."""
-    d = t[t["Firma"] != "Cash (EUR)"].sort_values("Vorsprung p. a.")
-    names = [n.replace(", Inc.", "").replace(" Inc.", "").replace(" AG", "").replace(" Corporation", "") for n in d["Firma"]]
+def return_chart(t: pd.DataFrame, alle: bool = False) -> go.Figure:
+    """Faktor-Modus: Alpha p. a. je Titel um 0 (Rendite zum Kurs − Messlatte ETF), blau > 0, orange < 0, Text mit
+    Vorzeichen (Farbe nie allein). Länge = Alpha, nicht Rendite: Die Rendite liegt bei allen nahe der Messlatte, der
+    Unterschied wäre ab 0 gezeichnet unsichtbar. Ohne *alle* nur Titel mit Ist oder Ziel > 0."""
+    d = mit_gewicht(t, alle).sort_values("Vorsprung p. a.")
+    names = [_short(n) for n in d["Firma"]]
+    a = d["Vorsprung p. a."]
     fig = go.Figure()
-    fig.add_bar(y=names, x=d["Rendite p. a."], orientation="h", name="Erwartete Rendite p. a. (Median)",
-                marker=dict(color=[POS if v > 0 else NEG for v in d["Vorsprung p. a."]], cornerradius=4),
-                text=[f"α {num(e * 100, 1, signed=True)} pp" for e in d["Vorsprung p. a."]],
-                textposition="outside", cliponaxis=False, textfont=dict(color=MUTED, size=12),
-                customdata=np.column_stack([d["Ziel-Gewicht"], d["Beta"]]),
-                hovertemplate="%{y}<br>Rendite p. a.: %{x:.1%}<br>β %{customdata[1]:.2f} · Ziel %{customdata[0]:.1%}"
-                              "<extra></extra>")
-    fig.add_scatter(y=names, x=d["Hürde p. a."], mode="markers", name="ETF-Rendite rf + ERP",
-                    marker=dict(symbol="diamond", size=10, color="#1f2633", line=dict(color="white", width=2)),
-                    hovertemplate="%{y}<br>ETF: %{x:.1%}<extra></extra>")
-    fig.add_vline(x=0, line=dict(color="#c3c9d3", width=1))
-    fig.update_layout(legend=dict(orientation="h", y=1.08, x=0, title=None), bargap=0.4)
-    fig.update_xaxes(tickformat=".0%", title=None)
-    return _layout(fig, max(340, 30 * len(names) + 90))
+    for mask, color, label in ((a >= 0, POS, "Alpha ≥ 0 (schlägt den ETF)"), (a < 0, NEG, "Alpha < 0")):
+        s = d[mask]
+        fig.add_bar(y=[_short(n) for n in s["Firma"]], x=s["Vorsprung p. a."], orientation="h", name=label,
+                    marker=dict(color=color, cornerradius=4),
+                    text=[pct(v, 1, signed=True) for v in s["Vorsprung p. a."]], textposition="outside",
+                    cliponaxis=False, textfont=dict(color=MUTED, size=12),
+                    customdata=np.column_stack([s["Rendite p. a."], s["Hürde p. a."], s["Ist-Gewicht"],
+                                                s["Ziel-Gewicht"]]),
+                    hovertemplate="%{y}<br>Alpha p. a.: %{x:+.2%}<br>Rendite p. a. %{customdata[0]:.1%} · "
+                                  "Messlatte %{customdata[1]:.1%}<br>Ist %{customdata[2]:.1%} → Ziel "
+                                  "%{customdata[3]:.1%}<extra></extra>")
+    fig.add_vline(x=0, line=dict(color=ZERO, width=1))
+    span = float(max(a.abs().max() if len(a) else 0.0, 0.002))
+    fig.update_layout(legend=dict(orientation="h", y=1.02, yanchor="bottom", x=0, title=None), bargap=0.35,
+                      barmode="overlay")
+    fig.update_xaxes(tickformat="+.1%", title="Alpha p. a. (Rendite zum Kurs − Messlatte ETF)",
+                     range=[-span * 1.35 if (a < 0).any() else -span * 0.05, span * 1.35])
+    fig.update_yaxes(categoryorder="array", categoryarray=names)
+    return _layout(fig, max(300, 26 * len(names) + 110))
 
 
-def upside_chart(t: pd.DataFrame) -> go.Figure:
-    """Modell-Potenzial (P50/Kurs − 1) je Titel, Pole blau (+) / orange (−); Mischung als Marker."""
-    d = t[t["Firma"] != "Cash (EUR)"].sort_values("Upside P50")
-    names = [n.replace(", Inc.", "").replace(" Inc.", "").replace(" AG", "").replace(" Corporation", "") for n in d["Firma"]]
+def upside_chart(t: pd.DataFrame, alle: bool = False) -> go.Figure:
+    """Altmodus: Potenzial (fairer Wert / Kurs − 1) je Titel, Pole blau (+) / orange (−); Raute = erwartet über den
+    Horizont. Ohne *alle* nur Titel mit Ist oder Ziel > 0."""
+    d = mit_gewicht(t, alle).sort_values("Upside P50")
+    names = [_short(n) for n in d["Firma"]]
     fig = go.Figure()
-    fig.add_bar(y=names, x=d["Upside P50"], orientation="h", name="Modell (P50)",
+    fig.add_bar(y=names, x=d["Upside P50"], orientation="h", name="Potenzial",
                 marker=dict(color=[POS if v >= 0 else NEG for v in d["Upside P50"]], cornerradius=4),
                 text=[f"{pct(v, 0, signed=True)}" for v in d["Upside P50"]], textposition="outside", cliponaxis=False,
-                textfont=dict(color=MUTED, size=12), hovertemplate="%{y}<br>Modell: %{x:+.0%}<extra></extra>")
+                textfont=dict(color=MUTED, size=12), hovertemplate="%{y}<br>Potenzial: %{x:+.0%}<extra></extra>")
     fig.add_scatter(y=names, x=d["E[R] Horizont"], mode="markers", name="Erwartet über den Horizont",
                     marker=dict(symbol="diamond", size=10, color="#1f2633", line=dict(color="white", width=2)),
                     hovertemplate="%{y}<br>Erwartet: %{x:+.0%}<extra></extra>")
-    fig.add_vline(x=0, line=dict(color="#c3c9d3", width=1))
-    fig.update_layout(legend=dict(orientation="h", y=1.08, x=0, title=None), bargap=0.4)
+    fig.add_vline(x=0, line=dict(color=ZERO, width=1))
+    fig.update_layout(legend=dict(orientation="h", y=1.02, yanchor="bottom", x=0, title=None), bargap=0.35)
     fig.update_xaxes(tickformat="+.0%", title=None)
-    return _layout(fig, max(340, 30 * len(names) + 90))
+    return _layout(fig, max(300, 26 * len(names) + 110))
 
 
 def risk_contribution_chart(t: pd.DataFrame) -> go.Figure:
@@ -250,14 +267,23 @@ def risk_contribution_chart(t: pd.DataFrame) -> go.Figure:
     return _layout(fig, max(280, 52 * len(g) + 100))
 
 
-def corr_heatmap(corr: pd.DataFrame) -> go.Figure:
-    """Korrelation der Wochenrenditen (EUR) als divergierende Heatmap um 0."""
-    short = [n.replace(", Inc.", "").replace(" Inc.", "").replace(" AG", "").replace(" Corporation", "")[:18] for n in corr.index]
+def corr_heatmap(corr: pd.DataFrame, t: pd.DataFrame | None = None, alle: bool = False) -> go.Figure:
+    """Korrelation der Wochenrenditen (EUR) als divergierende Heatmap um 0. Mit *t*: ohne *alle* nur Titel mit Ist
+    oder Ziel > 0, nach Gruppe sortiert (gemeinsame Branchenrisiken stehen als Block beieinander). Zahlen in den
+    Zellen nur bis ZAHLEN_BIS Titel, darüber nur im Hover."""
+    if t is not None:
+        d = mit_gewicht(t, alle).assign(_g=lambda x: x["Gruppe"].fillna("~"))
+        order = [n for n in d.sort_values(["_g", "Firma"])["Firma"] if n in corr.index]
+        corr = corr.loc[order, order]
+    short = [_short(n) for n in corr.index]
+    zahlen = len(short) <= ZAHLEN_BIS
     fig = go.Figure(go.Heatmap(
         z=corr.values, x=short, y=short, zmin=-1, zmax=1, zmid=0,
         colorscale=[[0, NEG], [0.5, MID], [1, POS]], xgap=2, ygap=2,
-        text=np.round(corr.values, 2), texttemplate="%{text:.2f}", textfont=dict(size=11),
-        hovertemplate="%{y} ↔ %{x}: %{z:.2f}<extra></extra>", colorbar=dict(thickness=10, len=0.8)))
+        text=np.round(corr.values, 2) if zahlen else None, texttemplate="%{text:.2f}" if zahlen else None,
+        textfont=dict(size=11),
+        hovertemplate="%{y} ↔ %{x}: %{z:.2f}<extra></extra>",
+        colorbar=dict(thickness=10, len=0.8, title=dict(text="ρ", side="top"))))
     fig.update_yaxes(autorange="reversed", showgrid=False)
-    fig.update_xaxes(showgrid=False, tickangle=-35)
-    return _layout(fig, max(380, 28 * len(short) + 140))
+    fig.update_xaxes(showgrid=False, tickangle=-40)
+    return _layout(fig, max(380, 20 * len(short) + 160))
