@@ -33,7 +33,7 @@ from domain.portfolio import (
 )
 from infrastructure.config_io import build_simulation_config
 from infrastructure.monte_carlo_engine import MonteCarloEngine
-from infrastructure.market_data import FX, to_eur
+from infrastructure.market_data import ADR_VERHAELTNIS, FX, to_eur
 
 SUPPORTED_CCY = {"EUR", *FX}  # weitere Währung = FX-Paar in market_data.FX + Zins in Params.rf_ccy
 REPRO_TOL = 0.005               # Neulauf-P50 darf 0,5 % vom gespeicherten abweichen
@@ -230,11 +230,42 @@ def _betas(positions, valuations, closes, rets, names, hr, warnings) -> dict:
 ETF_NAME = "Weltmarkt-ETF (MSCI World, EUNL)"
 
 
+def je_aktie(positions: list[dict], valuations: list[dict],
+             closes: pd.DataFrame | None = None) -> tuple[list[dict], pd.DataFrame | None]:
+    """ADR mit Verhältnis (ADR_VERHAELTNIS, SHEL = 2 Aktien): Bewertung und Kurs in Aktien statt ADR, damit Stück,
+    Einstand und Grenzen wie bei Trade Republic sind. Paarweise: Samples/P50/Recherchekurs ÷ r, Aktienzahl × r ⇒
+    Börsenwert, IRR und Halte-Rendite unverändert. Ohne Seiteneffekt (Eingaben stammen aus Caches)."""
+    import copy
+    vals, out = list(valuations), None if closes is None else closes
+    for i, pos in enumerate(positions):
+        r = ADR_VERHAELTNIS.get(pos["ticker"], 1)
+        if r == 1:
+            continue
+        v = dict(vals[i])
+        v["samples"] = np.asarray(v["samples"]) / r
+        for key in ("p50_neu", "p50_gespeichert", "kurs_recherche"):
+            if v.get(key):
+                v[key] = v[key] / r
+        if v.get("aktien"):
+            v["aktien"] = v["aktien"] * r
+        if "results" in v:
+            res = copy.copy(v["results"])
+            res.price_per_share = np.asarray(res.price_per_share) / r
+            res.bridge_samples = {**res.bridge_samples, "aktien": res.bridge_samples["aktien"] * r}
+            v["results"] = res
+        vals[i] = v
+        if out is not None and pos["ticker"] in out:
+            out = out.copy() if out is closes else out
+            out[pos["ticker"]] = out[pos["ticker"]] / r
+    return vals, out
+
+
 def rebalance(positions: list[dict], valuations: list[dict], closes: pd.DataFrame,
               cash_eur: float, p: Params, today: date | None = None, verlusttopf_eur: float = 0.0,
               etf_stueck: float = 0.0) -> Result:
     """positions[i] (firma, ticker, stueck) gehört zu valuations[i] (simulate_valuation). *etf_stueck*: Bestand im
     Weltmarkt-ETF (EUNL.DE), der im Faktor-Modus als eigenes Asset mitoptimiert wird."""
+    valuations, closes = je_aktie(positions, valuations, closes)
     today = today or date.today()
     warnings: list[str] = []
     names = [pos["firma"] for pos in positions]
@@ -637,6 +668,7 @@ def kurs_trigger(positions: list[dict], valuations: list[dict], table: pd.DataFr
       Verkauf (nur Bestand): Kurs > P50 · (1 + Band) oder Vorsprung ≤ 0 (ohne Gebühr), plus Gebühr / Positionswert.
     Median der Halte-Rendite ohne Branchen-/Zins-/Titelstreuung (mittelwertfrei, verschiebt den Median kaum).
     # ponytail: ~7 hold_returns-Aufrufe je Grenze, seriell; nur auf Knopfdruck, Laufzeit wächst mit der Titelzahl."""
+    valuations, _ = je_aktie(positions, valuations)
     t = table.set_index("Firma")
     etf, h, k = p.rf + p.erp, p.horizon_years, max(p.k_vorsprung, 1e-6)
     rows = []

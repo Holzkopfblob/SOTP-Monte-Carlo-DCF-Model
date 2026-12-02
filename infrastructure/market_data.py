@@ -42,7 +42,7 @@ def fetch_roh_bereinigt(tickers: list[str], start: str) -> tuple[pd.DataFrame, p
 
 
 # US-Titel ⇒ deutscher Handelsplatz (Yahoo, EUR), geprüft 23.11.2026 gegen US-Schluss/EURUSD (±5 %).
-# ponytail: feste Liste, neue US-Firma hier nachtragen (HON, XOM nach Holding-Umbau: kein deutscher Yahoo-Ticker gefunden; NEE/DUK geprüft 29.11.; ADRs mit Verhältnis ≠ 1 wie SHEL 1:2, BP 1:6, BHP 1:2 NICHT eintragen – overlay kennt kein Verhältnis).
+# ponytail: feste Liste, neue US-Firma hier nachtragen (HON, XOM nach Holding-Umbau: kein deutscher Yahoo-Ticker gefunden; NEE/DUK geprüft 29.11.). ADRs mit Verhältnis ≠ 1: deutsche Aktie eintragen UND Verhältnis in ADR_VERHAELTNIS.
 DE_LISTING = {"GOOGL": "ABEA.DE", "VZ": "BAC.DE", "CHKP": "CPW.F", "NVDA": "NVD.DE", "JNJ": "JNJ.DE",
               "IBM": "IBM.DE", "ARW": "ARW.F", "TMUS": "TM5.DE", "T": "SOBA.DE", "MSFT": "MSF.DE", "PG": "PRG.DE",
               "GM": "8GM.DE", "F": "FMC1.DE", "TTE": "TOTB.DE", "GEV": "Y5C.DE", "AMZN": "AMZ.DE", "META": "FB2A.DE",
@@ -51,7 +51,13 @@ DE_LISTING = {"GOOGL": "ABEA.DE", "VZ": "BAC.DE", "CHKP": "CPW.F", "NVDA": "NVD.
               # Symbolstamm-Lieferant: overlay_de nimmt den jüngsten Abschluss über alle Plätze (plaetze()).
               "RTX": "5UR.DE", "LMT": "LOM.DE", "GD": "GDX.DE", "MMM": "MMM.DE", "ETN": "3EC.DE", "DE": "DCO.DE",
               "CAT": "CAT1.DE", "MRK": "6MK.DE", "PFE": "PFE.DE", "ABBV": "4AB.DE", "ABT": "ABL.DE", "TMO": "TN8.DE",
-              "DHR": "DAP.DE", "CVS": "CVS.DE", "AZN": "ZEG.F", "NVO": "NOV.DE"}
+              "DHR": "DAP.DE", "CVS": "CVS.DE", "AZN": "ZEG.F", "NVO": "NOV.DE",
+              # je Aktie (Verhältnis unten), geprüft 02.12.2026 gegen ADR/FX/Verhältnis (±1,5 %); BHP ohne deutsches Listing
+              "SHEL": "R6C0.DE", "BP": "BPE5.DE"}
+
+# Aktien je ADR (Nutzerentscheid 02.12.2026): Bewertung und Ticker laufen je ADR, TR handelt die Aktie. Kurse bleiben hier
+# in ADR-Einheiten (Register, Kalibrierung); portfolio_service.je_aktie rechnet Kurs UND Bewertung für das Depot um.
+ADR_VERHAELTNIS = {"SHEL": 2, "BP": 6, "BHP": 2}
 
 
 DE_PLAETZE = (".DE", ".F", ".SG", ".MU", ".DU")   # Xetra, Frankfurt, Stuttgart, München, Düsseldorf (Yahoo)
@@ -104,7 +110,7 @@ def overlay_de(df: pd.DataFrame, de: dict[str, list[str]], de_quotes: pd.DataFra
             df.loc[day] = float("nan")
             df = df.sort_index()
             fx = df[FX_TICKER].ffill()
-        df.loc[day, us] = best[1] * float(fx.loc[day])
+        df.loc[day, us] = best[1] * float(fx.loc[day]) * ADR_VERHAELTNIS.get(us, 1)   # deutsche Aktie ⇒ ADR-Einheit
     return df
 
 
