@@ -81,7 +81,7 @@ def _jgb_3y() -> tuple[float, str]:
         return 0.018, "Fallback 26.11.2026"
 
 
-@st.cache_data(ttl=3600, show_spinner=False)
+@st.cache_data(ttl=900, show_spinner=False)   # 15 Min. = Verzögerung der deutschen Plätze bei Yahoo
 def _closes(tickers: tuple[str, ...]) -> pd.DataFrame:
     return fetch_closes(list(tickers))
 
