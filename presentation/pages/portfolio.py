@@ -359,7 +359,7 @@ def _kpis(res, n_buy: int, n_sell: int, turnover: float, horizon: int) -> None:
     k[1].metric(f"Median in {horizon} J. (Ziel)", _eur(ziel["p50"]), _pct(ziel["p50"] / start - 1, True),
                 border=True, help=f"Median des Ziel-Depots nach {horizon} Jahren. Ist-Depot: {_eur(ist['p50'])}.")
     k[2].metric("Schlechte 5 % (P5, Ziel)", _eur(ziel["p5"]), _pct(ziel["p5"] / start - 1, True),
-                delta_color="normal" if ziel["p5"] >= start else "inverse", border=True,
+                border=True,
                 help="In 5 % der Szenarien liegt das Ziel-Depot am Horizont darunter.")
     k[3].metric("Orders (Verkauf · Kauf)", f"{n_sell} · {n_buy}", f"Umschlag {_eur(turnover)}",
                 delta_color="off", delta_arrow="off", border=True,
