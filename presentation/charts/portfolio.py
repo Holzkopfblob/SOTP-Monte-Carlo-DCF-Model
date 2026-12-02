@@ -64,7 +64,7 @@ def _group_color(name: str, others: list[str]) -> str:
 
 def group_donuts(t: pd.DataFrame) -> go.Figure:
     """Zwei Donuts (Ist | Ziel) nach Gruppe; gleiche Gruppe = gleiche Farbe, Cash grau, 2px Lücke zwischen Scheiben.
-    Mitte: Zahl der Titel über 0,5 %."""
+    Mitte: Ist = Zahl der gehaltenen Titel, Ziel = Zahl der Titel über 0,5 %."""
     from plotly.subplots import make_subplots
     g = group_weights(t)
     order = [x for x in GROUP_COLORS if x in g.index] + sorted(x for x in g.index if x not in GROUP_COLORS and x != CASH)
@@ -75,7 +75,8 @@ def group_donuts(t: pd.DataFrame) -> go.Figure:
     fig = make_subplots(rows=1, cols=2, specs=[[{"type": "domain"}, {"type": "domain"}]], horizontal_spacing=0.06)
     for i, (col, label) in enumerate((("Ist-Gewicht", "Ist"), ("Ziel-Gewicht", "Ziel")), start=1):
         vals = [max(float(g.loc[x, col]), 0.0) for x in order]
-        n = int((titles[col] > 0.005).sum())
+        # Ist: jeder gehaltene Titel (auch Reste), wie im Dumbbell; Ziel: nur Titel über 0,5 %.
+        n = int((titles[col] > (0 if col == "Ist-Gewicht" else 0.005)).sum())
         fig.add_pie(labels=order, values=vals, hole=0.62, sort=False, direction="clockwise", name=label,
                     marker=dict(colors=colors, line=dict(color="white", width=2)),
                     text=[f"{x}<br>{pct(v / sum(vals), 0)}" if sum(vals) and v / sum(vals) >= 0.01 else "" for x, v in zip(order, vals)],
