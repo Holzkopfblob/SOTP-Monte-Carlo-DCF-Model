@@ -8,12 +8,13 @@ from __future__ import annotations
 import csv
 import os
 import re
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
+from application.calibration_service import MELDUNG
 from domain.ledger import book
 
 RESEARCH = Path(os.environ.get("SOTP_RESEARCH",
@@ -35,6 +36,57 @@ def next_events(research: Path = RESEARCH, today: date | None = None) -> dict[st
             if r["ticker"] not in out or r["datum"] < out[r["ticker"]][0]:
                 out[r["ticker"]] = (r["datum"], r["ereignis"])
     return {t: ("⚠ " if d < today.isoformat() else "") + f"{d[8:10]}.{d[5:7]}. {e}" for t, (d, e) in out.items()}
+
+
+QUARTAL_TAGE = 91    # eine spätere Periode endet frühestens ein Quartal nach dem Datenstand
+ALT_TAGE = 270       # Halbjahresberichter: 30.06. → Jahreszahlen im März ≈ 260 Tage
+
+
+def work_queue(table: pd.DataFrame, positions: list[dict], datenstand: dict[str, str], total: float,
+               research: Path = RESEARCH, today: date | None = None) -> pd.DataFrame:
+    """Bewertungen, die nachgezogen werden sollten, nach Euro-Wirkung: nur Titel mit max(Ist, Ziel) > 0.
+    datenstand: Firma → Bilanzstichtag der Bewertung (ISO), nicht das Rechendatum (Massen-Neubewertungen setzen es neu).
+    Gruppe 1: offene Meldung (Quartal/GJ) ≤ heute, die mehr als 91 Tage nach dem Datenstand liegt, also eine spätere
+    Periode betrifft; Gruppe 2: Datenstand > 270 Tage alt oder unbekannt.
+    ponytail: Ziel-0-Titel mit überholter Bewertung (verpasster Kauf) fehlen bewusst; aufnehmen, wenn ein solcher Titel
+    nach einem Update Gewicht bekommt. Jahresberichte > 91 Tage nach GJ-Ende würden fälschlich auftauchen ⇒ „erledigt“."""
+    today = today or date.today()
+    meldungen: dict[str, list[dict]] = {}
+    path = research / "termine.csv"
+    if path.exists():
+        with open(path, encoding="utf-8-sig", newline="") as f:
+            for r in csv.DictReader(f, delimiter=";"):
+                if r.get("status") != "erledigt" and r["datum"] <= today.isoformat() and MELDUNG.search(r["ereignis"]):
+                    meldungen.setdefault(r["ticker"], []).append(r)
+    t = table[table["Firma"] != CASH].set_index("Firma")
+    rows = []
+    for pos in positions:
+        if pos["firma"] not in t.index:
+            continue
+        r = t.loc[pos["firma"]]
+        gewicht = max(float(r["Ist-Gewicht"]), float(r["Ziel-Gewicht"]))
+        if gewicht <= 1e-4:
+            continue
+        try:
+            stand = date.fromisoformat(datenstand.get(pos["firma"]) or "")
+        except ValueError:
+            stand = None
+        grenze = (stand + timedelta(days=QUARTAL_TAGE)).isoformat() if stand else "9999"
+        neu = sorted((m for m in meldungen.get(pos["ticker"], []) if m["datum"] > grenze), key=lambda m: m["datum"])
+        if neu:
+            m = neu[-1]
+            gruppe, grund, aktion = 1, f"Meldung {m['datum'][8:10]}.{m['datum'][5:7]}. {m['ereignis']}", m["aktion"]
+        elif stand is None or (today - stand).days > ALT_TAGE:
+            gruppe, aktion = 2, ""
+            grund = "Datenstand unbekannt" if stand is None else f"Datenstand {(today - stand).days} Tage alt"
+        else:
+            continue
+        rows.append({"Firma": pos["firma"], "Grund": grund, "Datenstand": stand.isoformat() if stand else "",
+                     "Gewicht": gewicht, "Betrag €": gewicht * total, "Aktion": aktion, "_g": gruppe})
+    if not rows:
+        return pd.DataFrame(columns=["Firma", "Grund", "Datenstand", "Gewicht", "Betrag €", "Aktion"])
+    df = pd.DataFrame(rows).sort_values(["_g", "Betrag €"], ascending=[True, False])
+    return df.drop(columns="_g").reset_index(drop=True)
 
 
 def thesis(ticker: str, research: Path = RESEARCH, max_len: int = 160) -> str:

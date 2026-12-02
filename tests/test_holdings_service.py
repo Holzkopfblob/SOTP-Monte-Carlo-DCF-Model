@@ -5,7 +5,32 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from application.holdings_service import holdings, next_events, thesis
+from application.holdings_service import holdings, next_events, thesis, work_queue
+
+
+def test_arbeitsliste_meldung_nach_datenstand_und_alt(tmp_path):
+    (tmp_path / "termine.csv").write_text(
+        "ticker;datum;ereignis;aktion;status\n"
+        "A;2026-08-05;Q2-Zahlen;x;offen\n"                     # A Datenstand 30.06.: Q2 eingearbeitet ⇒ nicht neu
+        "A;2026-11-05;Q3-Zahlen;A neu bewerten;offen\n"        # (a) spätere Periode ⇒ Gruppe 1
+        "B;2026-11-05;Q3-Zahlen;x;offen\n"                     # (b) B Datenstand 30.09.: Q3 eingearbeitet
+        "C;2026-11-05;Q3-Zahlen;x;offen\n"                     # (c) C: Ist 0, Ziel 0 ⇒ nicht drauf
+        "D;2026-11-05;Q3-Zahlen;x;erledigt\n"                  # (d) erledigt ⇒ nicht drauf
+        "D;2026-12-20;Q4-Zahlen;x;geschätzt\n",                # Zukunft ⇒ nicht drauf
+        encoding="utf-8")
+    t = pd.DataFrame({"Firma": ["A", "B", "C", "D", "E", "F", "Cash (EUR)"],
+                      "Ist-Gewicht": [0.05, 0.2, 0.0, 0.1, 0.3, 0.01, 0.34],
+                      "Ziel-Gewicht": [0.02, 0.2, 0.0, 0.1, 0.1, 0.0, 0.58]})
+    pos = [{"firma": f, "ticker": f} for f in "ABCDEF"]
+    stand = {"A": "2026-06-30", "B": "2026-09-30", "C": "2026-06-30", "D": "2026-06-30", "E": "2026-01-31"}   # F fehlt
+    q = work_queue(t, pos, stand, 1000.0, research=tmp_path, today=date(2026, 12, 2))
+    assert list(q["Firma"]) == ["A", "E", "F"]                        # (f) Gruppe 1 vor 2, Gruppe 2 nach Betrag
+    assert q.loc[0, "Grund"] == "Meldung 05.11. Q3-Zahlen" and q.loc[0, "Aktion"] == "A neu bewerten"
+    assert q.loc[0, "Datenstand"] == "2026-06-30" and q.loc[0, "Betrag €"] == pytest.approx(50.0)
+    assert q.loc[1, "Grund"] == "Datenstand 305 Tage alt"            # (e)
+    assert q.loc[2, "Grund"] == "Datenstand unbekannt"
+    q2 = work_queue(t, pos, {**stand, "B": "2026-03-31"}, 1000.0, research=tmp_path, today=date(2026, 12, 2))
+    assert list(q2["Firma"]) == ["B", "A", "E", "F"]                  # B jetzt überholt, 200 € vor A 50 €
 
 
 def _table():

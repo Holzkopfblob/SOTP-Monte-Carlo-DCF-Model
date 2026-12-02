@@ -101,6 +101,7 @@ def simulate_valuation(path: str | Path, shocks: dict | None = None, n: int | No
         "p50_gespeichert": stored,
         "waehrung": meta.get("report_currency", "EUR"),
         "stichtag": meta.get("stichtag", ""),
+        "bilanzstichtag": meta.get("bilanzstichtag", ""),   # Datenstand; stichtag = Rechendatum (Massen-Neubewertung)
         "kurs_recherche": meta.get("kurs_bei_recherche"),
         "stand": meta.get("stand", ""),
         "kd": meta.get("kd"),

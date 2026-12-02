@@ -27,7 +27,7 @@ from application.labor import labor_parameter
 from infrastructure.market_data import (
     fetch_bund_3y, fetch_closes, fetch_damodaran_erp, fetch_jgb_3y, fetch_roh_bereinigt, fetch_treasury_3y,
 )
-from application.holdings_service import closed_positions, holdings
+from application.holdings_service import ALT_TAGE, QUARTAL_TAGE, closed_positions, holdings, work_queue
 from domain.ledger import TYPEN, apply_to_positions
 from presentation.format import num, pct
 from presentation.layout.base import page_header
@@ -498,7 +498,27 @@ def _valuations_table(t: pd.DataFrame, ages: dict) -> None:
 
 # ── Seite ─────────────────────────────────────────────────────────────────────────────────
 
-def _bestand_tab(t: pd.DataFrame, positions: list[dict], cash: float, topf: float, transaktionen: list[dict]) -> None:
+def _work_queue_section(t: pd.DataFrame, positions: list[dict], datenstand: dict, total: float) -> None:
+    q = work_queue(t, positions, datenstand, total)
+    if q.empty:
+        st.success("Alle Bewertungen mit Gewicht sind aktuell.", icon=":material/task_alt:")
+        return
+    st.markdown(f"##### Bewertung nachziehen · {len(q)} Titel")
+    st.dataframe(q, hide_index=True, width="stretch", column_config={
+        "Firma": st.column_config.TextColumn(width="medium"),
+        "Datenstand": st.column_config.TextColumn("Datenstand (Bilanzstichtag)"),
+        "Gewicht": st.column_config.NumberColumn("Gewicht (Ist/Ziel, max.)", format="percent"),
+        "Betrag €": st.column_config.NumberColumn("Betroffen €", format="euro"),
+        "Aktion": st.column_config.TextColumn(width="large"),
+    })
+    st.caption(f"Titel mit Ist- oder Zielgewicht > 0: zuerst offene Quartals-/Jahresmeldungen (termine.csv) über eine "
+               f"spätere Periode als den Datenstand der Bewertung (mehr als {QUARTAL_TAGE} Tage nach dem "
+               f"Bilanzstichtag), dann Datenstand älter als {ALT_TAGE} Tage; je Gruppe nach Betrag sortiert. "
+               "Nach dem Update den Termin in termine.csv auf „erledigt“ setzen.")
+
+
+def _bestand_tab(t: pd.DataFrame, positions: list[dict], cash: float, topf: float, transaktionen: list[dict],
+                 datenstand: dict) -> None:
     held, new, tot = holdings(t, positions, cash, transaktionen=transaktionen)
     k = st.columns(4)
     k[0].metric("Depot gesamt", _eur(tot["gesamt"]), f"Cash {_eur(tot['cash'])} · "
@@ -518,6 +538,7 @@ def _bestand_tab(t: pd.DataFrame, positions: list[dict], cash: float, topf: floa
                 "p. a., wertgewichtet", delta_color="off", delta_arrow="off", border=True,
                 help="Erwartete Rendite über der ETF-Rendite, gewichtet mit dem heutigen Wert.")
     k[3].metric("Aktienverlusttopf", _eur(topf), f"{tot.get('n', 0)} Positionen", delta_color="off", delta_arrow="off", border=True)
+    _work_queue_section(t, positions, datenstand, tot["gesamt"])
     if held.empty:
         st.info("Noch keine Positionen mit Stückzahl > 0 – im Reiter „Depot“ eintragen.", icon="ℹ️")
     else:
@@ -680,7 +701,9 @@ def _controls_and_kpis(tabs, positions, cash, folder, topf, transaktionen, etf_s
         _journal_button(res_state, path)
         _trigger_section(res_state)
     with tabs[0]:
-        _bestand_tab(t, positions, cash, topf, transaktionen)
+        datenstand = {q["firma"]: v.get("bilanzstichtag") or v.get("stichtag", "")
+                      for q, v in zip(res_state["positions"], res_state["valuations"])}
+        _bestand_tab(t, positions, cash, topf, transaktionen, datenstand)
         _journal_section(res_state, path)
     with tabs[2]:
         st.markdown("##### Nach Gruppe")

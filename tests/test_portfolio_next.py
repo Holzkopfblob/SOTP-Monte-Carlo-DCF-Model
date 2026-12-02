@@ -150,6 +150,8 @@ def test_seite_trigger_journal_stress_ende_zu_ende(tmp_path, monkeypatch):
     at.run()
     assert not at.exception, at.exception
     assert any("Zinsen steigen" in str(df.value) for df in at.dataframe)           # Stresstest im Reiter Risiko
+    assert (any("aktuell" in s.value for s in at.success)                           # Arbeitsliste im Reiter Bestand
+            or any("Bewertung nachziehen" in m.value for m in at.markdown))
     next(b for b in at.button if "Lauf festhalten" in b.label).click()
     at.run()
     assert (tmp_path / "depot_journal.csv").exists() and not at.exception, at.exception
