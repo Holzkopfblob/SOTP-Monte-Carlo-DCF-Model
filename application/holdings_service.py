@@ -267,11 +267,19 @@ def geldgewichtet(v: pd.DataFrame) -> dict[str, float]:
     return out
 
 
+def _twr(wert: pd.Series, fluss: pd.Series) -> pd.Series:
+    """Zeitgewichteter Index (Start 1) nach Modified Dietz je Tag: r_t = (V_t − V_{t−1} − F_t) / (V_{t−1} + F_t / 2)."""
+    vorher = wert.shift(1, fill_value=0.0)
+    basis = vorher + fluss / 2
+    r = np.where(basis > 1e-9, (wert - vorher - fluss) / basis.where(basis > 1e-9, 1.0), 0.0)
+    return pd.Series(np.cumprod(1 + r), index=wert.index)
+
+
 def depot_verlauf(transaktionen: list[dict], kurse: pd.DataFrame, etf: pd.Series) -> pd.DataFrame:
     """Täglicher Verlauf des Aktiendepots aus dem Transaktionsbuch (Cash bleibt außen vor: seine Historie fehlt).
     kurse: EUR je Stück (kurse_je_stueck), etf: Weltmarkt-ETF in EUR (thesaurierend). Spalten:
     Depot €, Netto investiert € (Käufe − Erlöse − Dividenden), ETF gleiche Käufe € (dieselben Beträge an denselben Tagen
-    in den ETF), Depot % / ETF % (zeitgewichtet, kumuliert) und Rückgang vom Hoch geldgewichtet: Ergebnis € (Depot −
+    in den ETF), Depot % / ETF % (zeitgewichtet, kumuliert; ETF % auf den ETF mit gleichen Käufen, dieselbe Rechnung) und Rückgang vom Hoch geldgewichtet: Ergebnis € (Depot −
     netto investiert) unter seinem bisherigen Hoch, in % vom bis dahin höchsten netto eingesetzten Geld (Verkäufe
     senken die Basis nicht, sonst explodiert der Prozentwert nach einem Teilverkauf; Nutzerentscheid
     04.12.2026: die winzige Anfangsphase soll nicht wie bei der TWR den Rückgang bestimmen).
@@ -283,18 +291,16 @@ def depot_verlauf(transaktionen: list[dict], kurse: pd.DataFrame, etf: pd.Series
     if werte.empty:
         return pd.DataFrame()
     idx, wert, fluss = werte.index, werte.sum(axis=1), fl.sum(axis=1)
-    vorher = wert.shift(1, fill_value=0.0)
-    basis = vorher + fluss / 2
-    r = np.where(basis > 1e-9, (wert - vorher - fluss) / basis.where(basis > 1e-9, 1.0), 0.0)
-    depot_idx = pd.Series(np.cumprod(1 + r), index=idx)
+    depot_idx = _twr(wert, fluss)
     e = etf.reindex(idx).ffill().bfill()
+    schatten = (fluss / e).cumsum() * e          # dieselben Beträge an denselben Tagen in den ETF
     ni = fluss.cumsum()
     ergebnis = wert - ni
     rueck_eur = ergebnis - ergebnis.cummax().clip(lower=0.0)          # Hoch mindestens 0 €: Start zählt als Hoch
     out = pd.DataFrame({
         "Depot €": wert, "Netto investiert €": ni,
-        "ETF gleiche Käufe €": (fluss / e).cumsum() * e,
-        "Depot %": depot_idx - 1, "ETF %": e / e.iloc[0] - 1,
+        "ETF gleiche Käufe €": schatten,
+        "Depot %": depot_idx - 1, "ETF %": _twr(schatten, fluss) - 1,
         "Rückgang vom Hoch €": rueck_eur,                           # Rangfolge nach € (Seite)
         "Rückgang vom Hoch": (rueck_eur / ni.cummax().where(ni.cummax() > 1e-9)).fillna(0.0),
     })

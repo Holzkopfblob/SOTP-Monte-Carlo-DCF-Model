@@ -320,17 +320,19 @@ def verlauf_chart(v: pd.DataFrame) -> go.Figure:
     return _layout(fig, 460)
 
 
-def rendite_chart(v: pd.DataFrame) -> go.Figure:
-    """Zeitgewichtete Rendite seit dem ersten Kauf: Depot blau, ETF grau gestrichelt. Unabhängig davon, wann wie viel
-    Geld floss."""
+def ergebnis_chart(v: pd.DataFrame) -> go.Figure:
+    """Ergebnis in € seit Start: Depot (blau) gegen dasselbe Geld an denselben Tagen im ETF (grau gestrichelt).
+    Abstand der Linien = was die Auswahl gegenüber dem ETF gebracht oder gekostet hat."""
+    ni = v["Netto investiert €"]
+    d, e = v["Depot €"] - ni, v["ETF gleiche Käufe €"] - ni
     fig = go.Figure()
-    fig.add_scatter(x=v.index, y=v["ETF %"], name="ETF", mode="lines", line=dict(color=ETF_FARBE, width=2, dash="dash"),
-                    hovertemplate="ETF %{y:+.1%}<extra></extra>")
-    fig.add_scatter(x=v.index, y=v["Depot %"], name="Depot", mode="lines", line=dict(color=POS, width=2.5),
-                    hovertemplate="Depot %{y:+.1%}<extra></extra>")
+    fig.add_scatter(x=v.index, y=e, name="Stattdessen im ETF", mode="lines",
+                    line=dict(color=ETF_FARBE, width=2, dash="dash"), hovertemplate="ETF %{y:+,.0f} €<extra></extra>")
+    fig.add_scatter(x=v.index, y=d, name="Depot", mode="lines", line=dict(color=POS, width=2.5), customdata=d - e,
+                    hovertemplate="Depot %{y:+,.0f} € (%{customdata:+,.0f} € zum ETF)<extra></extra>")
     fig.add_hline(y=0, line=dict(color=ZERO, width=1))
     fig.update_layout(hovermode="x unified", legend=dict(orientation="h", y=1.08, x=0))
-    fig.update_yaxes(tickformat="+.0%", title="seit Start")
+    fig.update_yaxes(tickformat="+,.0f", ticksuffix=" €", title="Ergebnis")
     return _layout(fig, 340)
 
 

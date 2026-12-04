@@ -109,7 +109,8 @@ def test_depot_verlauf_zeitgewichtet_und_etf_schatten():
     # Basis bleibt 2101 (höchstes netto eingesetztes Geld), nicht die 121 € nach dem Verkauf
     # ETF-Schatten: 1001 € zu 50 + 1100 € zu 55 = 40,02 Anteile, Verkauf 1980 € zu 55 = 36 ⇒ 4,02 × 55
     assert v["ETF gleiche Käufe €"].iloc[-1] == pytest.approx((1001 / 50 + 1100 / 55 - 1980 / 55) * 55)
-    assert v["ETF %"].iloc[-1] == pytest.approx(0.1)
+    # ETF % = dieselbe Rechnung auf den ETF mit gleichen Käufen: Tag 2 Gewinn (1001/50 + 20) · 55 − 1001 − 1100
+    assert v["ETF %"].iloc[-1] == pytest.approx((40.02 * 55 - 2101) / (1001 + 550))
     # ADR: SHEL in USD, 2 Aktien je ADR ⇒ € je Stück = Kurs / EURUSD / 2
     roh = pd.DataFrame({"SHEL": [70.0], "SAP.DE": [200.0], "EURUSD=X": [1.4]})
     k = kurse_je_stueck(roh, ["SHEL", "SAP.DE", "FEHLT"])

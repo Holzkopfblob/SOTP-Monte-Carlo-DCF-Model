@@ -38,7 +38,7 @@ from presentation.explanations import BEGRIFFE
 from presentation.format import eur, num, pct, short_name
 from presentation.layout.base import page_header
 from presentation.charts.portfolio import (
-    ZAHLEN_BIS, beitrag_chart, corr_heatmap, dumbbell_chart, gewichte_chart, group_donuts, holdings_chart, rendite_chart, return_chart,
+    ZAHLEN_BIS, beitrag_chart, corr_heatmap, dumbbell_chart, gewichte_chart, group_donuts, holdings_chart, ergebnis_chart, return_chart,
     risk_contribution_chart, treffer_chart, upside_chart, verlauf_chart, wealth_chart,
 )
 
@@ -724,15 +724,16 @@ def _entwicklung_tab(transaktionen: list[dict], positions: list[dict]) -> None:
                 f"ETF wäre {_eur(z['ETF gleiche Käufe €'])}", delta_color="off", delta_arrow="off", border=True,
                 help="Jeder Kauf und Verkauf zum selben Betrag am selben Tag im Weltmarkt-ETF (EUNL, thesaurierend). "
                      "Positiv = die Auswahl hat in € mehr gebracht als die Messlatte.")
-    k[2].metric("Rendite geldgewichtet", _pct(gg["Depot"], True), f"ETF {_pct(gg['ETF'], True)}",
+    k[2].metric("Rendite geldgewichtet", _pct(gg["Depot"], True), f"im ETF {_pct(gg['ETF'], True)}",
                 delta_color="off", delta_arrow="off", border=True,
                 help="Ergebnis € / im Schnitt gebundenes Kapital (Modified Dietz über den ganzen Zeitraum): Was dein "
                      "Geld gebracht hat. Jede Phase wiegt so viel, wie Geld drinsteckte. Bewusst nicht p. a.")
-    k[3].metric("Rendite zeitgewichtet (TWR)", _pct(z["Depot %"], True), f"ETF {_pct(z['ETF %'], True)}",
+    k[3].metric("Rendite zeitgewichtet (TWR)", _pct(z["Depot %"], True), f"im ETF {_pct(z['ETF %'], True)}",
                 delta_color="off", delta_arrow="off", border=True,
                 help="Kumuliert seit dem ersten Kauf, jeder Tag gleich gewichtet, egal wie viel Geld drin war "
                      "(Modified Dietz je Tag, verkettet): misst die Auswahl unabhängig von Zeitpunkt und Höhe der "
-                     "Einzahlungen. Der kleine Anfangsbestand wiegt so viel wie der heutige. Bewusst nicht p. a.")
+                     "Einzahlungen. Der kleine Anfangsbestand wiegt so viel wie der heutige. Bewusst nicht p. a. "
+                     "„im ETF“: dieselbe Rechnung auf dasselbe Geld an denselben Tagen im ETF.")
     tief = v["Rückgang vom Hoch €"].idxmin()   # nach € ranken: in % dominierte sonst wieder die 30-€-Phase
     k[4].metric("Größter Rückgang", _eur(v.loc[tief, "Rückgang vom Hoch €"]),
                 f"{_pct(v.loc[tief, 'Rückgang vom Hoch'])} am {tief:%d.%m.}", delta_color="off", delta_arrow="off",
@@ -743,10 +744,10 @@ def _entwicklung_tab(transaktionen: list[dict], positions: list[dict]) -> None:
     st.caption("Nur der Aktienteil: Cash hat keine Historie im Depot. Grau gestrichelt: Was dasselbe Geld zu denselben "
                "Tagen im Weltmarkt-ETF wert wäre. Hellgraue Stufen: Netto investiert (Käufe − Verkäufe). Unten: Rückgang "
                "des Ergebnisses vom bisherigen Hoch in € (geldgewichtet), % beim Darüberfahren.")
-    st.markdown("##### Rendite zeitgewichtet seit Start")
-    st.plotly_chart(rendite_chart(v), width="stretch", config={"displayModeBar": False})
-    st.caption("Zeitgewichtet: Jeder Tag zählt gleich, egal wie groß das Depot war (der kleine Anfangsbestand wiegt so "
-               "viel wie der heutige). Kurse: Yahoo-Schlusskurse in EUR (US-Titel US-Schluss ÷ EURUSD), ohne "
+    st.markdown("##### Ergebnis in €: Depot gegen dasselbe Geld im ETF")
+    st.plotly_chart(ergebnis_chart(v), width="stretch", config={"displayModeBar": False})
+    st.caption("Was jeder Kauf und Verkauf gebracht hätte, wenn dasselbe Geld am selben Tag in den Weltmarkt-ETF "
+               "(EUNL) gegangen wäre; Abstand der Linien = Gewinn oder Kosten deiner Auswahl. Kurse: Yahoo-Schlusskurse in EUR (US-Titel US-Schluss ÷ EURUSD), ohne "
                "Dividenden; gebuchte Dividenden zählen als Rückfluss. Heute kann um den Abstand zum Trade-Republic-Kurs "
                "vom Reiter „Bestand“ abweichen.")
     namen = {p["ticker"]: p["firma"] for p in positions}
