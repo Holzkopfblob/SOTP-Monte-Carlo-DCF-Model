@@ -5,6 +5,8 @@ All fixtures are deterministic (seeded RNG) so tests are reproducible.
 """
 from __future__ import annotations
 
+import sys
+
 import numpy as np
 import pytest
 
@@ -17,6 +19,22 @@ from domain.models import (
     SimulationConfig,
     TerminalValueMethod,
 )
+
+
+# ── Seiten-Attrappen zurücksetzen ─────────────────────────────────────────
+
+@pytest.fixture(autouse=True)
+def _seitenmodul_zuruecksetzen():
+    """AppTest-Skripte ersetzen Funktionen direkt am Seitenmodul (pf.rebalance = stub …), monkeypatch reicht dort nicht
+    hinein. Ohne Rücksetzen erbte der nächste Test die Attrappe (test_portfolio_page vor test_portfolio_next)."""
+    name = "presentation.pages.portfolio"
+    vorher = dict(vars(sys.modules[name])) if name in sys.modules else None
+    yield
+    if name in sys.modules:
+        if vorher is None:
+            del sys.modules[name]
+        else:
+            vars(sys.modules[name]).update(vorher)
 
 
 # ── RNG ───────────────────────────────────────────────────────────────────
