@@ -766,13 +766,14 @@ def render_portfolio(container) -> None:
                         ":material/query_stats: Bewertungen", ":material/ssid_chart: Risiko", ":material/edit_note: Depot"])
         with tabs[6]:
             positions, cash, folder, topf, transaktionen, etf_stueck = _depot_tab(depot, path, vals, files, extern)
-        with tabs[1]:
-            _entwicklung_tab(transaktionen)
         if not vals:
             head.warning("Keine Bewertungen im Ordner gefunden – Ordner im Reiter „Depot“ prüfen.")
-            return
-        with head:
-            _controls_and_kpis(tabs, positions, cash, folder, topf, transaktionen, etf_stueck, vals, files, title_slot, path)
+        else:
+            with head:
+                _controls_and_kpis(tabs, positions, cash, folder, topf, transaktionen, etf_stueck, vals, files,
+                                   title_slot, path)
+        with tabs[1]:   # zuletzt: der Kursabruf (bis ~1 Min. bei wackligem Netz) soll Kopf und Depot nicht aufhalten
+            _entwicklung_tab(transaktionen)
 
 
 def _controls_and_kpis(tabs, positions, cash, folder, topf, transaktionen, etf_stueck, vals, files, title_slot,
