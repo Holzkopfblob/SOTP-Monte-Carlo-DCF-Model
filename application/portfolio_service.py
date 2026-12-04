@@ -118,7 +118,10 @@ class Params:
     min_cash: float = 0.0   # Cash = Optimizer-Ergebnis; >0 nur als Untergrenze
     min_order_eur: float = 100.0
     allow_short: bool = False
-    rf: float = 0.0315   # Bund 3 J. (Bundesbank-Zinsstruktur 13.11.2026); App lädt tagesaktuell
+    rf: float = 0.0331   # Bund 10 J. (Bundesbank 04.12.2026): Messlatte rf + ERP, Parität, k_d; App lädt tagesaktuell
+    # Was Cash tatsächlich verdient (Trade Republic, variabel nach EZB-Einlagensatz), getrennt vom Messlatten-Zins
+    # (Nutzerentscheid 04.12.2026). Quelle: depot.json „cash_zins_pa“, sonst dieser Wert.
+    cash_zins: float = 0.025
     horizon_years: int = 3
     seed: int = 42
     group_cap: float = 0.20  # max. Summe |Gewicht| je benannter Gruppe (z. B. „Auto“)
@@ -134,8 +137,8 @@ class Params:
     etf_investierbar: bool = False
     factor_shrink: float = 0.0  # Gegenprobe 16.11.: Faktor ist Telko-/Auto-Effekt, kein allgemeiner Stil ⇒ aus. Anteil des Value-Stils, der aus den Werten herausgenommen wird (0 = Modell voll, 1 = ganz)
     faktor_szenarien: bool = False  # v3 Phase 3: gemeinsame Cashflow-Schocks (Seite ruft dann simulate_universe)
-    rf_usd: float = 0.049   # US-Treasury 3 J. (FRED DGS3, 12.11.2026); App lädt tagesaktuell
-    rf_jpy: float = 0.018   # JGB 3 J. (MoF Japan, 26.11.2026); App lädt tagesaktuell
+    rf_usd: float = 0.0507  # US-Treasury 10 J. (FRED DGS10, 02.12.2026); App lädt tagesaktuell
+    rf_jpy: float = 0.0281  # JGB 10 J. (MoF Japan, 03.12.2026); App lädt tagesaktuell
     kd_spread: float = 0.015  # Pauschale, wenn die Bewertung kein metadata.kd hat: k_d = (rf + Spread) · 0,75
     # Gemeinsamer Modellfehler der IRR je Branche (p. a., Standardabw.), Faktor-Modus. 0,033 = Streuung der Branchen-
     # Mittel der IRR-EK im Depot 16.11.2026 (6 Branchen, Documents/KALIBRIERUNG-2026-11/phase4_depot.py).
@@ -305,7 +308,7 @@ def rebalance(positions: list[dict], valuations: list[dict], closes: pd.DataFram
     if not faktor:
         V = correlate_samples(V, corr.values, seed=p.seed) * tilt
     p_wert = (V > px_local).mean(axis=0)
-    rf_h = (1 + p.rf) ** p.horizon_years - 1
+    rf_h = (1 + p.cash_zins) ** p.horizon_years - 1   # Cash-Rendite am Horizont (TR-Satz), nicht der Messlatten-Zins
     sigma = (rets.std() * np.sqrt(52)).reindex(names).fillna(0.30).clip(0.10, 1.0).to_numpy()
     rand = np.zeros(len(names), bool)
     schocks: dict[str, np.ndarray] = {}   # Stresstest: gemeinsame Schocks je Zeile (Faktor-Modus)

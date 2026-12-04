@@ -26,7 +26,7 @@ from domain.base_rates import SEKTOREN
 from domain.beta import MARKET_TICKER
 from application.labor import labor_parameter
 from infrastructure.market_data import (
-    fetch_bund_3y, fetch_closes, fetch_damodaran_erp, fetch_jgb_3y, fetch_roh_bereinigt, fetch_treasury_3y,
+    fetch_bund, fetch_closes, fetch_damodaran_erp, fetch_jgb, fetch_roh_bereinigt, fetch_treasury,
 )
 from application.holdings_service import (
     ALT_TAGE, QUARTAL_TAGE, beitrag_je_titel, closed_positions, depot_verlauf, geldgewichtet, gewichte_verlauf, holdings,
@@ -59,11 +59,11 @@ def _simulate_universe(items: tuple, mtimes: tuple) -> list[dict]:  # mtimes nur
 
 
 @st.cache_data(ttl=6 * 3600, show_spinner=False)
-def _bund_3y() -> tuple[float, str]:
+def _bund() -> tuple[float, str]:
     try:
-        return fetch_bund_3y()
+        return fetch_bund()
     except Exception:  # offline / API geändert → letzter geprüfter Wert
-        return 0.0315, "Fallback 13.11.2026"
+        return 0.0331, "Fallback 04.12.2026"
 
 
 @st.cache_data(ttl=6 * 3600, show_spinner=False)
@@ -72,19 +72,19 @@ def _erp() -> tuple[float, str, bool]:
 
 
 @st.cache_data(ttl=3600, show_spinner=False)
-def _treasury_3y() -> tuple[float, str]:
+def _treasury() -> tuple[float, str]:
     try:
-        return fetch_treasury_3y()
+        return fetch_treasury()
     except Exception:  # offline / API geändert → letzter geprüfter Wert
-        return 0.049, "Fallback 12.11.2026"
+        return 0.0507, "Fallback 02.12.2026"
 
 
 @st.cache_data(ttl=3600, show_spinner=False)
-def _jgb_3y() -> tuple[float, str]:
+def _jgb() -> tuple[float, str]:
     try:
-        return fetch_jgb_3y()
+        return fetch_jgb()
     except Exception:  # offline / Datei geändert → letzter geprüfter Wert
-        return 0.018, "Fallback 26.11.2026"
+        return 0.0281, "Fallback 03.12.2026"
 
 
 @st.cache_data(ttl=900, show_spinner=False)   # 15 Min. = Verzögerung der deutschen Plätze bei Yahoo
@@ -193,6 +193,11 @@ def _depot_tab(depot: dict, path: str, vals: dict, files: dict, extern: bool = F
     ]
     c1, c2, c3 = st.columns([1, 1, 2])
     cash = c1.number_input("Cash (EUR)", min_value=0.0, value=float(depot.get("cash_eur", 0.0)), step=100.0)
+    cash_zins = c1.number_input("Cash-Zins p. a. (Trade Republic)", 0.0, 0.1,
+                                float(depot.get("cash_zins_pa", Params.cash_zins)), 0.0025, format="%.4f",
+                                key="pf_cash_zins", help="Was dein Cash tatsächlich verdient (variabel, folgt dem "
+                                "EZB-Einlagensatz). Bei Zinsänderung hier anpassen und speichern. Gilt für Cash in der "
+                                "Optimierung; die Messlatte nutzt den Bund 10 J.")
     folder = c3.text_input("Bewertungen-Ordner", depot.get("bewertungen_ordner", ""), key="pf_folder")
     positions = [
         {"firma": r.firma, "ticker": str(r.ticker).strip(), "stueck": float(r.stueck or 0),
@@ -215,6 +220,7 @@ def _depot_tab(depot: dict, path: str, vals: dict, files: dict, extern: bool = F
     ungespeichert = (_editor_changed("pf_editor") or _editor_changed("pf_tx_editor")
                      or cash != float(depot.get("cash_eur", 0.0)) or topf != float(depot.get("verlusttopf_eur", 0.0))
                      or etf_stueck != float(depot.get("etf_stueck", 0.0))
+                     or cash_zins != float(depot.get("cash_zins_pa", Params.cash_zins))
                      or folder != depot.get("bewertungen_ordner", ""))
     st.session_state.pf_ungespeichert = ungespeichert
     if ungespeichert:
@@ -223,7 +229,8 @@ def _depot_tab(depot: dict, path: str, vals: dict, files: dict, extern: bool = F
         if extern:  # Klick traf auf einen frisch von außen geladenen Stand: nichts überschreiben
             st.warning("Nicht gespeichert: depot.json hatte sich geändert. Bitte Eingaben prüfen und erneut speichern.")
         else:
-            save_depot(path, {"bewertungen_ordner": folder, "cash_eur": cash, "verlusttopf_eur": topf,
+            save_depot(path, {"bewertungen_ordner": folder, "cash_eur": cash, "cash_zins_pa": cash_zins,
+                              "verlusttopf_eur": topf,
                               "etf_stueck": etf_stueck, "positionen": positions, "transaktionen": transaktionen})
             st.session_state.pf_depot = load_depot(path)
             st.session_state.pf_loaded = (path, _mtime(path))  # eigenes Speichern ist keine Änderung von außen
@@ -261,12 +268,12 @@ def _abweichungen(markt: dict[str, tuple[float, float]]) -> list[str]:
 
 
 def _settings() -> Params:
-    rf_default, rf_day = _bund_3y()
-    usd_default, usd_day = _treasury_3y()
-    jpy_default, jpy_day = _jgb_3y()
+    rf_default, rf_day = _bund()
+    usd_default, usd_day = _treasury()
+    jpy_default, jpy_day = _jgb()
     erp_default, erp_day, erp_frisch = _erp()
     markt = {"Risikoprämie": (st.session_state.get("pf_set_erp", erp_default), erp_default),
-             "Bund": (st.session_state.get("pf_set_rf", rf_default), rf_default),
+             "Bund 10 J.": (st.session_state.get("pf_set_rf", rf_default), rf_default),
              "Treasury": (st.session_state.get("pf_set_rf_usd", usd_default), usd_default),
              "JGB": (st.session_state.get("pf_set_rf_jpy", jpy_default), jpy_default)}
     abw = _abweichungen(markt)
@@ -314,12 +321,14 @@ def _settings() -> Params:
         erp = a.number_input("Risikoprämie p. a.", 0.0, 0.1, erp_default, 0.0025, format="%.4f", key="pf_set_erp",
                              help=f"Damodaran, implizite ERP vom {erp_day} (monatlich). Messlatte (ETF) = Zins + diese "
                                   "Prämie. Kaufen nur, wenn die Rendite zum Kurs darüber liegt.")
-        rf = b.number_input("Cash-Zins p. a. (Bund 3 J.)", 0.0, 0.1, rf_default, 0.0025, format="%.4f", key="pf_set_rf",
-                            help=f"Bundesbank-Zinsstruktur 3 Jahre, Stand {rf_day}.")
-        rf_usd = c.number_input("US-Zins p. a. (Treasury 3 J.)", 0.0, 0.1, usd_default, 0.0025, format="%.4f",
-                                key="pf_set_rf_usd", help=f"FRED DGS3, Stand {usd_day}. USD-Renditen per Zinsparität "
+        rf = b.number_input("Zins p. a. (Bund 10 J.)", 0.0, 0.1, rf_default, 0.0025, format="%.4f", key="pf_set_rf",
+                            help=f"Bundesbank-Zinsstruktur 10 Jahre, Stand {rf_day}. Messlatte (ETF) = dieser Zins + "
+                                 "Risikoprämie (Damodaran leitet die Prämie gegen die 10-jährige Anleihe ab), dazu "
+                                 "Zinsparität und Fremdkapitalkosten. Was dein Cash verdient, steht im Reiter „Depot“.")
+        rf_usd = c.number_input("US-Zins p. a. (Treasury 10 J.)", 0.0, 0.1, usd_default, 0.0025, format="%.4f",
+                                key="pf_set_rf_usd", help=f"FRED DGS10, Stand {usd_day}. USD-Renditen per Zinsparität "
                                                           "in EUR, Fremdkapitalkosten je Währung.")
-        rf_jpy = d.number_input("JPY-Zins p. a. (JGB 3 J.)", 0.0, 0.1, jpy_default, 0.0025, format="%.4f",
+        rf_jpy = d.number_input("JPY-Zins p. a. (JGB 10 J.)", 0.0, 0.1, jpy_default, 0.0025, format="%.4f",
                                 key="pf_set_rf_jpy", help=f"Finanzministerium Japan, Stand {jpy_day}.")
         st.caption(f"Stand: Risikoprämie {erp_day} · Bund {rf_day} · Treasury {usd_day} · JGB {jpy_day}")
 
@@ -348,7 +357,8 @@ def _settings() -> Params:
             p_market, factor_shrink, rho_world = 0.0, 0.0, 0.4      # im Faktor-Modus ohne Wirkung (wie bisher)
     return Params(kappa=kappa, sparplan_monate=int(spar_m), fraction=fraction, max_w=max_w, min_cash=min_cash, min_order_eur=min_order,
                   gebuehr_eur=gebuehr, band_abbau=band,
-                  allow_short=allow_short, rf=rf, p_market=p_market, erp=erp, group_cap=group_cap,
+                  allow_short=allow_short, rf=rf, cash_zins=st.session_state.get("pf_cash_zins", Params.cash_zins),
+                  p_market=p_market, erp=erp, group_cap=group_cap,
                   rho_world=rho_world, factor_shrink=factor_shrink, faktor_szenarien=faktor,
                   horizon_years=10 if faktor else 3, rf_usd=rf_usd, rf_jpy=rf_jpy,   # v3: ewig halten ⇒ 10 J. auf IRR-Basis
                   **labor_parameter())                 # k, σ_x, Exponent aus dem monatlichen Labor-Lauf

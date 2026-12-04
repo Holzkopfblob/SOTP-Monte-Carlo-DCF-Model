@@ -117,9 +117,9 @@ def _seite():
         _, _, c = _setup()
         c[MARKET_TICKER] = c["B"]
         return c
-    pf._bund_3y = lambda: (0.03, "test")
-    pf._treasury_3y = lambda: (0.045, "test")
-    pf._jgb_3y = lambda: (0.018, "test")
+    pf._bund = lambda: (0.03, "test")
+    pf._treasury = lambda: (0.045, "test")
+    pf._jgb = lambda: (0.018, "test")
     pf._erp = lambda: (0.0441, "2026-11-01", True)
     pf._simulate_universe = universe
     pf._closes = lambda tickers: (closes(tickers), __import__("datetime").datetime(2026, 12, 2, 14, 30))

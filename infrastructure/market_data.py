@@ -114,29 +114,32 @@ def overlay_de(df: pd.DataFrame, de: dict[str, list[str]], de_quotes: pd.DataFra
     return df
 
 
-BUND_3Y_URL = ("https://api.statistiken.bundesbank.de/rest/data/BBSIS/"
-               "D.I.ZST.ZI.EUR.S1311.B.A604.R03XX.R.A.A._Z._Z.A?format=csv&lang=de&lastNObservations=1")
+# Laufzeit 10 J. (Nutzerentscheid 04.12.2026): Damodarans ERP ist gegen die 10-jährige Staatsanleihe abgeleitet und der
+# Horizont im Faktor-Modus ist 10 J. ⇒ Messlatte, Zinsparität und Fremdkapitalkosten auf 10 J. (vorher 3 J.).
+LAUFZEIT = 10
+BUND_URL = ("https://api.statistiken.bundesbank.de/rest/data/BBSIS/"
+            "D.I.ZST.ZI.EUR.S1311.B.A604.R{jahre:02d}XX.R.A.A._Z._Z.A?format=csv&lang=de&lastNObservations=1")
 
 
-def fetch_bund_3y() -> tuple[float, str]:
-    """Rendite Bund 3 J. (Bundesbank-Zinsstruktur, Svensson) als Dezimalzahl und Datum."""
+def fetch_bund(jahre: int = LAUFZEIT) -> tuple[float, str]:
+    """Rendite Bundesanleihe *jahre* J. (Bundesbank-Zinsstruktur, Svensson) als Dezimalzahl und Datum."""
     from urllib.request import urlopen
 
-    with urlopen(BUND_3Y_URL, timeout=15) as r:
+    with urlopen(BUND_URL.format(jahre=jahre), timeout=15) as r:
         last = r.read().decode("utf-8-sig").strip().splitlines()[-1]
     day, value = last.split(";")[:2]
     return float(value.replace(",", ".")) / 100, day
 
 
-TREASURY_3Y_URL = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS3&cosd={start}"
+TREASURY_URL = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS{jahre}&cosd={start}"
 
 
-def fetch_treasury_3y() -> tuple[float, str]:
-    """Rendite US-Treasury 3 J. (FRED DGS3, Prozent; Feiertage leer) als Dezimalzahl und Datum."""
+def fetch_treasury(jahre: int = LAUFZEIT) -> tuple[float, str]:
+    """Rendite US-Treasury *jahre* J. (FRED DGS*, Prozent; Feiertage leer) als Dezimalzahl und Datum."""
     from datetime import date, timedelta
     from urllib.request import urlopen
 
-    with urlopen(TREASURY_3Y_URL.format(start=date.today() - timedelta(days=30)), timeout=15) as r:
+    with urlopen(TREASURY_URL.format(jahre=jahre, start=date.today() - timedelta(days=30)), timeout=15) as r:
         rows = [ln.split(",") for ln in r.read().decode("utf-8-sig").strip().splitlines()[1:]]
     day, value = [x for x in rows if x[1].strip()][-1]
     return float(value) / 100, day
@@ -145,19 +148,19 @@ def fetch_treasury_3y() -> tuple[float, str]:
 JGB_URL = "https://www.mof.go.jp/english/policy/jgbs/reference/interest_rate/jgbcme.csv"
 
 
-def parse_jgb_3y(text: str) -> tuple[float, str]:
-    """Letzte Zeile mit Wert aus der MoF-Zinskurve (Date,1Y,2Y,3Y,…; Prozent) ⇒ (3 J. dezimal, Datum)."""
-    rows = [ln.split(",") for ln in text.splitlines() if ln[:2] == "20" and len(ln.split(",")) > 3]
-    day, _, _, y3 = [r for r in rows if r[3].strip()][-1][:4]
-    return float(y3) / 100, day
+def parse_jgb(text: str, jahre: int = LAUFZEIT) -> tuple[float, str]:
+    """Letzte Zeile mit Wert aus der MoF-Zinskurve (Date,1Y,2Y,…,10Y,…; Prozent) ⇒ (*jahre* J. dezimal, Datum)."""
+    rows = [ln.split(",") for ln in text.splitlines() if ln[:2] == "20" and len(ln.split(",")) > jahre]
+    r = [r for r in rows if r[jahre].strip()][-1]
+    return float(r[jahre]) / 100, r[0]
 
 
-def fetch_jgb_3y() -> tuple[float, str]:
-    """Rendite japanische Staatsanleihe 3 J. (Finanzministerium Japan, laufender Monat)."""
+def fetch_jgb(jahre: int = LAUFZEIT) -> tuple[float, str]:
+    """Rendite japanische Staatsanleihe *jahre* J. (Finanzministerium Japan, laufender Monat)."""
     from urllib.request import urlopen
 
     with urlopen(JGB_URL, timeout=15) as r:
-        return parse_jgb_3y(r.read().decode("utf-8", "replace"))
+        return parse_jgb(r.read().decode("utf-8", "replace"), jahre)
 
 
 DAMODARAN_HOME = "https://pages.stern.nyu.edu/~adamodar/New_Home_Page/home.htm"

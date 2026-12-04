@@ -23,7 +23,7 @@ from application.portfolio_service import (  # noqa: E402
 )
 from application.universe_simulation import simulate_universe  # noqa: E402
 from application.labor import labor_parameter  # noqa: E402
-from infrastructure.market_data import fetch_bund_3y, fetch_closes, fetch_damodaran_erp, fetch_jgb_3y, fetch_treasury_3y  # noqa: E402
+from infrastructure.market_data import fetch_bund, fetch_closes, fetch_damodaran_erp, fetch_jgb, fetch_treasury  # noqa: E402
 
 
 def main() -> None:
@@ -45,18 +45,20 @@ def main() -> None:
     vals = find_valuations(depot["bewertungen_ordner"])
     folder = Path(depot["bewertungen_ordner"])
     files = [folder / p["datei"] if p.get("datei") else Path(vals[p["firma"]][-1]) for p in pos]
-    rf, rf_usd, rf_jpy = fetch_bund_3y()[0], fetch_treasury_3y()[0], fetch_jgb_3y()[0]
+    rf, rf_usd, rf_jpy = fetch_bund()[0], fetch_treasury()[0], fetch_jgb()[0]   # 10 J. (Messlatte, Parität)
+    cash_zins = float(depot.get("cash_zins_pa", Params.cash_zins))             # TR-Satz für Cash
     erp, erp_day, frisch = fetch_damodaran_erp()
     erp = a.erp if a.erp is not None else erp
     lp = labor_parameter()
     print(f"ERP {erp:.2%} (Damodaran {erp_day}{'' if frisch else ', gespeichert'}); Labor-Parameter: {lp or 'Standard'}")
     closes = fetch_closes(sorted({p["ticker"] for p in pos}))
     v = simulate_universe([(p["firma"], f, p.get("sektor")) for p, f in zip(pos, files)], n=a.n, seed=0)
-    print(f"rf EUR {rf:.4f}, USD {rf_usd:.4f}, JPY {rf_jpy:.4f}; {len(pos)} Titel; Bewertungen: "
+    print(f"rf 10 J. EUR {rf:.4f}, USD {rf_usd:.4f}, JPY {rf_jpy:.4f}, Cash {cash_zins:.4f}; {len(pos)} Titel; Bewertungen: "
           + ", ".join(f"{p['ticker']}={f.stem.split('_')[1]}" for p, f in zip(pos, files)))
 
     def params(k):
-        return Params(kappa=k, horizon_years=10, rf=rf, rf_usd=rf_usd, rf_jpy=rf_jpy, faktor_szenarien=True,
+        return Params(kappa=k, horizon_years=10, rf=rf, cash_zins=cash_zins, rf_usd=rf_usd, rf_jpy=rf_jpy,
+                      faktor_szenarien=True,
                       min_order_eur=a.min_order, erp=erp, gebuehr_eur=a.gebuehr, band_abbau=a.band, **lp)
 
     def run(k):

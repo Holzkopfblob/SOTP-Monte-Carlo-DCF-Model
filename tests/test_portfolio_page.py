@@ -12,9 +12,9 @@ def _page():
 
     def stub_rebalance(positions, valuations, closes, cash, p, **kw):
         raise ValueError(f"stub erreicht: cash={cash} topf={kw.get('verlusttopf_eur')} etf={kw.get('etf_stueck')} "
-                         f"ks={[q.get('kaufsteuer_pct') for q in positions]}")
-    pf._bund_3y = lambda: (0.03, "test")
-    pf._treasury_3y = lambda: (0.045, "test")
+                         f"ks={[q.get('kaufsteuer_pct') for q in positions]} cz={p.cash_zins} rf={p.rf}")
+    pf._bund = lambda: (0.03, "test")
+    pf._treasury = lambda: (0.045, "test")
     pf._erp = lambda: (0.0441, "2026-11-01", True)
     pf._simulate_universe = lambda items, mtimes: [{"stichtag": "2026-11-01"} for _ in items]
     pf._simulate = lambda path, mtime: {"stichtag": "2026-11-01"}
@@ -23,7 +23,7 @@ def _page():
     pf.render_portfolio(st.container())
 
 
-def _berechnen(tmp_path, monkeypatch, **extra) -> list[str]:
+def _berechnen(tmp_path, monkeypatch, depot_extra: dict | None = None, **extra) -> list[str]:
     bew = tmp_path / "bewertungen"
     bew.mkdir()
     (bew / "A_2026-11-01.json").write_text(json.dumps(
@@ -31,6 +31,7 @@ def _berechnen(tmp_path, monkeypatch, **extra) -> list[str]:
     depot = tmp_path / "depot.json"
     depot.write_text(json.dumps({
         "bewertungen_ordner": str(bew), "cash_eur": 1000.0, "verlusttopf_eur": 50.0, "etf_stueck": 2.0,
+        **(depot_extra or {}),
         "positionen": [{"firma": "A AG", "ticker": "A", "stueck": 1.0, "datei": "", "einstand_eur": None,
                         "kaufdatum": "", "gruppe": "", "sektor": "", **extra}], "transaktionen": []}))
     monkeypatch.setenv("SOTP_DEPOT", str(depot))
@@ -79,10 +80,16 @@ def test_annahmen_kopfzeile_meldet_abweichung(tmp_path, monkeypatch):
     assert any("Abweichend vom Standard: Kelly 0,60" in c.value for c in at.caption)
     assert not any(w.value.startswith("Ungespeicherte") for w in at.warning)   # Regler sind keine Depot-Änderung
     at.number_input(key="pf_set_rf").set_value(0.05).run()
-    assert any("Bund 5,00 % (live 3,00 %)" in c.value for c in at.caption)
+    assert any("Bund 10 J. 5,00 % (live 3,00 %)" in c.value for c in at.caption)
 
 
 def test_kaufsteuer_kommt_bei_rebalance_an(tmp_path, monkeypatch):
     """Regression 19.11.2026: die Seite baute Positionen aus fester Spaltenliste, kaufsteuer_pct fiel weg."""
     err = _berechnen(tmp_path, monkeypatch, kaufsteuer_pct=0.4)
     assert any("ks=[0.4]" in e for e in err), err
+
+
+def test_cash_zins_aus_depot_getrennt_vom_messlatten_zins(tmp_path, monkeypatch):
+    """Nutzerentscheid 04.12.2026: Cash verzinst mit dem TR-Satz aus depot.json, die Messlatte mit dem Bund (hier 3 %)."""
+    err = _berechnen(tmp_path, monkeypatch, depot_extra={"cash_zins_pa": 0.021})
+    assert any("cz=0.021 rf=0.03" in e for e in err), err
