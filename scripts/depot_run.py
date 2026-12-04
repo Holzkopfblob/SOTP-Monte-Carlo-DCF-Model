@@ -2,8 +2,9 @@
 
 Aufruf (aus dem Repo, mit .venv):
   python scripts/depot_run.py <depot.json> [--kappa 0,0.005,0.01] [--detail 0.01] [--n 20000] [--min-order 100]
-                              [--gebuehr 1] [--band 0.05] [--trigger trigger.csv]
+                              [--gebuehr 1] [--band 0.05] [--trigger trigger.csv] [--journal]
 Mehrere κ ⇒ Vergleichstabelle der Ziel-Gewichte; --detail κ ⇒ Orders und Sparpläne für dieses κ.
+--journal ⇒ Detail-Lauf ins Entscheidungsjournal neben der Depot-Datei (ersetzt einen Lauf vom selben Tag).
 --trigger ⇒ Kauf-/Verkaufslimits (κ aus --detail, sonst das letzte κ) als Semikolon-CSV für Kursalarme.
 """
 from __future__ import annotations
@@ -17,7 +18,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import pandas as pd  # noqa: E402
 
-from application.portfolio_service import Params, find_valuations, kurs_trigger, load_depot, rebalance  # noqa: E402
+from application.portfolio_service import (  # noqa: E402
+    Params, find_valuations, journal_append, journal_path, kurs_trigger, load_depot, rebalance,
+)
 from application.universe_simulation import simulate_universe  # noqa: E402
 from application.labor import labor_parameter  # noqa: E402
 from infrastructure.market_data import fetch_bund_3y, fetch_closes, fetch_damodaran_erp, fetch_jgb_3y, fetch_treasury_3y  # noqa: E402
@@ -34,6 +37,7 @@ def main() -> None:
     ap.add_argument("--gebuehr", type=float, default=Params.gebuehr_eur, help="Ordergebühr je Order (EUR)")
     ap.add_argument("--band", type=float, default=Params.band_abbau, help="Toleranzband Regel a)")
     ap.add_argument("--trigger", help="CSV-Datei für Kauf-/Verkaufslimits")
+    ap.add_argument("--journal", action="store_true", help="Detail-Lauf (--detail) ins Entscheidungsjournal schreiben")
     a = ap.parse_args()
 
     depot = load_depot(a.depot)
@@ -90,6 +94,9 @@ def main() -> None:
         if r.stress is not None:
             print("\n=== Stress (Median-Endvermögen 10 J.) ===")
             print(r.stress.round(0).to_string(index=False))
+        if a.journal:
+            jp = journal_path(a.depot)
+            print(f"\nJournal: {journal_append(jp, pos, r, params(a.detail))} Zeilen → {jp}")
 
     if a.trigger:
         k = a.detail if a.detail is not None else ks[-1]

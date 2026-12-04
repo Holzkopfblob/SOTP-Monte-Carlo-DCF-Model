@@ -1,7 +1,7 @@
 """Schritte nach einer Bewertung in fester Reihenfolge (nach build_and_run.py --vault --ui --aufnahme und Dossier):
 
   1. Annahmen-Register   2. research_index (Historie/Termine/Analyseplan)   3. daten_check (nur FEHLER)
-  4. depot_run κ 0,01 (Zeile des Titels + Cash)   5. App-Neustart + Health-Check (Depot-Überschreib-Fallstrick)
+  4. depot_run κ 0,01 (Zeile des Titels + Cash, Lauf ins Journal)   5. App-Neustart + Health-Check (Depot-Überschreib-Fallstrick)
 
 Aufruf (aus dem Repo, mit .venv):
   python scripts/nach_analyse.py <Bewertungs-JSON im Vault (Dateiname genügt)> --stand "nach Q3 2026" [--notiz "…"]
@@ -85,7 +85,7 @@ def main() -> int:
     print("3 daten_check: " + ("0 Fehler" if ok["daten_check"] else "\n  " + "\n  ".join(z for z in fehler if z.strip())))
 
     if not a.kein_depot:
-        r = py("scripts/depot_run.py", str(DEPOT), "--kappa", "0.01", "--detail", "0.01")
+        r = py("scripts/depot_run.py", str(DEPOT), "--kappa", "0.01", "--detail", "0.01", "--journal")
         ok["depot_run"] = r.returncode == 0
         zeilen = [z for z in r.stdout.splitlines() if firma in z or z.lstrip().startswith("Cash (EUR)")]
         print("4 depot_run κ 0,01:\n  " + "\n  ".join(zeilen or [r.stderr.strip()[-300:]]))

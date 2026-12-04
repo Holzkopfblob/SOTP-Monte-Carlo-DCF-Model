@@ -111,3 +111,26 @@ def test_depot_verlauf_zeitgewichtet_und_etf_schatten():
     roh = pd.DataFrame({"SHEL": [70.0], "SAP.DE": [200.0], "EURUSD=X": [1.4]})
     k = kurse_je_stueck(roh, ["SHEL", "SAP.DE", "FEHLT"])
     assert list(k.columns) == ["SHEL", "SAP.DE"] and k["SHEL"].iloc[0] == pytest.approx(25.0)
+
+
+def test_beitrag_gewichte_geldgewichtet():
+    """Zwei Titel: A Gewinn +100 € (verkauft), B Verlust −50 € (gehalten). Beiträge summieren zum Depotergebnis,
+    Gewichte je Gruppe summieren zu 1, geldgewichtet = Ergebnis / mittleres Kapital."""
+    from application.holdings_service import beitrag_je_titel, depot_verlauf, geldgewichtet, gewichte_verlauf, werte_je_titel
+    idx = pd.bdate_range("2026-11-02", periods=3)
+    kurse = pd.DataFrame({"A": [100.0, 110.0, 110.0], "B": [100.0, 100.0, 95.0]}, index=idx)
+    etf = pd.Series(100.0, index=idx)
+    tx = [{"datum": "2026-11-02", "ticker": "A", "typ": "kauf", "stueck": 10, "kurs_eur": 100.0},
+          {"datum": "2026-11-02", "ticker": "B", "typ": "kauf", "stueck": 10, "kurs_eur": 100.0},
+          {"datum": "2026-11-04", "ticker": "A", "typ": "verkauf", "stueck": 10, "kurs_eur": 110.0}]
+    werte, fluss = werte_je_titel(tx, kurse)
+    b = beitrag_je_titel(werte, fluss)
+    assert b.to_dict() == pytest.approx({"A": 100.0, "B": -50.0})
+    v = depot_verlauf(tx, kurse, etf)
+    assert b.sum() == pytest.approx(v["Depot €"].iloc[-1] - v["Netto investiert €"].iloc[-1])
+    w = gewichte_verlauf(werte, {"A": "Tech"})                       # B ohne Gruppe
+    assert list(w.columns) == ["Ohne Gruppe", "Tech"] and np.allclose(w.sum(axis=1), 1.0)
+    assert w["Tech"].iloc[1] == pytest.approx(1100 / 2100) and w["Tech"].iloc[-1] == 0.0
+    # Kapital je Tag: 0 + 2000/2 = 1000, 2000 + 0 = 2000, 2100 − 1100/2 = 1550 ⇒ Mittel 1516,67
+    g = geldgewichtet(v)
+    assert g["Depot"] == pytest.approx(50 / ((1000 + 2000 + 1550) / 3)) and g["ETF"] == pytest.approx(0.0)

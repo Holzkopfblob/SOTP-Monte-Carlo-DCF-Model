@@ -221,6 +221,52 @@ def _fluss(t: dict) -> float:
     return f("betrag_eur") if typ == "gebuehr" else 0.0
 
 
+def werte_je_titel(transaktionen: list[dict], kurse: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """(Wert € je Tag und Ticker, Geldfluss € je Tag und Ticker) ab der ersten Transaktion; leer ohne Daten.
+    Transaktion am Nicht-Handelstag zählt am nächsten Handelstag; Tage ohne Kurs nehmen den letzten (sonst nächsten)."""
+    tx = [t for t in transaktionen if t.get("datum")]
+    if not tx or kurse.empty:
+        return pd.DataFrame(), pd.DataFrame()
+    idx = kurse.index[kurse.index >= pd.Timestamp(min(str(t["datum"]) for t in tx))]
+    if idx.empty:
+        return pd.DataFrame(), pd.DataFrame()
+    tage = lambda d: idx[min(idx.searchsorted(pd.Timestamp(str(d))), len(idx) - 1)]
+    cols = sorted(set(kurse.columns) | {str(t["ticker"]) for t in tx})
+    stueck = pd.DataFrame(0.0, index=idx, columns=cols)
+    fluss = pd.DataFrame(0.0, index=idx, columns=cols)
+    for t in tx:
+        tag, tic, typ = tage(t["datum"]), str(t["ticker"]), str(t.get("typ") or "").lower()
+        fluss.loc[tag, tic] += _fluss(t)
+        if typ in ("kauf", "verkauf"):
+            stueck.loc[tag, tic] += (1 if typ == "kauf" else -1) * float(t.get("stueck") or 0.0)
+    px = kurse.reindex(index=idx, columns=cols).ffill().bfill().fillna(0.0)   # ohne Kursreihe: 0 € (Seite warnt)
+    return stueck.cumsum().clip(lower=0.0) * px, fluss
+
+
+def beitrag_je_titel(werte: pd.DataFrame, fluss: pd.DataFrame) -> pd.Series:
+    """Ergebnis € je Ticker seit Start: Wert heute − Käufe + Verkaufserlöse + Dividenden (auch verkaufte Titel).
+    Summe = Ergebnis des Depots (depot_verlauf)."""
+    return (werte.iloc[-1] - fluss.sum()).sort_values(ascending=False)
+
+
+def gewichte_verlauf(werte: pd.DataFrame, gruppe: dict[str, str]) -> pd.DataFrame:
+    """Anteil je Gruppe am Aktiendepot je Tag (Zeilen summieren auf 1; Tage ohne Bestand fallen weg)."""
+    g = werte.T.groupby(lambda t: gruppe.get(t) or "Ohne Gruppe").sum().T
+    summe = g.sum(axis=1)
+    return g[summe > 0].div(summe[summe > 0], axis=0)
+
+
+def geldgewichtet(v: pd.DataFrame) -> dict[str, float]:
+    """Rendite auf das im Schnitt gebundene Kapital (Modified Dietz über den ganzen Zeitraum), Depot und ETF-Schatten:
+    Ergebnis € / Mittel der Tage über (Vortageswert + halber Fluss). Die kleine Anfangsphase wiegt nur mit ihrem Geld."""
+    fl = v["Netto investiert €"].diff().fillna(v["Netto investiert €"].iloc[0])
+    out = {}
+    for name, wert in (("Depot", v["Depot €"]), ("ETF", v["ETF gleiche Käufe €"])):
+        kapital = (wert.shift(1, fill_value=0.0) + fl / 2).mean()
+        out[name] = float((wert.iloc[-1] - fl.sum()) / kapital) if kapital > 1e-9 else float("nan")
+    return out
+
+
 def depot_verlauf(transaktionen: list[dict], kurse: pd.DataFrame, etf: pd.Series) -> pd.DataFrame:
     """Täglicher Verlauf des Aktiendepots aus dem Transaktionsbuch (Cash bleibt außen vor: seine Historie fehlt).
     kurse: EUR je Stück (kurse_je_stueck), etf: Weltmarkt-ETF in EUR (thesaurierend). Spalten:
@@ -229,26 +275,11 @@ def depot_verlauf(transaktionen: list[dict], kurse: pd.DataFrame, etf: pd.Series
     Zeitgewichtet je Tag nach Modified Dietz: r_t = (V_t − V_{t−1} − F_t) / (V_{t−1} + F_t / 2). Der Zähler ist der
     exakte Tagesgewinn in € (Ausführungskurs, Gebühren), der Nenner zählt den Fluss halb, weil er irgendwann am Tag
     floss. Käufe am Hoch verzerren so kaum (geldgewichtet täten sie es).
-    ponytail: Tage ohne Kurs nehmen den letzten (sonst den nächsten) Kurs; Transaktion am Nicht-Handelstag zählt am
-    nächsten Handelstag. Genauer erst mit Intraday-Kursen."""
-    tx = [t for t in transaktionen if t.get("datum")]
-    if not tx or kurse.empty:
+    ponytail: Schlusskurse statt Intraday; genauer erst mit Kursen zur Ausführungszeit."""
+    werte, fl = werte_je_titel(transaktionen, kurse)
+    if werte.empty:
         return pd.DataFrame()
-    start = pd.Timestamp(min(str(t["datum"]) for t in tx))
-    idx = kurse.index[kurse.index >= start]
-    if idx.empty:
-        return pd.DataFrame()
-    tage = lambda d: idx[min(idx.searchsorted(pd.Timestamp(str(d))), len(idx) - 1)]
-    stueck = pd.DataFrame(0.0, index=idx, columns=kurse.columns)
-    fluss = pd.Series(0.0, index=idx)
-    for t in tx:
-        tag, typ = tage(t["datum"]), str(t.get("typ") or "").lower()
-        fluss[tag] += _fluss(t)
-        if typ in ("kauf", "verkauf") and t["ticker"] in stueck:
-            stueck.loc[tag, t["ticker"]] += (1 if typ == "kauf" else -1) * float(t.get("stueck") or 0.0)
-    stueck = stueck.cumsum().clip(lower=0.0)
-    px = kurse.loc[idx].ffill().bfill()
-    wert = (stueck * px).sum(axis=1)
+    idx, wert, fluss = werte.index, werte.sum(axis=1), fl.sum(axis=1)
     vorher = wert.shift(1, fill_value=0.0)
     basis = vorher + fluss / 2
     r = np.where(basis > 1e-9, (wert - vorher - fluss) / basis.where(basis > 1e-9, 1.0), 0.0)

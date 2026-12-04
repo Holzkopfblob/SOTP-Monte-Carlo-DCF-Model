@@ -150,15 +150,17 @@ def test_seite_trigger_journal_stress_ende_zu_ende(tmp_path, monkeypatch):
     at.run()
     assert not at.exception, at.exception
     assert any(m.label == "Gegen ETF bei gleichen Käufen" for m in at.metric)       # Reiter Entwicklung ohne Lauf
+    assert any("Wer hat das Ergebnis gemacht" in m.value for m in at.markdown)
+    assert any("Gewicht je Gruppe im Zeitverlauf" in m.value for m in at.markdown)
     next(b for b in at.button if "Zielgewichte" in b.label).click()
     at.run()
     assert not at.exception, at.exception
     assert any("Zinsen steigen" in str(df.value) for df in at.dataframe)           # Stresstest im Reiter Risiko
     assert (any("aktuell" in s.value for s in at.success)                           # Arbeitsliste im Reiter Bestand
             or any("Bewertung nachziehen" in m.value for m in at.markdown))
-    next(b for b in at.button if "Lauf festhalten" in b.label).click()
-    at.run()
-    assert (tmp_path / "depot_journal.csv").exists() and not at.exception, at.exception
+    assert (tmp_path / "depot_journal.csv").exists()                              # Journal automatisch beim Berechnen
+    at.run()                                                                        # Folgelauf liest das Journal
+    assert any("Treffsicherheit je Titel" in m.value for m in at.markdown), [m.value for m in at.markdown]
     next(b for b in at.button if "Kurs-Trigger" in b.label).click()
     at.run()
     assert not at.exception, at.exception
@@ -172,20 +174,26 @@ def test_journal_schreibt_und_wertet_aus(tmp_path):
     res.etf_kurs = 100.0
     path = tmp_path / "depot_journal.csv"
     assert journal_append(path, positions, res, Params(), today=TODAY) == 3
-    journal_append(path, positions, res, Params(), today=TODAY)                 # zweites Mal: keine zweite Kopfzeile
+    journal_append(path, positions, res, Params(), today=date(2026, 11, 13))   # Vortag bleibt stehen
+    journal_append(path, positions, res, Params(), today=TODAY)                 # selber Tag: ersetzt, keine Dublette
     j = load_journal(path)
-    assert len(j) == 6 and list(j["ticker"][:3]) == ["A", "B", "C"]
+    assert len(j) == 6 and sorted(j["datum"].unique()) == ["2026-11-13", TODAY.isoformat()]
+    j = j[j["datum"] == TODAY.isoformat()]
+    assert list(j["ticker"]) == ["A", "B", "C"]
     # Bereinigte Reihen: Kurs +6 % plus Dividende 4 % ⇒ Total Return +10 %; der rohe Kurs allein gäbe nur +6 %
     import pandas as pd
     idx = pd.to_datetime(["2026-11-13", "2026-11-14", "2026-12-14"])
     kurse = pd.DataFrame({"A": [99.0, 100.0, 110.0], "B": [49.0, 50.0, 55.0], "C": [79.0, 80.0, 88.0],
                           "ETF": [99.0, 100.0, 105.0]}, index=idx)
-    a = journal_auswertung(j, kurse, today=date(2026, 12, 14))                  # j enthält den Lauf doppelt
+    a = journal_auswertung(j, kurse, today=date(2026, 12, 14))
     assert len(a) == 1
     row = a.iloc[0]
     assert row["Tage"] == 30 and row["ETF"] == pytest.approx(0.05)
     zw = j["ziel_w"][:3].sum()                                                  # einfach, nicht doppelt gezählt
     assert row["Ziel-Depot"] == pytest.approx(0.10 * zw) and row["Auswahl vs. ETF"] == pytest.approx(0.05 * zw)
+    from application.portfolio_service import journal_titel
+    jt = journal_titel(j, kurse, TODAY.isoformat())
+    assert list(jt["Firma"]) == ["A", "B", "C"] and jt["Überrendite"].to_numpy() == pytest.approx([0.05] * 3)
 
 
 def test_kurse_eur_tr_zieht_quellensteuer_ab_und_rechnet_usd_um():

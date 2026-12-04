@@ -18,8 +18,8 @@ import pandas as pd
 import streamlit as st
 
 from application.portfolio_service import (
-    Params, find_valuations, journal_append, journal_auswertung, journal_path, kurs_trigger, kurse_eur_tr, load_depot,
-    load_journal,
+    Params, find_valuations, journal_append, journal_auswertung, journal_path, journal_titel, kurs_trigger, kurse_eur_tr,
+    load_depot, load_journal,
     rebalance, save_depot, simulate_valuation,
 )
 from domain.base_rates import SEKTOREN
@@ -29,7 +29,8 @@ from infrastructure.market_data import (
     fetch_bund_3y, fetch_closes, fetch_damodaran_erp, fetch_jgb_3y, fetch_roh_bereinigt, fetch_treasury_3y,
 )
 from application.holdings_service import (
-    ALT_TAGE, QUARTAL_TAGE, closed_positions, depot_verlauf, holdings, kurse_je_stueck, work_queue,
+    ALT_TAGE, QUARTAL_TAGE, beitrag_je_titel, closed_positions, depot_verlauf, geldgewichtet, gewichte_verlauf, holdings,
+    kurse_je_stueck, werte_je_titel, work_queue,
 )
 from domain.ledger import TYPEN, apply_to_positions
 from infrastructure import paths
@@ -37,8 +38,8 @@ from presentation.explanations import BEGRIFFE
 from presentation.format import eur, num, pct, short_name
 from presentation.layout.base import page_header
 from presentation.charts.portfolio import (
-    ZAHLEN_BIS, corr_heatmap, dumbbell_chart, group_donuts, holdings_chart, rendite_chart, return_chart, risk_contribution_chart,
-    upside_chart, verlauf_chart, wealth_chart,
+    ZAHLEN_BIS, beitrag_chart, corr_heatmap, dumbbell_chart, gewichte_chart, group_donuts, holdings_chart, rendite_chart, return_chart,
+    risk_contribution_chart, treffer_chart, upside_chart, verlauf_chart, wealth_chart,
 )
 
 _NEWEST = "(neueste)"
@@ -452,15 +453,9 @@ def _trigger_section(res_state: dict) -> None:
         })
 
 
-def _journal_button(res_state: dict, path: str) -> None:
-    jp = journal_path(path)
-    c1, c2 = st.columns([1, 3])
-    if c1.button("Lauf festhalten", icon=":material/bookmark_add:", width="stretch",
-                 help="Schreibt Ziel, Alpha, Kurs und fairen Wert je Titel ins Entscheidungsjournal (neben der Depot-Datei)."):
-        n = journal_append(jp, res_state["positions"], res_state["res"], res_state["p"])
-        st.toast(f"{n} Zeilen ins Journal: {jp.name}", icon="✅")
-    c2.caption(f"Entscheidungsjournal `{jp.name}`: Festgehaltene Läufe wertet der Reiter „Bestand“ gegen den ETF aus "
-               "(Live-Treffsicherheit des Depots). Am besten festhalten, wenn du Orders umsetzt.")
+def _journal_hinweis(path: str) -> None:
+    st.caption(f"Entscheidungsjournal `{journal_path(path).name}`: Jede Berechnung hält ihren Lauf automatisch fest "
+               "(pro Tag der letzte), ebenso nach_analyse.py. Der Reiter „Bestand“ wertet die Läufe gegen den ETF aus.")
 
 
 def _journal_section(res_state: dict, path: str) -> None:
@@ -474,7 +469,8 @@ def _journal_section(res_state: dict, path: str) -> None:
     except Exception as e:  # offline / Yahoo geändert
         st.warning(f"Journal: Kurse ab {start} nicht abrufbar ({e}).")
         return
-    a = journal_auswertung(j, kurse_eur_tr(roh, ber, waehrung))
+    kurse = kurse_eur_tr(roh, ber, waehrung)
+    a = journal_auswertung(j, kurse)
     if a.empty:
         return
     st.markdown(f"##### Entscheidungsjournal · {len(a)} festgehaltene Läufe")
@@ -486,6 +482,18 @@ def _journal_section(res_state: dict, path: str) -> None:
                 border=True)
     k[2].metric("Auswahl vs. ETF", _pct(erst["Auswahl vs. ETF"], True), "Aktienteil gegen gleichen ETF-Anteil",
                 delta_color="off", delta_arrow="off", border=True)
+    laeufe = sorted(a["Datum"].astype(str))
+    head, wahl = st.columns([3, 1], vertical_alignment="bottom")
+    head.markdown("##### Treffsicherheit je Titel: erwartet gegen tatsächlich")
+    datum = wahl.selectbox("Lauf vom", laeufe, index=0, key="pf_treffer_lauf",
+                           format_func=lambda d: f"{d[8:10]}.{d[5:7]}.{d[:4]}")
+    jt = journal_titel(j, kurse, datum)
+    if not jt.empty:
+        st.plotly_chart(treffer_chart(jt), width="stretch", config={"displayModeBar": False})
+        st.caption("Jeder Punkt ein Titel des gewählten Laufs: rechts = Modell erwartete Vorsprung, oben = lief seitdem "
+                   "besser als der ETF (kumuliert, nicht p. a.). Blau: Richtung getroffen, orange: verfehlt; groß = "
+                   "hohes Ist- oder Zielgewicht. Nach wenigen Wochen ist das vor allem Rauschen, die Punktwolke sollte "
+                   "sich über Monate nach rechts oben/links unten neigen.")
     st.dataframe(a.sort_values("Datum", ascending=False), hide_index=True, width="stretch",
                  column_config={c: st.column_config.NumberColumn(format="percent")
                                 for c in ["Ziel-Depot", "Ist-Depot", "ETF", "Auswahl vs. ETF"]}
@@ -675,7 +683,7 @@ def _bestand_tab(t: pd.DataFrame, positions: list[dict], cash: float, topf: floa
                "„Orders“). Termine und These aus der Research-Ablage (SOTP-Research: termine.csv, Firmen/<Ticker>.md).")
 
 
-def _entwicklung_tab(transaktionen: list[dict]) -> None:
+def _entwicklung_tab(transaktionen: list[dict], positions: list[dict]) -> None:
     """Depotverlauf aus dem Transaktionsbuch gegen dieselben Käufe im Weltmarkt-ETF; braucht keinen Optimierungslauf."""
     tx = [t for t in transaktionen if t.get("datum") and t.get("ticker")]
     if not tx:
@@ -687,6 +695,7 @@ def _entwicklung_tab(transaktionen: list[dict]) -> None:
         roh, ber = _roh_bereinigt(tickers, min(str(t["datum"]) for t in tx))
         kurse = kurse_je_stueck(roh, list(tickers))
         v = depot_verlauf(tx, kurse, ber[MARKET_TICKER])
+        werte, fluss = werte_je_titel(tx, kurse)
     except Exception as e:   # yfinance offline/geändert: Rest der Seite soll laufen
         st.info(f"Kursverlauf gerade nicht abrufbar ({type(e).__name__}). Später erneut versuchen.", icon=":material/cloud_off:")
         return
@@ -696,8 +705,8 @@ def _entwicklung_tab(transaktionen: list[dict]) -> None:
     fehlt = [t for t in tickers if t not in kurse or kurse[t].dropna().empty]
     if fehlt:
         st.warning("Ohne Kursverlauf (zählt als 0 € im Depot): " + ", ".join(fehlt), icon="⚠️")
-    z = v.iloc[-1]
-    k = st.columns(4)
+    z, gg = v.iloc[-1], geldgewichtet(v)
+    k = st.columns(5)
     k[0].metric("Ergebnis seit Start", _eur(z["Depot €"] - z["Netto investiert €"]),
                 f"auf {_eur(z['Netto investiert €'])} netto investiert", delta_color="off", delta_arrow="off", border=True,
                 help="Depotwert heute − (Käufe inkl. Gebühren − Verkaufserlöse − gebuchte Dividenden). Ohne Cash.")
@@ -705,22 +714,39 @@ def _entwicklung_tab(transaktionen: list[dict]) -> None:
                 f"ETF wäre {_eur(z['ETF gleiche Käufe €'])}", delta_color="off", delta_arrow="off", border=True,
                 help="Jeder Kauf und Verkauf zum selben Betrag am selben Tag im Weltmarkt-ETF (EUNL, thesaurierend). "
                      "Positiv = die Auswahl hat in € mehr gebracht als die Messlatte.")
-    k[2].metric("Rendite zeitgewichtet", _pct(z["Depot %"], True), f"ETF {_pct(z['ETF %'], True)}",
+    k[2].metric("Rendite geldgewichtet", _pct(gg["Depot"], True), f"ETF {_pct(gg['ETF'], True)}",
                 delta_color="off", delta_arrow="off", border=True,
-                help="Kumuliert seit dem ersten Kauf, unabhängig davon, wann wie viel Geld floss (Modified Dietz je "
-                     "Tag). Bewusst nicht p. a.: wenige Monate hochgerechnet täuschen.")
-    k[3].metric("Größter Rückgang", _pct(v["Rückgang vom Hoch"].min()), "vom bisherigen Hoch", delta_color="off",
+                help="Ergebnis € / im Schnitt gebundenes Kapital (Modified Dietz über den ganzen Zeitraum): Was dein "
+                     "Geld gebracht hat. Jede Phase wiegt so viel, wie Geld drinsteckte. Bewusst nicht p. a.")
+    k[3].metric("Rendite zeitgewichtet (TWR)", _pct(z["Depot %"], True), f"ETF {_pct(z['ETF %'], True)}",
+                delta_color="off", delta_arrow="off", border=True,
+                help="Kumuliert seit dem ersten Kauf, jeder Tag gleich gewichtet, egal wie viel Geld drin war "
+                     "(Modified Dietz je Tag, verkettet): misst die Auswahl unabhängig von Zeitpunkt und Höhe der "
+                     "Einzahlungen. Der kleine Anfangsbestand wiegt so viel wie der heutige. Bewusst nicht p. a.")
+    k[4].metric("Größter Rückgang", _pct(v["Rückgang vom Hoch"].min()), "vom bisherigen Hoch", delta_color="off",
                 delta_arrow="off", border=True, help="Tiefster Stand der zeitgewichteten Rendite unter ihrem Hoch davor.")
     st.markdown(f"##### Depotwert gegen dieselben Käufe im ETF · seit {v.index[0]:%d.%m.%Y}")
     st.plotly_chart(verlauf_chart(v), width="stretch", config={"displayModeBar": False})
     st.caption("Nur der Aktienteil: Cash hat keine Historie im Depot. Grau gestrichelt: Was dasselbe Geld zu denselben "
                "Tagen im Weltmarkt-ETF wert wäre. Hellgraue Stufen: Netto investiert (Käufe − Verkäufe).")
-    st.markdown("##### Rendite seit Start und Rückgang vom Hoch")
+    st.markdown("##### Rendite zeitgewichtet seit Start und Rückgang vom Hoch")
     st.plotly_chart(rendite_chart(v), width="stretch", config={"displayModeBar": False})
     st.caption("Zeitgewichtet: Jeder Tag zählt gleich, egal wie groß das Depot war (der kleine Anfangsbestand wiegt so "
                "viel wie der heutige). Kurse: Yahoo-Schlusskurse in EUR (US-Titel US-Schluss ÷ EURUSD), ohne "
                "Dividenden; gebuchte Dividenden zählen als Rückfluss. Heute kann um den Abstand zum Trade-Republic-Kurs "
                "vom Reiter „Bestand“ abweichen.")
+    namen = {p["ticker"]: p["firma"] for p in positions}
+    b = beitrag_je_titel(werte, fluss)
+    st.markdown(f"##### Wer hat das Ergebnis gemacht? · {_eur(float(b.sum()))}")
+    st.plotly_chart(beitrag_chart(b, namen), width="stretch", config={"displayModeBar": False})
+    st.caption("Ergebnis je Titel seit dem ersten Kauf in €: Wert heute − Käufe + Verkaufserlöse (+ gebuchte "
+               "Dividenden), auch für verkaufte Titel. Blau Gewinn, orange Verlust, grau die Summe = Ergebnis oben.")
+    w = gewichte_verlauf(werte, {p["ticker"]: p.get("gruppe") or "" for p in positions})
+    if not w.empty:
+        st.markdown("##### Gewicht je Gruppe im Zeitverlauf")
+        st.plotly_chart(gewichte_chart(w), width="stretch", config={"displayModeBar": False})
+        st.caption("Anteil jeder Gruppe am Aktiendepot (ohne Cash) an jedem Handelstag, Farben wie die Gruppen-Donuts. "
+                   "Sprünge = Käufe/Verkäufe, schleichende Verschiebung = Kursbewegung.")
 
 
 def render_portfolio(container) -> None:
@@ -773,7 +799,7 @@ def render_portfolio(container) -> None:
                 _controls_and_kpis(tabs, positions, cash, folder, topf, transaktionen, etf_stueck, vals, files,
                                    title_slot, path)
         with tabs[1]:   # zuletzt: der Kursabruf (bis ~1 Min. bei wackligem Netz) soll Kopf und Depot nicht aufhalten
-            _entwicklung_tab(transaktionen)
+            _entwicklung_tab(transaktionen, positions)
 
 
 def _controls_and_kpis(tabs, positions, cash, folder, topf, transaktionen, etf_stueck, vals, files, title_slot,
@@ -818,6 +844,10 @@ def _controls_and_kpis(tabs, positions, cash, folder, topf, transaktionen, etf_s
             status.update(label=f"Berechnet · Kurse von {kurse_zeit:%H:%M}", state="complete", expanded=False)
         st.session_state.pf_result = res_state = {"sig": sig, "res": res, "ages": ages, "p": p, "kurse_zeit": kurse_zeit,
                                                   "positions": positions, "valuations": valuations}
+        try:   # Journal automatisch (Nutzerentscheid 04.12.2026); ein Lauf vom selben Tag wird ersetzt
+            journal_append(journal_path(path), positions, res, p)
+        except OSError as e:
+            st.warning(f"Journal nicht geschrieben: {e}", icon="⚠️")
         stale = False
 
     # Statuszeile erst nach dem Rechnen füllen: Reiter/Aufklappen lösen keinen neuen Lauf aus, sonst fehlte sie
@@ -855,7 +885,7 @@ def _controls_and_kpis(tabs, positions, cash, folder, topf, transaktionen, etf_s
     with tabs[2]:
         _orders_tab(t, res.steuer)
         st.divider()
-        _journal_button(res_state, path)
+        _journal_hinweis(path)
         _trigger_section(res_state)
     with tabs[0]:
         datenstand = {q["firma"]: v.get("bilanzstichtag") or v.get("stichtag", "")

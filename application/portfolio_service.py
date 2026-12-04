@@ -730,7 +730,9 @@ def journal_path(depot_path: str | Path) -> Path:
 
 
 def journal_append(path: str | Path, positions: list[dict], res: Result, p: Params, today: date | None = None) -> int:
-    """Hängt je Titel des Laufs eine Zeile an das Journal (Semikolon-CSV) an. Rückgabe: Anzahl Zeilen."""
+    """Schreibt je Titel des Laufs eine Zeile ins Journal (Semikolon-CSV); ein Lauf vom selben Tag wird ersetzt
+    (die Auswertung zählt ohnehin nur den letzten je Tag, so wächst die Datei bei automatischem Festhalten nicht).
+    Rückgabe: Anzahl Zeilen des Laufs."""
     today = today or date.today()
     tick = {pos["firma"]: pos["ticker"] for pos in positions}
     t = res.table[res.table["Firma"].isin(tick)]
@@ -740,7 +742,10 @@ def journal_append(path: str | Path, positions: list[dict], res: Result, p: Para
         "ist_w": t["Ist-Gewicht"], "ziel_w": t["Ziel-Gewicht"], "order_eur": t["Order €"], "etf_kurs": res.etf_kurs,
         "kappa": p.kappa, "k": p.k_vorsprung, "band": p.band_abbau, "gebuehr": p.gebuehr_eur})[JOURNAL_COLS]
     path = Path(path)
-    new.to_csv(path, sep=";", index=False, mode="a", header=not path.exists(), encoding="utf-8")
+    alt = load_journal(path)
+    alt = alt[alt["datum"].astype(str) != today.isoformat()]
+    pd.concat([alt, new] if not alt.empty else [new], ignore_index=True).to_csv(path, sep=";", index=False,
+                                                                                 encoding="utf-8")
     return len(new)
 
 
@@ -781,6 +786,21 @@ def kurse_eur_tr(roh: pd.DataFrame, bereinigt: pd.DataFrame, waehrung: dict[str,
     if MARKET_TICKER in bereinigt:
         out["ETF"] = bereinigt[MARKET_TICKER]
     return pd.DataFrame(out)
+
+
+def journal_titel(journal: pd.DataFrame, kurse: pd.DataFrame, datum: str) -> pd.DataFrame:
+    """Je Titel eines festgehaltenen Laufs: erwarteter Vorsprung p. a. gegen die tatsächliche Überrendite zum ETF seit
+    dem Lauftag (kumuliert, nicht p. a.) – Grundlage des Treffsicherheits-Diagramms. *kurse* wie journal_auswertung."""
+    g = journal[journal["datum"].astype(str) == str(datum)].drop_duplicates("firma", keep="last")
+    tag = pd.Timestamp(str(datum))
+    if g.empty or kurse.empty or "ETF" not in kurse or tag < kurse.index[0]:
+        return pd.DataFrame()
+    damals, jetzt = kurse.loc[:tag].ffill().iloc[-1], kurse.ffill().iloc[-1]
+    g = g[g["ticker"].isin(kurse.columns) & g["ticker"].map(lambda t: np.isfinite(damals.get(t, np.nan)))]
+    r_etf = float(jetzt["ETF"] / damals["ETF"] - 1)
+    return pd.DataFrame({"Firma": g["firma"].to_numpy(), "Vorsprung p. a.": g["vorsprung_pa"].to_numpy(),
+                         "Überrendite": (jetzt[g["ticker"]] / damals[g["ticker"]]).to_numpy() - 1 - r_etf,
+                         "Ist-Gewicht": g["ist_w"].to_numpy(), "Ziel-Gewicht": g["ziel_w"].to_numpy()})
 
 
 def journal_auswertung(journal: pd.DataFrame, kurse: pd.DataFrame, today: date | None = None) -> pd.DataFrame:

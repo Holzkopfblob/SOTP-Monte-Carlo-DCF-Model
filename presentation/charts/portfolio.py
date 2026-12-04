@@ -329,3 +329,63 @@ def rendite_chart(v: pd.DataFrame) -> go.Figure:
     fig.update_yaxes(tickformat="+.0%", row=1, col=1, title="seit Start")
     fig.update_yaxes(tickformat=".0%", row=2, col=1, title="vom Hoch")
     return _layout(fig, 440)
+
+
+def beitrag_chart(b: pd.Series, namen: dict[str, str]) -> go.Figure:
+    """Wasserfall (waagrecht): Ergebnis € je Titel seit Start, größter Gewinn oben, Verluste unten, Summe als letzter
+    Balken = Ergebnis des Depots. Blau Gewinn, orange Verlust; verkaufte Titel zählen mit."""
+    summe = float(b.sum())
+    b = b[b.abs() >= 0.5].sort_values(ascending=False)   # Titel unter 0,5 € fallen weg, zählen aber in der Summe
+    y = [_short(namen.get(t, t)) for t in b.index]
+    fig = go.Figure(go.Waterfall(
+        orientation="h", y=[*y, "Summe"], x=[*b.to_numpy(), summe],   # Summe absolut: inkl. Kleinstbeträge
+        measure=["relative"] * len(b) + ["absolute"],
+        increasing=dict(marker=dict(color=POS)), decreasing=dict(marker=dict(color=NEG)),
+        totals=dict(marker=dict(color=MUTED)), connector=dict(line=dict(color=GRID, width=1)),
+        text=[f"{num(v, 0, signed=True)} €" for v in b] + [f"{num(summe, 0, signed=True)} €"],
+        textposition="outside", cliponaxis=False, textfont=dict(color=MUTED, size=12),
+        hovertemplate="%{y}: %{x:+,.0f} €<extra></extra>"))
+    fig.update_layout(showlegend=False)
+    lo, hi = float(min(0.0, b.cumsum().min(), summe)), float(max(0.0, b.cumsum().max(), summe))
+    pad = 0.25 * max(hi - lo, 1.0)
+    fig.update_xaxes(tickformat=",.0f", ticksuffix=" €", range=[lo - pad, hi + pad], title="Ergebnis seit Start (€)")
+    fig.update_yaxes(autorange="reversed")         # größter Gewinn oben, Summe unten
+    return _layout(fig, max(280, 24 * (len(y) + 1) + 90))
+
+
+def gewichte_chart(w: pd.DataFrame) -> go.Figure:
+    """Gestapelte Flächen: Anteil je Gruppe am Aktiendepot im Zeitverlauf (Farben wie die Gruppen-Donuts)."""
+    order = [x for x in GROUP_COLORS if x in w.columns] + sorted(x for x in w.columns if x not in GROUP_COLORS)
+    others = [x for x in order if x not in GROUP_COLORS]
+    fig = go.Figure()
+    for g in order:
+        fig.add_scatter(x=w.index, y=w[g], name=g, mode="lines", stackgroup="eins", line=dict(width=0.5, color="white"),
+                        fillcolor=_group_color(g, others), hovertemplate=g + " %{y:.1%}<extra></extra>")
+    fig.update_layout(hovermode="x unified", legend=dict(orientation="h", y=-0.12, x=0))
+    fig.update_yaxes(tickformat=".0%", range=[0, 1])
+    return _layout(fig, 400)
+
+
+def treffer_chart(jt: pd.DataFrame) -> go.Figure:
+    """Treffsicherheit: erwarteter Vorsprung p. a. (x) gegen tatsächliche Überrendite zum ETF seit dem Lauf (y).
+    Punktgröße = Ziel-Gewicht (gehaltene/gewünschte Titel fallen auf), Farbe = Quadrant: blau Richtung getroffen
+    (beide gleiches Vorzeichen), orange verfehlt."""
+    d = jt.dropna(subset=["Vorsprung p. a.", "Überrendite"])
+    treffer = np.sign(d["Vorsprung p. a."]) == np.sign(d["Überrendite"])
+    groesse = 8 + 40 * np.sqrt(np.maximum(d["Ziel-Gewicht"].to_numpy(), d["Ist-Gewicht"].to_numpy()) / 0.35)
+    fig = go.Figure()
+    for mask, color, label in ((treffer, POS, "Richtung getroffen"), (~treffer, NEG, "Richtung verfehlt")):
+        s = d[mask]
+        fig.add_scatter(x=s["Vorsprung p. a."], y=s["Überrendite"], mode="markers", name=label,
+                        marker=dict(color=hex_to_rgba(color, 0.75), size=groesse[mask.to_numpy()],
+                                    line=dict(color="white", width=1)),
+                        text=[_short(f) for f in s["Firma"]],
+                        customdata=np.column_stack([s["Ist-Gewicht"], s["Ziel-Gewicht"]]),
+                        hovertemplate="%{text}<br>erwartet %{x:+.1%} p. a. · tatsächlich %{y:+.1%} zum ETF<br>"
+                                      "Ist %{customdata[0]:.1%} · Ziel %{customdata[1]:.1%}<extra></extra>")
+    fig.add_hline(y=0, line=dict(color=ZERO, width=1))
+    fig.add_vline(x=0, line=dict(color=ZERO, width=1))
+    fig.update_layout(legend=dict(orientation="h", y=1.08, x=0))
+    fig.update_xaxes(tickformat="+.0%", title="Erwarteter Vorsprung p. a. (Modell zum Lauf)")
+    fig.update_yaxes(tickformat="+.0%", title="Tatsächlich gegen ETF seit dem Lauf")
+    return _layout(fig, 440)
