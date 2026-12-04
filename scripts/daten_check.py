@@ -15,7 +15,7 @@ from datetime import date
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from application.portfolio_service import SUPPORTED_CCY, find_valuations  # noqa: E402
+from application.portfolio_service import STALE_DAYS, SUPPORTED_CCY, find_valuations  # noqa: E402
 from domain.base_rates import SEKTOREN  # noqa: E402
 from infrastructure import paths  # noqa: E402
 from infrastructure.market_data import DE_LISTING  # noqa: E402
@@ -80,9 +80,10 @@ def check(depot_path: Path, today: date | None = None) -> tuple[list[str], list[
         if (p.get("stueck") or 0) > 0 and p.get("einstand_eur") is None:
             hinweis.append(f"Depot {t}: Bestand ohne Einstandskurs")
         try:
-            alter = (today - date.fromisoformat(m.get("stichtag", ""))).days
-            if alter > 100:
-                hinweis.append(f"Depot {t}: Bewertung {alter} Tage alt ({m['stichtag']})")
+            stand = m.get("bilanzstichtag") or m.get("stichtag", "")   # Datenstand, nicht Rechendatum
+            alter = (today - date.fromisoformat(stand)).days
+            if alter > STALE_DAYS:
+                hinweis.append(f"Depot {t}: Datenstand der Bewertung {alter} Tage alt ({stand})")
         except ValueError:
             fehler.append(f"Depot {t}: Stichtag fehlt/ungültig in {f.name}")
 

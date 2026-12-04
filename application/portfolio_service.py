@@ -37,7 +37,7 @@ from infrastructure.market_data import ADR_VERHAELTNIS, FX, to_eur
 
 SUPPORTED_CCY = {"EUR", *FX}  # weitere Währung = FX-Paar in market_data.FX + Zins in Params.rf_ccy
 REPRO_TOL = 0.005               # Neulauf-P50 darf 0,5 % vom gespeicherten abweichen
-STALE_DAYS = 30
+STALE_DAYS = 270               # Datenstand (Bilanzstichtag): Halbjahresberichter 30.06. → Jahreszahlen im März ≈ 260 Tage
 
 
 def load_depot(path: str | Path) -> dict:
@@ -507,10 +507,11 @@ def rebalance(positions: list[dict], valuations: list[dict], closes: pd.DataFram
         if val["kurs_recherche"] and not 0.5 < px / val["kurs_recherche"] < 2:
             warnings.append(f"{name}: Kurs {px:.2f} passt nicht zum Recherchekurs "
                             f"{val['kurs_recherche']:.2f} – Ticker/Währung prüfen.")
-        try:
-            age = (today - date.fromisoformat(val["stichtag"])).days
+        try:   # Datenstand, nicht Rechendatum: Massen-Neubewertungen setzen stichtag neu (Blume-Lauf 02.12.2026)
+            stand = val.get("bilanzstichtag") or val["stichtag"]
+            age = (today - date.fromisoformat(stand)).days
             if age > STALE_DAYS:
-                warnings.append(f"{name}: Bewertung ist {age} Tage alt.")
+                warnings.append(f"{name}: Datenstand der Bewertung ist {age} Tage alt ({stand}).")
         except ValueError:
             warnings.append(f"{name}: Stichtag fehlt.")
 

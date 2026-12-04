@@ -545,8 +545,9 @@ def _valuations_table(t: pd.DataFrame, ages: dict) -> None:
             "Kurs €": st.column_config.NumberColumn(format="euro"),
             "Wert P50 €": _b("fair", "euro"),
             "Upside P50": _b("potenzial"),
-            "Alter (Tage)": st.column_config.NumberColumn("Bewertet vor (Tagen)", format="%d",
-                                                          help="Rechendatum der Bewertung; Datenstand siehe Bestand."),
+            "Alter (Tage)": st.column_config.NumberColumn("Datenstand vor (Tagen)", format="%d",
+                                                          help="Tage seit dem Bilanzstichtag der Bewertung (nicht seit "
+                                                               "dem Rechendatum; Massen-Neubewertungen setzen das neu)."),
             "EV/EBITDA": st.column_config.NumberColumn("EV/EBITDA (Markt)", format="localized"),
             "Faktor ×": st.column_config.NumberColumn("Value-Korrektur", format="localized",
                                                       help="Multiplikator auf den Modellwert (Regler s)."),
@@ -749,7 +750,7 @@ def _controls_and_kpis(tabs, positions, cash, folder, topf, transaktionen, etf_s
                     valuations = [_simulate(str(f), f.stat().st_mtime) for f in paths]
                 for pos, val in zip(positions, valuations):
                     try:
-                        ages[pos["firma"]] = (date.today() - date.fromisoformat(val["stichtag"])).days
+                        ages[pos["firma"]] = (date.today() - date.fromisoformat(val.get("bilanzstichtag") or val["stichtag"])).days
                     except ValueError:
                         ages[pos["firma"]] = None
                 st.write("2 · Kurse laden (Yahoo) …")

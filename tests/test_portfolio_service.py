@@ -315,3 +315,13 @@ def test_kaufsteuer_mindert_den_vorsprung():
     d = ohne.loc["C", "Vorsprung p. a."] - mit.loc["C", "Vorsprung p. a."]
     assert d == pytest.approx(1 - 0.996 ** (1 / p.horizon_years), rel=0.05)
     assert mit.loc["B", "Vorsprung p. a."] == pytest.approx(ohne.loc["B", "Vorsprung p. a."])   # nur C betroffen
+
+
+def test_stale_warning_uses_data_date_not_computation_date():
+    """Massen-Neubewertung setzt stichtag neu: alter Bilanzstichtag muss trotzdem warnen, frischer nicht."""
+    positions, valuations, closes = _setup()
+    valuations[0]["bilanzstichtag"] = "2025-12-31"   # stichtag 2026-11-10 (frisch gerechnet), Daten > 270 Tage alt
+    valuations[1]["bilanzstichtag"] = "2026-09-30"
+    res = rebalance(positions, valuations, closes, cash_eur=1100.0, p=Params(), today=date(2026, 11, 14))
+    alt = [w for w in res.warnings if "Datenstand" in w]
+    assert len(alt) == 1 and alt[0].startswith("A:") and "2025-12-31" in alt[0]
