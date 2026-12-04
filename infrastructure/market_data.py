@@ -52,6 +52,7 @@ DE_LISTING = {"GOOGL": "ABEA.DE", "VZ": "BAC.DE", "CHKP": "CPW.F", "NVDA": "NVD.
               "RTX": "5UR.DE", "LMT": "LOM.DE", "GD": "GDX.DE", "MMM": "MMM.DE", "ETN": "3EC.DE", "DE": "DCO.DE",
               "CAT": "CAT1.DE", "MRK": "6MK.DE", "PFE": "PFE.DE", "ABBV": "4AB.DE", "ABT": "ABL.DE", "TMO": "TN8.DE",
               "DHR": "DAP.DE", "CVS": "CVS.DE", "AZN": "ZEG.F", "NVO": "NOV.DE",
+              "CRM": "FOO.DE",  # geprüft 03.12.2026: Xetra 177,76 € vs. 192,37 $ / 1,09 (+0,7 %)
               # je Aktie (Verhältnis unten), geprüft 02.12.2026 gegen ADR/FX/Verhältnis (±1,5 %); BHP ohne deutsches Listing
               "SHEL": "R6C0.DE", "BP": "BPE5.DE"}
 
