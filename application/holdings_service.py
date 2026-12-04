@@ -194,3 +194,70 @@ def holdings(table: pd.DataFrame, positions: list[dict], cash_eur: float, today:
               "ohne_einstand": held.loc[~known, "Firma"].tolist(),
               "alpha_gewichtet": float(np.nansum(held["Alpha p. a."] * held["Wert €"]) / wert) if wert else np.nan}
     return held, new.reset_index(drop=True), totals
+
+
+def waehrung_aus_ticker(ticker: str) -> str:
+    """Handelswährung am Yahoo-Ticker: ohne Endung US-Dollar, .T Yen, sonst Euro (alle Depotplätze sind EUR-Börsen)."""
+    return "USD" if "." not in ticker else "JPY" if ticker.endswith(".T") else "EUR"
+
+
+def kurse_je_stueck(roh: pd.DataFrame, tickers: list[str]) -> pd.DataFrame:
+    """Rohe Schlusskurse (ohne Dividende) in EUR je Trade-Republic-Stück: ADR mit Verhältnis ÷ r (SHEL-ADR = 2 Aktien)."""
+    from infrastructure.market_data import ADR_VERHAELTNIS, to_eur
+    return pd.DataFrame({t: to_eur(roh, t, waehrung_aus_ticker(t)) / ADR_VERHAELTNIS.get(t, 1)
+                         for t in tickers if t in roh})
+
+
+def _fluss(t: dict) -> float:
+    """Geld ins Aktiendepot (+) bzw. heraus (−) je Transaktion, mit denselben Beträgen wie domain.ledger.book."""
+    f = lambda k: float(t.get(k) or 0.0)
+    typ = str(t.get("typ") or "").lower()
+    if typ == "kauf":
+        return f("stueck") * f("kurs_eur") + f("gebuehr_eur") + f("steuer_eur")
+    if typ == "verkauf":
+        return -(f("stueck") * f("kurs_eur") - f("gebuehr_eur") - f("steuer_eur"))
+    if typ == "dividende":
+        return -f("betrag_eur")
+    return f("betrag_eur") if typ == "gebuehr" else 0.0
+
+
+def depot_verlauf(transaktionen: list[dict], kurse: pd.DataFrame, etf: pd.Series) -> pd.DataFrame:
+    """Täglicher Verlauf des Aktiendepots aus dem Transaktionsbuch (Cash bleibt außen vor: seine Historie fehlt).
+    kurse: EUR je Stück (kurse_je_stueck), etf: Weltmarkt-ETF in EUR (thesaurierend). Spalten:
+    Depot €, Netto investiert € (Käufe − Erlöse − Dividenden), ETF gleiche Käufe € (dieselben Beträge an denselben Tagen
+    in den ETF), Depot % / ETF % (zeitgewichtet, kumuliert) und Rückgang vom Hoch.
+    Zeitgewichtet je Tag nach Modified Dietz: r_t = (V_t − V_{t−1} − F_t) / (V_{t−1} + F_t / 2). Der Zähler ist der
+    exakte Tagesgewinn in € (Ausführungskurs, Gebühren), der Nenner zählt den Fluss halb, weil er irgendwann am Tag
+    floss. Käufe am Hoch verzerren so kaum (geldgewichtet täten sie es).
+    ponytail: Tage ohne Kurs nehmen den letzten (sonst den nächsten) Kurs; Transaktion am Nicht-Handelstag zählt am
+    nächsten Handelstag. Genauer erst mit Intraday-Kursen."""
+    tx = [t for t in transaktionen if t.get("datum")]
+    if not tx or kurse.empty:
+        return pd.DataFrame()
+    start = pd.Timestamp(min(str(t["datum"]) for t in tx))
+    idx = kurse.index[kurse.index >= start]
+    if idx.empty:
+        return pd.DataFrame()
+    tage = lambda d: idx[min(idx.searchsorted(pd.Timestamp(str(d))), len(idx) - 1)]
+    stueck = pd.DataFrame(0.0, index=idx, columns=kurse.columns)
+    fluss = pd.Series(0.0, index=idx)
+    for t in tx:
+        tag, typ = tage(t["datum"]), str(t.get("typ") or "").lower()
+        fluss[tag] += _fluss(t)
+        if typ in ("kauf", "verkauf") and t["ticker"] in stueck:
+            stueck.loc[tag, t["ticker"]] += (1 if typ == "kauf" else -1) * float(t.get("stueck") or 0.0)
+    stueck = stueck.cumsum().clip(lower=0.0)
+    px = kurse.loc[idx].ffill().bfill()
+    wert = (stueck * px).sum(axis=1)
+    vorher = wert.shift(1, fill_value=0.0)
+    basis = vorher + fluss / 2
+    r = np.where(basis > 1e-9, (wert - vorher - fluss) / basis.where(basis > 1e-9, 1.0), 0.0)
+    depot_idx = pd.Series(np.cumprod(1 + r), index=idx)
+    e = etf.reindex(idx).ffill().bfill()
+    out = pd.DataFrame({
+        "Depot €": wert, "Netto investiert €": fluss.cumsum(),
+        "ETF gleiche Käufe €": (fluss / e).cumsum() * e,
+        "Depot %": depot_idx - 1, "ETF %": e / e.iloc[0] - 1,
+        "Rückgang vom Hoch": depot_idx / depot_idx.cummax() - 1,
+    })
+    return out

@@ -289,3 +289,43 @@ def corr_heatmap(corr: pd.DataFrame, t: pd.DataFrame | None = None, alle: bool =
     fig.update_yaxes(autorange="reversed", showgrid=False)
     fig.update_xaxes(showgrid=False, tickangle=-40)
     return _layout(fig, max(380, 20 * len(short) + 160))
+
+
+ETF_FARBE = COLORS["neutral"]   # Messlatte: grau gestrichelt, das Depot bleibt die eine Akzentfarbe
+
+
+def verlauf_chart(v: pd.DataFrame) -> go.Figure:
+    """Entwicklung in €: Depotwert (blau) gegen dieselben Käufe/Verkäufe im Weltmarkt-ETF (grau gestrichelt);
+    netto investiert als feine Stufenlinie. Abstand Depot − ETF = Vorsprung der Auswahl in €."""
+    fig = go.Figure()
+    fig.add_scatter(x=v.index, y=v["Netto investiert €"], name="Netto investiert", mode="lines",
+                    line=dict(color=ZERO, width=1.5, shape="hv"),
+                    hovertemplate="Netto investiert %{y:,.0f} €<extra></extra>")
+    fig.add_scatter(x=v.index, y=v["ETF gleiche Käufe €"], name="ETF bei gleichen Käufen", mode="lines",
+                    line=dict(color=ETF_FARBE, width=2, dash="dash"),
+                    hovertemplate="ETF bei gleichen Käufen %{y:,.0f} €<extra></extra>")
+    fig.add_scatter(x=v.index, y=v["Depot €"], name="Depot (Aktien)", mode="lines", line=dict(color=POS, width=2.5),
+                    customdata=v["Depot €"] - v["ETF gleiche Käufe €"],
+                    hovertemplate="Depot %{y:,.0f} € (%{customdata:+,.0f} € zum ETF)<extra></extra>")
+    fig.update_layout(hovermode="x unified", legend=dict(orientation="h", y=1.08, x=0))
+    fig.update_yaxes(tickformat=",.0f", ticksuffix=" €", rangemode="tozero")
+    return _layout(fig, 380)
+
+
+def rendite_chart(v: pd.DataFrame) -> go.Figure:
+    """Zeitgewichtete Rendite seit dem ersten Kauf (oben, Depot blau, ETF grau gestrichelt) und Rückgang des Depots vom
+    bisherigen Hoch (unten, orange Fläche). Unabhängig davon, wann wie viel Geld floss."""
+    from plotly.subplots import make_subplots
+    fig = make_subplots(rows=2, cols=1, shared_xaxes=True, row_heights=[0.7, 0.3], vertical_spacing=0.06)
+    fig.add_scatter(x=v.index, y=v["ETF %"], name="ETF", mode="lines", line=dict(color=ETF_FARBE, width=2, dash="dash"),
+                    hovertemplate="ETF %{y:+.1%}<extra></extra>", row=1, col=1)
+    fig.add_scatter(x=v.index, y=v["Depot %"], name="Depot", mode="lines", line=dict(color=POS, width=2.5),
+                    hovertemplate="Depot %{y:+.1%}<extra></extra>", row=1, col=1)
+    fig.add_scatter(x=v.index, y=v["Rückgang vom Hoch"], name="Rückgang vom Hoch", mode="lines", fill="tozeroy",
+                    line=dict(color=NEG, width=1), fillcolor=hex_to_rgba(NEG, 0.25),
+                    hovertemplate="Rückgang vom Hoch %{y:.1%}<extra></extra>", row=2, col=1)
+    fig.add_hline(y=0, line=dict(color=ZERO, width=1), row=1, col=1)
+    fig.update_layout(hovermode="x unified", legend=dict(orientation="h", y=1.08, x=0))
+    fig.update_yaxes(tickformat="+.0%", row=1, col=1, title="seit Start")
+    fig.update_yaxes(tickformat=".0%", row=2, col=1, title="vom Hoch")
+    return _layout(fig, 440)

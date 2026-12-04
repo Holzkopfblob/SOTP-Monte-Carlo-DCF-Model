@@ -141,11 +141,15 @@ def test_seite_trigger_journal_stress_ende_zu_ende(tmp_path, monkeypatch):
     depot.write_text(json.dumps({"bewertungen_ordner": str(bew), "cash_eur": 1100.0, "positionen": [
         {"firma": f, "ticker": f, "stueck": s, "datei": "", "einstand_eur": None, "kaufdatum": "", "gruppe": "",
          "sektor": "Telko"}
-        for f, s in (("A", 9.0), ("B", 0.0), ("C", 0.0))]}))
+        for f, s in (("A", 9.0), ("B", 0.0), ("C", 0.0))],
+        "transaktionen": [{"datum": "2026-11-03", "ticker": "A", "typ": "kauf", "stueck": 9.0, "kurs_eur": 100.0,
+                           "betrag_eur": None, "steuer_eur": None, "notiz": ""}]}))
     monkeypatch.setenv("SOTP_DEPOT", str(depot))
     _fake_irr(monkeypatch, {})
     at = AppTest.from_function(_seite, default_timeout=120)
     at.run()
+    assert not at.exception, at.exception
+    assert any(m.label == "Gegen ETF bei gleichen Käufen" for m in at.metric)       # Reiter Entwicklung ohne Lauf
     next(b for b in at.button if "Zielgewichte" in b.label).click()
     at.run()
     assert not at.exception, at.exception

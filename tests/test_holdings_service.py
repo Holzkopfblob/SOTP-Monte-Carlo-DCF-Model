@@ -86,3 +86,28 @@ def test_bestand_mit_transaktionsbuch_und_geschlossener_position(tmp_path):
     assert tot["realisiert"] == pytest.approx(2 * 60 - 1 - 101) and tot["dividenden"] == 3.0
     c = closed_positions(pos, tx)
     assert list(c["Firma"]) == ["Zeta"] and c.loc[0, "Ergebnis €"] == pytest.approx(18.0)
+
+
+def test_depot_verlauf_zeitgewichtet_und_etf_schatten():
+    """Kauf 10 × 100 (+1 € Gebühr), Kurs 110, Zukauf 10 × 110 am Hoch, Kurs fällt auf 99, alles verkauft zu 99.
+    Modified Dietz je Tag: exakter €-Gewinn / (Vortageswert + halber Fluss)."""
+    from application.holdings_service import depot_verlauf, kurse_je_stueck
+    idx = pd.bdate_range("2026-11-02", periods=4)                    # Mo–Do
+    kurse = pd.DataFrame({"A": [100.0, 110.0, 99.0, 99.0]}, index=idx)
+    etf = pd.Series([50.0, 55.0, 55.0, 55.0], index=idx)
+    tx = [{"datum": "2026-11-01", "ticker": "A", "typ": "kauf", "stueck": 10, "kurs_eur": 100.0, "gebuehr_eur": 1.0},
+          {"datum": "2026-11-03", "ticker": "A", "typ": "kauf", "stueck": 10, "kurs_eur": 110.0},   # So ⇒ Mo zählt
+          {"datum": "2026-11-05", "ticker": "A", "typ": "verkauf", "stueck": 20, "kurs_eur": 99.0}]
+    v = depot_verlauf(tx, kurse, etf)
+    assert list(v["Depot €"]) == pytest.approx([1000.0, 2200.0, 1980.0, 0.0])
+    assert v["Netto investiert €"].iloc[-1] == pytest.approx(1001.0 + 1100.0 - 1980.0)      # = Verlust 121 €
+    r = [-1 / 500.5, 100 / (1000 + 550), -220 / 2200, 0.0]          # Gewinn €: −1 (Gebühr), +100, −220, 0
+    assert v["Depot %"].iloc[-1] == pytest.approx(np.prod([1 + x for x in r]) - 1)
+    assert v["Rückgang vom Hoch"].min() == pytest.approx(-0.1)
+    # ETF-Schatten: 1001 € zu 50 + 1100 € zu 55 = 40,02 Anteile, Verkauf 1980 € zu 55 = 36 ⇒ 4,02 × 55
+    assert v["ETF gleiche Käufe €"].iloc[-1] == pytest.approx((1001 / 50 + 1100 / 55 - 1980 / 55) * 55)
+    assert v["ETF %"].iloc[-1] == pytest.approx(0.1)
+    # ADR: SHEL in USD, 2 Aktien je ADR ⇒ € je Stück = Kurs / EURUSD / 2
+    roh = pd.DataFrame({"SHEL": [70.0], "SAP.DE": [200.0], "EURUSD=X": [1.4]})
+    k = kurse_je_stueck(roh, ["SHEL", "SAP.DE", "FEHLT"])
+    assert list(k.columns) == ["SHEL", "SAP.DE"] and k["SHEL"].iloc[0] == pytest.approx(25.0)

@@ -23,19 +23,22 @@ from application.portfolio_service import (
     rebalance, save_depot, simulate_valuation,
 )
 from domain.base_rates import SEKTOREN
+from domain.beta import MARKET_TICKER
 from application.labor import labor_parameter
 from infrastructure.market_data import (
     fetch_bund_3y, fetch_closes, fetch_damodaran_erp, fetch_jgb_3y, fetch_roh_bereinigt, fetch_treasury_3y,
 )
-from application.holdings_service import ALT_TAGE, QUARTAL_TAGE, closed_positions, holdings, work_queue
+from application.holdings_service import (
+    ALT_TAGE, QUARTAL_TAGE, closed_positions, depot_verlauf, holdings, kurse_je_stueck, work_queue,
+)
 from domain.ledger import TYPEN, apply_to_positions
 from infrastructure import paths
 from presentation.explanations import BEGRIFFE
 from presentation.format import eur, num, pct, short_name
 from presentation.layout.base import page_header
 from presentation.charts.portfolio import (
-    ZAHLEN_BIS, corr_heatmap, dumbbell_chart, group_donuts, holdings_chart, return_chart, risk_contribution_chart, upside_chart,
-    wealth_chart,
+    ZAHLEN_BIS, corr_heatmap, dumbbell_chart, group_donuts, holdings_chart, rendite_chart, return_chart, risk_contribution_chart,
+    upside_chart, verlauf_chart, wealth_chart,
 )
 
 _NEWEST = "(neueste)"
@@ -672,6 +675,54 @@ def _bestand_tab(t: pd.DataFrame, positions: list[dict], cash: float, topf: floa
                "„Orders“). Termine und These aus der Research-Ablage (SOTP-Research: termine.csv, Firmen/<Ticker>.md).")
 
 
+def _entwicklung_tab(transaktionen: list[dict]) -> None:
+    """Depotverlauf aus dem Transaktionsbuch gegen dieselben Käufe im Weltmarkt-ETF; braucht keinen Optimierungslauf."""
+    tx = [t for t in transaktionen if t.get("datum") and t.get("ticker")]
+    if not tx:
+        st.info("Noch keine Transaktionen – der Verlauf entsteht aus dem Transaktionsbuch im Reiter „Depot“.",
+                icon=":material/info:")
+        return
+    tickers = tuple(sorted({str(t["ticker"]) for t in tx}))
+    try:
+        roh, ber = _roh_bereinigt(tickers, min(str(t["datum"]) for t in tx))
+        kurse = kurse_je_stueck(roh, list(tickers))
+        v = depot_verlauf(tx, kurse, ber[MARKET_TICKER])
+    except Exception as e:   # yfinance offline/geändert: Rest der Seite soll laufen
+        st.info(f"Kursverlauf gerade nicht abrufbar ({type(e).__name__}). Später erneut versuchen.", icon=":material/cloud_off:")
+        return
+    if v.empty:
+        st.info("Für die Transaktionen liegen noch keine Kurse vor.", icon=":material/info:")
+        return
+    fehlt = [t for t in tickers if t not in kurse or kurse[t].dropna().empty]
+    if fehlt:
+        st.warning("Ohne Kursverlauf (zählt als 0 € im Depot): " + ", ".join(fehlt), icon="⚠️")
+    z = v.iloc[-1]
+    k = st.columns(4)
+    k[0].metric("Ergebnis seit Start", _eur(z["Depot €"] - z["Netto investiert €"]),
+                f"auf {_eur(z['Netto investiert €'])} netto investiert", delta_color="off", delta_arrow="off", border=True,
+                help="Depotwert heute − (Käufe inkl. Gebühren − Verkaufserlöse − gebuchte Dividenden). Ohne Cash.")
+    k[1].metric("Gegen ETF bei gleichen Käufen", _eur(z["Depot €"] - z["ETF gleiche Käufe €"]),
+                f"ETF wäre {_eur(z['ETF gleiche Käufe €'])}", delta_color="off", delta_arrow="off", border=True,
+                help="Jeder Kauf und Verkauf zum selben Betrag am selben Tag im Weltmarkt-ETF (EUNL, thesaurierend). "
+                     "Positiv = die Auswahl hat in € mehr gebracht als die Messlatte.")
+    k[2].metric("Rendite zeitgewichtet", _pct(z["Depot %"], True), f"ETF {_pct(z['ETF %'], True)}",
+                delta_color="off", delta_arrow="off", border=True,
+                help="Kumuliert seit dem ersten Kauf, unabhängig davon, wann wie viel Geld floss (Modified Dietz je "
+                     "Tag). Bewusst nicht p. a.: wenige Monate hochgerechnet täuschen.")
+    k[3].metric("Größter Rückgang", _pct(v["Rückgang vom Hoch"].min()), "vom bisherigen Hoch", delta_color="off",
+                delta_arrow="off", border=True, help="Tiefster Stand der zeitgewichteten Rendite unter ihrem Hoch davor.")
+    st.markdown(f"##### Depotwert gegen dieselben Käufe im ETF · seit {v.index[0]:%d.%m.%Y}")
+    st.plotly_chart(verlauf_chart(v), width="stretch", config={"displayModeBar": False})
+    st.caption("Nur der Aktienteil: Cash hat keine Historie im Depot. Grau gestrichelt: Was dasselbe Geld zu denselben "
+               "Tagen im Weltmarkt-ETF wert wäre. Hellgraue Stufen: Netto investiert (Käufe − Verkäufe).")
+    st.markdown("##### Rendite seit Start und Rückgang vom Hoch")
+    st.plotly_chart(rendite_chart(v), width="stretch", config={"displayModeBar": False})
+    st.caption("Zeitgewichtet: Jeder Tag zählt gleich, egal wie groß das Depot war (der kleine Anfangsbestand wiegt so "
+               "viel wie der heutige). Kurse: Yahoo-Schlusskurse in EUR (US-Titel US-Schluss ÷ EURUSD), ohne "
+               "Dividenden; gebuchte Dividenden zählen als Rückfluss. Heute kann um den Abstand zum Trade-Republic-Kurs "
+               "vom Reiter „Bestand“ abweichen.")
+
+
 def render_portfolio(container) -> None:
     with container:
         title, file_col = st.columns([4, 1], vertical_alignment="bottom")
@@ -711,10 +762,12 @@ def render_portfolio(container) -> None:
         # Controls and KPIs belong ABOVE the tabs, but the positions come from the "Depot" tab –
         # so reserve the slot first and fill it after the tabs exist.
         head = st.container()
-        tabs = st.tabs([":material/inventory_2: Bestand", ":material/swap_horiz: Orders", ":material/donut_large: Allokation",
+        tabs = st.tabs([":material/inventory_2: Bestand", ":material/show_chart: Entwicklung", ":material/swap_horiz: Orders", ":material/donut_large: Allokation",
                         ":material/query_stats: Bewertungen", ":material/ssid_chart: Risiko", ":material/edit_note: Depot"])
-        with tabs[5]:
+        with tabs[6]:
             positions, cash, folder, topf, transaktionen, etf_stueck = _depot_tab(depot, path, vals, files, extern)
+        with tabs[1]:
+            _entwicklung_tab(transaktionen)
         if not vals:
             head.warning("Keine Bewertungen im Ordner gefunden – Ordner im Reiter „Depot“ prüfen.")
             return
@@ -798,7 +851,7 @@ def _controls_and_kpis(tabs, positions, cash, folder, topf, transaktionen, etf_s
             for w in res.warnings:
                 st.markdown(f"- {w}")
 
-    with tabs[1]:
+    with tabs[2]:
         _orders_tab(t, res.steuer)
         st.divider()
         _journal_button(res_state, path)
@@ -808,7 +861,7 @@ def _controls_and_kpis(tabs, positions, cash, folder, topf, transaktionen, etf_s
                       for q, v in zip(res_state["positions"], res_state["valuations"])}
         _bestand_tab(t, positions, cash, topf, transaktionen, datenstand)
         _journal_section(res_state, path)
-    with tabs[2]:
+    with tabs[3]:
         st.markdown("##### Nach Gruppe")
         st.plotly_chart(group_donuts(t), width="stretch", config={"displayModeBar": False})
         st.caption(f"Anteil je Gruppe am Depotwert, links heute, rechts nach der Optimierung. Jede Gruppe ist auf "
@@ -817,7 +870,7 @@ def _controls_and_kpis(tabs, positions, cash, folder, topf, transaktionen, etf_s
         st.plotly_chart(dumbbell_chart(t), width="stretch", config={"displayModeBar": False})
         st.caption("Grauer Punkt = Ist, farbiger Punkt = Ziel (blau aufstocken, orange abbauen). Ziel aus dem robusten "
                    "Kelly (Treynor–Black-Anker) unter Notbremse je Titel und Gruppengrenze; kleine Käufe als Sparplan.")
-    with tabs[3]:
+    with tabs[4]:
         head, tog = st.columns([4, 1], vertical_alignment="bottom")
         alle = tog.toggle("Alle Titel", key="pf_chart_alle",
                           help="Ohne: nur gehaltene oder zum Kauf vorgesehene Titel (Ist oder Ziel > 0).")
@@ -835,7 +888,7 @@ def _controls_and_kpis(tabs, positions, cash, folder, topf, transaktionen, etf_s
                        f"{pr.horizon_years} Jahren nach Mischung mit p = {_pct(pr.p_market)} „Markt hat recht“ "
                        f"(Marktrendite {_pct(pr.rf + pr.erp)} p. a.).")
         _valuations_table(t, ages)
-    with tabs[4]:
+    with tabs[5]:
         st.markdown(f"##### Depotwert in {pr.horizon_years} Jahren: Ist gegen Ziel")
         st.plotly_chart(wealth_chart(res.wealth_samples, res.wealth_ist, res.wealth_ziel, pr.horizon_years),
                         width="stretch", config={"displayModeBar": False})
