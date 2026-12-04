@@ -103,7 +103,10 @@ def test_depot_verlauf_zeitgewichtet_und_etf_schatten():
     assert v["Netto investiert €"].iloc[-1] == pytest.approx(1001.0 + 1100.0 - 1980.0)      # = Verlust 121 €
     r = [-1 / 500.5, 100 / (1000 + 550), -220 / 2200, 0.0]          # Gewinn €: −1 (Gebühr), +100, −220, 0
     assert v["Depot %"].iloc[-1] == pytest.approx(np.prod([1 + x for x in r]) - 1)
-    assert v["Rückgang vom Hoch"].min() == pytest.approx(-0.1)
+    # Ergebnis €: −1, +99, −121, −121 ⇒ Rückgang vom Hoch (99) bis −220 € auf 2101 € netto eingesetzt
+    assert v["Rückgang vom Hoch €"].min() == pytest.approx(-220.0)
+    assert list(v["Rückgang vom Hoch"]) == pytest.approx([-1 / 1001, 0.0, -220 / 2101, -220 / 2101])   # nach Verkauf
+    # Basis bleibt 2101 (höchstes netto eingesetztes Geld), nicht die 121 € nach dem Verkauf
     # ETF-Schatten: 1001 € zu 50 + 1100 € zu 55 = 40,02 Anteile, Verkauf 1980 € zu 55 = 36 ⇒ 4,02 × 55
     assert v["ETF gleiche Käufe €"].iloc[-1] == pytest.approx((1001 / 50 + 1100 / 55 - 1980 / 55) * 55)
     assert v["ETF %"].iloc[-1] == pytest.approx(0.1)

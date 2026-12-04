@@ -723,13 +723,17 @@ def _entwicklung_tab(transaktionen: list[dict], positions: list[dict]) -> None:
                 help="Kumuliert seit dem ersten Kauf, jeder Tag gleich gewichtet, egal wie viel Geld drin war "
                      "(Modified Dietz je Tag, verkettet): misst die Auswahl unabhängig von Zeitpunkt und Höhe der "
                      "Einzahlungen. Der kleine Anfangsbestand wiegt so viel wie der heutige. Bewusst nicht p. a.")
-    k[4].metric("Größter Rückgang", _pct(v["Rückgang vom Hoch"].min()), "vom bisherigen Hoch", delta_color="off",
-                delta_arrow="off", border=True, help="Tiefster Stand der zeitgewichteten Rendite unter ihrem Hoch davor.")
+    tief = v["Rückgang vom Hoch €"].idxmin()   # nach € ranken: in % dominierte sonst wieder die 30-€-Phase
+    k[4].metric("Größter Rückgang", _eur(v.loc[tief, "Rückgang vom Hoch €"]),
+                f"{_pct(v.loc[tief, 'Rückgang vom Hoch'])} am {tief:%d.%m.}", delta_color="off", delta_arrow="off",
+                border=True, help="Geldgewichtet: größter Abstand des Ergebnisses in € zu seinem bisherigen Hoch; "
+                                  "% bezogen auf das bis dahin höchste netto eingesetzte Geld.")
     st.markdown(f"##### Depotwert gegen dieselben Käufe im ETF · seit {v.index[0]:%d.%m.%Y}")
     st.plotly_chart(verlauf_chart(v), width="stretch", config={"displayModeBar": False})
     st.caption("Nur der Aktienteil: Cash hat keine Historie im Depot. Grau gestrichelt: Was dasselbe Geld zu denselben "
-               "Tagen im Weltmarkt-ETF wert wäre. Hellgraue Stufen: Netto investiert (Käufe − Verkäufe).")
-    st.markdown("##### Rendite zeitgewichtet seit Start und Rückgang vom Hoch")
+               "Tagen im Weltmarkt-ETF wert wäre. Hellgraue Stufen: Netto investiert (Käufe − Verkäufe). Unten: Rückgang "
+               "des Ergebnisses vom bisherigen Hoch in € (geldgewichtet), % beim Darüberfahren.")
+    st.markdown("##### Rendite zeitgewichtet seit Start")
     st.plotly_chart(rendite_chart(v), width="stretch", config={"displayModeBar": False})
     st.caption("Zeitgewichtet: Jeder Tag zählt gleich, egal wie groß das Depot war (der kleine Anfangsbestand wiegt so "
                "viel wie der heutige). Kurse: Yahoo-Schlusskurse in EUR (US-Titel US-Schluss ÷ EURUSD), ohne "

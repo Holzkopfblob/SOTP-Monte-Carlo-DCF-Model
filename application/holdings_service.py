@@ -271,7 +271,10 @@ def depot_verlauf(transaktionen: list[dict], kurse: pd.DataFrame, etf: pd.Series
     """Täglicher Verlauf des Aktiendepots aus dem Transaktionsbuch (Cash bleibt außen vor: seine Historie fehlt).
     kurse: EUR je Stück (kurse_je_stueck), etf: Weltmarkt-ETF in EUR (thesaurierend). Spalten:
     Depot €, Netto investiert € (Käufe − Erlöse − Dividenden), ETF gleiche Käufe € (dieselben Beträge an denselben Tagen
-    in den ETF), Depot % / ETF % (zeitgewichtet, kumuliert) und Rückgang vom Hoch.
+    in den ETF), Depot % / ETF % (zeitgewichtet, kumuliert) und Rückgang vom Hoch geldgewichtet: Ergebnis € (Depot −
+    netto investiert) unter seinem bisherigen Hoch, in % vom bis dahin höchsten netto eingesetzten Geld (Verkäufe
+    senken die Basis nicht, sonst explodiert der Prozentwert nach einem Teilverkauf; Nutzerentscheid
+    04.12.2026: die winzige Anfangsphase soll nicht wie bei der TWR den Rückgang bestimmen).
     Zeitgewichtet je Tag nach Modified Dietz: r_t = (V_t − V_{t−1} − F_t) / (V_{t−1} + F_t / 2). Der Zähler ist der
     exakte Tagesgewinn in € (Ausführungskurs, Gebühren), der Nenner zählt den Fluss halb, weil er irgendwann am Tag
     floss. Käufe am Hoch verzerren so kaum (geldgewichtet täten sie es).
@@ -285,10 +288,14 @@ def depot_verlauf(transaktionen: list[dict], kurse: pd.DataFrame, etf: pd.Series
     r = np.where(basis > 1e-9, (wert - vorher - fluss) / basis.where(basis > 1e-9, 1.0), 0.0)
     depot_idx = pd.Series(np.cumprod(1 + r), index=idx)
     e = etf.reindex(idx).ffill().bfill()
+    ni = fluss.cumsum()
+    ergebnis = wert - ni
+    rueck_eur = ergebnis - ergebnis.cummax().clip(lower=0.0)          # Hoch mindestens 0 €: Start zählt als Hoch
     out = pd.DataFrame({
-        "Depot €": wert, "Netto investiert €": fluss.cumsum(),
+        "Depot €": wert, "Netto investiert €": ni,
         "ETF gleiche Käufe €": (fluss / e).cumsum() * e,
         "Depot %": depot_idx - 1, "ETF %": e / e.iloc[0] - 1,
-        "Rückgang vom Hoch": depot_idx / depot_idx.cummax() - 1,
+        "Rückgang vom Hoch €": rueck_eur,                           # Rangfolge nach € (Seite)
+        "Rückgang vom Hoch": (rueck_eur / ni.cummax().where(ni.cummax() > 1e-9)).fillna(0.0),
     })
     return out
