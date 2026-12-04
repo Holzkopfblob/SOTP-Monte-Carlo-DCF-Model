@@ -10,7 +10,8 @@ verschwundene Firmen vor), Aktienzahl 1. Ergebnis = Aktionärsrendite der Firma 
 Dividenden und Rückkäufe minus Kapitalerhöhungen. So sind Überlebende und Abgänge gleich gemessen.
 
 Entscheidungsgröße wie im Portfolio (Baustein 1): Eigenkapitalrendite zum Kurs r_E = r + D/E·(r − k_d) gegen die
-ETF-Rendite damals (rf 3 J. + implizite ERP von Damodaran zum Jahresende t−1).
+ETF-Rendite damals (rf 10 J. + implizite ERP von Damodaran zum Jahresende t−1 − TER des ETF), wie die App
+(Nutzerentscheid 04.12.2026; vorher rf 3 J. ohne TER).
 """
 from __future__ import annotations
 
@@ -18,6 +19,7 @@ import numpy as np
 import pandas as pd
 
 from application.research_kit import FEST, PERT, build_config, d, fade_pert, segment
+from domain.beta import ETF_TER
 from domain.base_rates import G_EDGES, M_EDGES, S_EDGES, bucket, conditional, outcomes, sektor
 from domain.irr import R_MAX, equity_at, implied_irr
 from infrastructure.config_io import build_simulation_config
@@ -88,7 +90,7 @@ def light_config(fall: pd.Series, ob: pd.DataFrame, t: int, n_sim: int = 2000) -
 
 
 def bewerte(fall: pd.Series, ob: pd.DataFrame, t: int, rf: float, n_sim: int = 2000) -> dict:
-    """Engine-Lauf und Kennzahlen eines Falls (Anteile, nicht %). *rf*: US-Treasury 3 J. am Stichtag."""
+    """Engine-Lauf und Kennzahlen eines Falls (Anteile, nicht %). *rf*: US-Treasury 10 J. am Stichtag."""
     cfg = light_config(fall, ob, t, n_sim)
     res = MonteCarloEngine(build_simulation_config(cfg)).run()
     preis = fall.public_float / 1e6
@@ -96,17 +98,47 @@ def bewerte(fall: pd.Series, ob: pd.DataFrame, t: int, rf: float, n_sim: int = 2
     d_e = fall.nettoschulden / fall.public_float
     kd = (rf + KD_SPREAD / 100) * (1 - KD_TAX)
     r_e = np.maximum(r + d_e * (r - kd), -0.99)
-    etf = rf + ERP_JAHRESENDE[t - 1] / 100
+    etf = rf + ERP_JAHRESENDE[t - 1] / 100 - ETF_TER
     wert = equity_at(res, np.full(len(r), etf))
     det = next(iter(res.segment_cashflows.values()))
     cagr5 = (det.revenue[:, 4] / det.base_revenue) ** (1 / 5) - 1
     return {"cik": int(fall.cik), "t": t, "name": fall["name"], "sektor": fall.sektor, "umsatz": fall.umsatz,
             "public_float": fall.public_float, "nettoschulden": fall.nettoschulden, "rf": rf, "etf": etf,
+            "rf_laufzeit": RF_LAUFZEIT,
             **{f"irr_p{q}": float(np.percentile(r, q)) for q in (5, 25, 50, 75, 95)},
             **{f"re_p{q}": float(np.percentile(r_e, q)) for q in (5, 25, 50, 75, 95)},
             "vorsprung": float(np.median(r_e) - etf), "wert_kurs_p50": float(np.median(wert) / preis),
             "am_rand": float(np.mean(r >= R_MAX - 1e-6)),
             "cagr5_q": np.percentile(cagr5, CAGR_Q).round(5).tolist()}
+
+
+RF_LAUFZEIT = 10   # Jahre; Fälle mit anderer (oder fehlender) Laufzeit rechnet auf_zins_umrechnen um
+
+
+def auf_zins_umrechnen(df: pd.DataFrame, rf: dict[int, float]) -> pd.DataFrame:
+    """Gespeicherte Fälle auf einen anderen Zins je Jahrgang umrechnen, ohne neuen Engine-Lauf: Die IRR r hängt nicht
+    vom Zins ab, r_E = max(r + D/E·(r − k_d), −0,99) ist monoton in r ⇒ Perzentile von r_E exakt aus denen von r
+    (bei D/E < −1, also Nettokasse > Börsenwert, kehrt sich die Reihenfolge um). Vorsprung = Median r_E − ETF neu.
+    wert_kurs_p50 (Abzinsung mit der ETF-Rendite) bräuchte die Engine ⇒ leer; keine Kalibrierung nutzt es."""
+    alt = df.get("rf_laufzeit", pd.Series(np.nan, index=df.index)).ne(RF_LAUFZEIT) & df["t"].isin(list(rf))
+    if "irr_p50" in df:
+        alt &= df["irr_p50"].notna()
+    if not alt.any():
+        return df
+    df = df.copy()
+    x = df.loc[alt]
+    r_neu = x["t"].map(rf)
+    d_e = x["nettoschulden"] / x["public_float"]
+    kd = (r_neu + KD_SPREAD / 100) * (1 - KD_TAX)
+    for q in (5, 25, 50, 75, 95):
+        r = np.where(1 + d_e >= 0, x[f"irr_p{q}"], x[f"irr_p{100 - q}"])
+        df.loc[alt, f"re_p{q}"] = np.maximum(r + d_e * (r - kd), -0.99)
+    df.loc[alt, "rf"] = r_neu
+    df.loc[alt, "etf"] = r_neu + x["t"].map(lambda t: ERP_JAHRESENDE[t - 1] / 100) - ETF_TER
+    df.loc[alt, "vorsprung"] = df.loc[alt, "re_p50"] - df.loc[alt, "etf"]
+    df.loc[alt, "wert_kurs_p50"] = np.nan
+    df.loc[alt, "rf_laufzeit"] = RF_LAUFZEIT
+    return df
 
 
 def ergebnisse(panel: pd.DataFrame, lab: pd.DataFrame, t: int, h: int = 5) -> pd.DataFrame:

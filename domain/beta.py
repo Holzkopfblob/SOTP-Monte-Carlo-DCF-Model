@@ -23,6 +23,9 @@ import numpy as np
 import pandas as pd
 
 DAMODARAN_CSV = Path(__file__).resolve().parents[1] / "data" / "damodaran_betas_2026-01.csv"
+# Laufende Kosten des ETF (iShares Core MSCI World, TER 0,20 % p. a.). Stecken im Kurs (täglich aus dem Fonds entnommen),
+# aber nicht in Damodarans ERP (Index) ⇒ Messlatte = rf + ERP − TER (Nutzerentscheid 04.12.2026, fairer Vergleich).
+ETF_TER = 0.002
 MARKET_TICKER = "EUNL.DE"          # iShares Core MSCI World, EUR: Marktportfolio eines EUR-Anlegers mit Weltdepot
 TERM_TICKERS = ("EXHD.DE", "EXHB.DE")   # iShares eb.rexx Germany 5,5–10,5 J. und 1,5–2,5 J. (EUR, thesaurierend)
 # Erwartete TERM-Rendite p. a. Spanne: 0,15 % (Steigung Bund 7 J. − 2 J., Bundesbank 18.11.2026: 3,27 − 3,12) bis

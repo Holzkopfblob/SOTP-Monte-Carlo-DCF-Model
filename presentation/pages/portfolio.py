@@ -319,8 +319,9 @@ def _settings() -> Params:
         if not erp_frisch:
             st.warning(f"Damodaran-ERP nicht erreichbar – letzter Wert vom {erp_day}.")
         erp = a.number_input("Risikoprämie p. a.", 0.0, 0.1, erp_default, 0.0025, format="%.4f", key="pf_set_erp",
-                             help=f"Damodaran, implizite ERP vom {erp_day} (monatlich). Messlatte (ETF) = Zins + diese "
-                                  "Prämie. Kaufen nur, wenn die Rendite zum Kurs darüber liegt.")
+                             help=f"Damodaran, implizite ERP vom {erp_day} (monatlich). Messlatte (ETF) = Zins 10 J. + diese "
+                                  f"Prämie − TER des ETF ({pct(Params.etf_ter, 2)}). Kaufen nur, wenn die Rendite zum "
+                                  "Kurs darüber liegt.")
         rf = b.number_input("Zins p. a. (Bund 10 J.)", 0.0, 0.1, rf_default, 0.0025, format="%.4f", key="pf_set_rf",
                             help=f"Bundesbank-Zinsstruktur 10 Jahre, Stand {rf_day}. Messlatte (ETF) = dieser Zins + "
                                  "Risikoprämie (Damodaran leitet die Prämie gegen die 10-jährige Anleihe ab), dazu "
@@ -821,7 +822,7 @@ def _controls_and_kpis(tabs, positions, cash, folder, topf, transaktionen, etf_s
                        path: str) -> None:
     p = _settings()
     page_header("Portfolio-Balancing", target=title_slot,
-                eyebrow=f"Depot · {len(positions)} Titel · Messlatte ETF {pct(p.rf + p.erp)} · "
+                eyebrow=f"Depot · {len(positions)} Titel · Messlatte ETF {pct(p.etf)} · "
                         f"Ankertreue κ {f'{p.kappa:g}'.replace('.', ',')} · Alpha-Glaube k {num(p.k_vorsprung, 3)}")
     sig = hashlib.sha1(json.dumps([positions, cash, folder, topf, transaktionen, etf_stueck, p.__dict__],
                                   sort_keys=True, default=str)
@@ -925,7 +926,7 @@ def _controls_and_kpis(tabs, positions, cash, folder, topf, transaktionen, etf_s
         if pr.faktor_szenarien:
             st.plotly_chart(return_chart(t, alle), width="stretch", config={"displayModeBar": False})
             st.caption(f"Alpha = Rendite p. a. zum Kurs (Median über {pr.horizon_years} J., EUR, IRR mit Hebel und "
-                       f"Cashflow-Szenarien) minus Messlatte (ETF, {pct(pr.rf + pr.erp)} für alle). Blau schlägt den ETF, "
+                       f"Cashflow-Szenarien) minus Messlatte (ETF nach TER, {pct(pr.etf)} für alle). Blau schlägt den ETF, "
                        "orange nicht. Rendite und Messlatte je Titel beim Darüberfahren. Gewicht: Treynor–Black-Anker "
                        "(Alpha / Restrisiko²) im robusten Kelly, dazu Korrelation und Gruppengrenze.")
         else:

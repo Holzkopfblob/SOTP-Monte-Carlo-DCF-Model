@@ -188,7 +188,7 @@ def test_beta_aus_weltmarkt_bestimmt_die_huerde():
     t = res.table.set_index("Firma")
     p = Params()
     assert t.loc["B", "Beta"] == pytest.approx(1.0, abs=0.05) and t.loc["B", "Beta-Gewicht Regression"] > 0.9
-    assert t.loc["B", "Hürde p. a."] == pytest.approx(p.rf + p.erp)                  # ETF-Messlatte, ohne β
+    assert t.loc["B", "Hürde p. a."] == pytest.approx(p.etf)                  # ETF-Messlatte, ohne β
     assert t.loc["B", "Vorsprung p. a."] == pytest.approx(t.loc["B", "Rendite p. a."] - t.loc["B", "Hürde p. a."])
     assert not any("Weltmarkt" in w for w in res.warnings)
 
@@ -227,8 +227,8 @@ def test_huerde_ist_etf_rendite_zins_beta_nur_gemessen():
     p = Params()
     t = rebalance(positions, valuations, closes, cash_eur=1100.0, p=p, today=date(2026, 11, 14)).table.set_index("Firma")
     assert t.loc["C", "Zins-Beta"] > 2.0 and abs(t.loc["A", "Zins-Beta"]) < 1.0
-    assert np.allclose(t.loc[["A", "B", "C"], "Hürde p. a."], p.rf + p.erp)
-    assert t.loc["C", "Vorsprung p. a."] == pytest.approx(t.loc["C", "Rendite p. a."] - (p.rf + p.erp))
+    assert np.allclose(t.loc[["A", "B", "C"], "Hürde p. a."], p.etf)
+    assert t.loc["C", "Vorsprung p. a."] == pytest.approx(t.loc["C", "Rendite p. a."] - (p.etf))
 
 
 def test_titelstreuung_baustein5_median_bleibt_breite_wie_kalibriert(monkeypatch):
@@ -264,7 +264,7 @@ def test_baustein3_vorsprung_wird_mit_k_geschrumpft(monkeypatch):
     for k, achse in ((1.0, 0.0), (0.25, 0.0), (0.25, -0.02)):
         p = Params(**base, k_vorsprung=k, achse_vorsprung=achse)
         t = rebalance(positions, valuations, closes, 1000.0, p, date(2026, 11, 14)).table.set_index("Firma")
-        assert t.loc["A", "Vorsprung p. a."] == pytest.approx(achse + k * (0.12 - (p.rf + p.erp)), abs=1e-3)
+        assert t.loc["A", "Vorsprung p. a."] == pytest.approx(achse + k * (0.12 - (p.etf)), abs=1e-3)
 
 
 def test_etf_als_asset_traegt_den_kern(monkeypatch):
@@ -281,7 +281,7 @@ def test_etf_als_asset_traegt_den_kern(monkeypatch):
     p = Params(horizon_years=10, faktor_szenarien=True, min_order_eur=0.0, etf_investierbar=True)
     res = rebalance(positions, valuations, closes, 1100.0, p, date(2026, 11, 14), etf_stueck=0.0)
     t = res.table.set_index("Firma")
-    assert ps.ETF_NAME in t.index and t.loc[ps.ETF_NAME, "Hürde p. a."] == pytest.approx(p.rf + p.erp)
+    assert ps.ETF_NAME in t.index and t.loc[ps.ETF_NAME, "Hürde p. a."] == pytest.approx(p.etf)
     assert t.loc[ps.ETF_NAME, "Ziel-Gewicht"] > 0.5 and abs(t.loc[ps.ETF_NAME, "Vorsprung p. a."]) < 1e-9
     assert t["Ziel-Gewicht"].iloc[:-1].sum() <= 1.0 + 1e-6                      # ohne Cash-Zeile
     lr = np.log1p(seen["R"])
@@ -301,7 +301,7 @@ def test_etf_standardmaessig_nur_messlatte(monkeypatch):
     t = rebalance(positions, valuations, closes, 1100.0, p, date(2026, 11, 14)).table.set_index("Firma")
     etf = ps.ETF_NAME + " – nur Messlatte"
     assert t.loc[etf, "Ziel-Gewicht"] == pytest.approx(0.0, abs=1e-9)
-    assert t.loc[etf, "Hürde p. a."] == pytest.approx(p.rf + p.erp)
+    assert t.loc[etf, "Hürde p. a."] == pytest.approx(p.etf)
     assert t["Ziel-Gewicht"].drop(etf).sum() == pytest.approx(1.0, abs=1e-6)       # Aktien + Cash = 100 %
 
 

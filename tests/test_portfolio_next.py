@@ -59,7 +59,7 @@ def test_kauflimit_ist_der_kurs_mit_vorsprung_null(monkeypatch):
     p = Params(horizon_years=10, k_vorsprung=1.0, gebuehr_eur=0.0, sigma_idio_5j=0.0, tau_branche=0.0, sigma_zins=0.0)
     res = rebalance(positions, valuations, closes, 1100.0, p, today=TODAY)
     trig = kurs_trigger(positions, valuations, res.table, p).set_index("Firma")
-    etf = p.rf + p.erp
+    etf = p.etf
     for name, v in zip("ABC", valuations):
         p50 = float(np.median(v["samples"]))
         assert trig.loc[name, "Kauflimit"] == pytest.approx(min(v["p50_neu"], p50 / (1 + etf) ** 10), rel=2e-3)

@@ -21,7 +21,7 @@ import pandas as pd
 
 from application.universe_simulation import OHNE_BRANCHE
 from domain.beta import (
-    MARKET_TICKER, TERM_TICKERS, equity_beta, ols_2f, ols_beta, shrink_to_zero, term_factor,
+    ETF_TER, MARKET_TICKER, TERM_TICKERS, equity_beta, ols_2f, ols_beta, shrink_to_zero, term_factor,
     treynor_black_anchor, vasicek,
 )
 from domain.factor_model import _rng
@@ -129,6 +129,7 @@ class Params:
     # Messlatte: erwartete Rendite des Weltmarkt-ETF zum heutigen Preis = rf + implizite ERP (4,23 % Damodaran Jan. 2026,
     # selbst eine IRR des Index zum Kurs) – dieselbe Frage wie die Rendite zum Kurs je Aktie (Baustein 1, 18.11.2026).
     erp: float = 0.0423
+    etf_ter: float = ETF_TER   # Messlatte = rf + ERP − TER (Property etf)
     # ETF als Asset (18.11.2026): Weltmarkt-ETF (EUNL) im Optimierer, Rendite rf + ERP, gemeinsamer Marktfaktor
     # (σ aus EUNL, Aktien mit ihrem β). Ohne ihn vergleicht Kelly Aktien nur mit Cash ⇒ Aktien als Index-Ersatz.
     etf_asset: bool = True
@@ -186,6 +187,14 @@ class Result:
     stress: pd.DataFrame | None = None                   # Faktor-Modus: Szenario × Ist/Ziel (EUR)
     etf_kurs: float = float("nan")                       # Weltmarkt-ETF (EUR) zum Lauf, fürs Journal
     gebuehren: float = 0.0                               # Summe Ordergebühren (EUR)
+
+
+def _etf(self: "Params") -> float:
+    """Erwartete Rendite des Weltmarkt-ETF p. a. = Messlatte: Zins 10 J. + implizite ERP − TER."""
+    return self.rf + self.erp - self.etf_ter
+
+
+Params.etf = property(_etf)
 
 
 def kd_after_tax(kd_meta: dict | None, rf: float, default_spread: float) -> tuple[float, float]:
@@ -345,7 +354,7 @@ def rebalance(positions: list[dict], valuations: list[dict], closes: pd.DataFram
                  ** p.horizon_years for x, nm in zip(hr, names)]) - 1
         # Baustein 3 (nach allen Streuungen, auf die fertige Verteilung): gemessenen Median-Vorsprung (Median der Rendite p. a. − ETF, wie im Labor) auf Achse + k·Vorsprung
         # zurücknehmen; Form der Verteilung bleibt. In EUR (nach Parität), ETF-Rendite = rf EUR + ERP.
-        etf = p.rf + p.erp
+        etf = p.etf
         m = np.maximum(1 + np.median(R_model, axis=0), 1e-9) ** (1 / p.horizon_years) - 1
         m_neu = etf + p.achse_vorsprung + p.k_vorsprung * (m - etf)
         R_model = (1 + R_model) * (np.maximum((1 + m_neu) / (1 + m), 0.0) ** p.horizon_years)[None, :] - 1
@@ -390,12 +399,12 @@ def rebalance(positions: list[dict], valuations: list[dict], closes: pd.DataFram
         m = np.maximum(1 + np.median(R, axis=0), 1e-9) ** (1 / p.horizon_years) - 1
         R = (1 + R) * np.maximum((1 + m[None, :] + bt["beta"][None, :] * f[:, None]) / (1 + m[None, :]), 0.0) \
             ** p.horizon_years - 1
-        R = np.column_stack([R, np.maximum(1 + p.rf + p.erp + f, 0.0) ** p.horizon_years - 1])
+        R = np.column_stack([R, np.maximum(1 + p.etf + f, 0.0) ** p.horizon_years - 1])
         # Kein Gratis-Vorteil durch Streuung: Aktie mit Vorsprung v hat den erwarteten Vermögenszuwachs des ETF mal
         # ((1 + ETF + v)/(1 + ETF))^h. v = Median-Vorsprung nach Baustein 3. Ohne das wäre ein Korb riskanter Aktien
         # (Mittel ≫ Median) immer besser als der Index, der dieselben Gewinner schon enthält. Folge: Median der
         # Aktie < ETF – wie im Labor (Median-Aktie −8 % p. a. gegen den Index, großteils dieser Abstand).
-        r_etf = p.rf + p.erp
+        r_etf = p.etf
         v = m - r_etf
         ziel = np.mean(1 + R[:, -1]) * ((1 + r_etf + v) / (1 + r_etf)) ** p.horizon_years
         skal = np.where(rand[:k_akt], 1.0, ziel / np.mean(1 + R[:, :k_akt], axis=0))
@@ -420,8 +429,8 @@ def rebalance(positions: list[dict], valuations: list[dict], closes: pd.DataFram
     # β und β_z bleiben als gemessenes Risiko (Restrisiko → Treynor–Black-Anker, Anzeige); Marktrisiko trägt die Kovarianz.
     rendite = np.maximum(1 + np.median(R, axis=0), 1e-9) ** (1 / p.horizon_years) - 1
     if mit_etf:   # erwartete Rendite p. a. (Vermögen im Mittel), auf dieselbe Grundlage wie der ETF (= rf + ERP)
-        rendite = (np.mean(1 + R, axis=0) / np.mean(1 + R[:, -1])) ** (1 / p.horizon_years) * (1 + p.rf + p.erp) - 1
-    hurdle = np.full(len(names), p.rf + p.erp)
+        rendite = (np.mean(1 + R, axis=0) / np.mean(1 + R[:, -1])) ** (1 / p.horizon_years) * (1 + p.etf) - 1
+    hurdle = np.full(len(names), p.etf)
     edge = rendite - hurdle
     anchor = None
     if p.kappa > 0:
@@ -675,7 +684,7 @@ def kurs_trigger(positions: list[dict], valuations: list[dict], table: pd.DataFr
     # ponytail: ~7 hold_returns-Aufrufe je Grenze, seriell; nur auf Knopfdruck, Laufzeit wächst mit der Titelzahl."""
     valuations, _ = je_aktie(positions, valuations)
     t = table.set_index("Firma")
-    etf, h, k = p.rf + p.erp, p.horizon_years, max(p.k_vorsprung, 1e-6)
+    etf, h, k = p.etf, p.horizon_years, max(p.k_vorsprung, 1e-6)
     rows = []
     for pos, v in zip(positions, valuations):
         if pos["firma"] not in t.index or "results" not in v:

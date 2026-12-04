@@ -53,3 +53,23 @@ def test_letzter_abgeschlossener_jahrgang():
     from scripts.labor_monat import letzter_jahrgang
     assert letzter_jahrgang(date(2026, 11, 18)) == 2020             # 2021 braucht den Float 30.06.2026 (10-K ~2027)
     assert letzter_jahrgang(date(2027, 3, 31)) == 2020 and letzter_jahrgang(date(2027, 4, 1)) == 2021
+
+
+def test_auf_zins_umrechnen_exakt_und_nettokasse():
+    """r_E-Perzentile aus IRR-Perzentilen mit neuem Zins; D/E < −1 kehrt die Reihenfolge um; umgerechnete Fälle
+    werden nicht zweimal umgerechnet."""
+    import numpy as np
+    import pandas as pd
+
+    from application.labor import ERP_JAHRESENDE, ETF_TER, KD_SPREAD, KD_TAX, auf_zins_umrechnen
+    irr = {f"irr_p{q}": v for q, v in zip((5, 25, 50, 75, 95), (0.0, 0.05, 0.08, 0.11, 0.2))}
+    df = pd.DataFrame([{"cik": 1, "t": 2015, "public_float": 100.0, "nettoschulden": 50.0, "rf": 0.01, **irr},
+                       {"cik": 2, "t": 2015, "public_float": 100.0, "nettoschulden": -150.0, "rf": 0.01, **irr}])
+    x = auf_zins_umrechnen(df, {2015: 0.03})
+    kd = (0.03 + KD_SPREAD / 100) * (1 - KD_TAX)
+    assert x.loc[0, "re_p5"] == pytest.approx(0.0 + 0.5 * (0.0 - kd))
+    assert x.loc[1, "re_p5"] == pytest.approx(0.2 - 1.5 * (0.2 - kd))       # D/E −1,5: oberes IRR-Perzentil ⇒ unten
+    assert x.loc[1, "re_p5"] <= x.loc[1, "re_p95"]
+    assert x.loc[0, "vorsprung"] == pytest.approx(x.loc[0, "re_p50"] - (0.03 + ERP_JAHRESENDE[2014] / 100 - ETF_TER))
+    assert np.isnan(x.loc[0, "wert_kurs_p50"]) and (x["rf_laufzeit"] == 10).all()
+    assert auf_zins_umrechnen(x, {2015: 0.05}).equals(x)                    # schon 10 J. ⇒ unverändert

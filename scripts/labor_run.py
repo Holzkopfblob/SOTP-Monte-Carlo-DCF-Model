@@ -15,14 +15,14 @@ from pathlib import Path
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from application.labor import basisraten, bewerte, faelle  # noqa: E402
+from application.labor import auf_zins_umrechnen, basisraten, bewerte, faelle  # noqa: E402
 from infrastructure.sec_xbrl import UA, build_lab_panel, data_dir, fetch_sic  # noqa: E402
 
-DGS3 = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS3&cosd=2013-01-01"
+DGS10 = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS10&cosd=2013-01-01"   # 10 J. wie die App (04.12.2026)
 
 
 def rf_am_stichtag() -> dict[int, float]:
-    req = urllib.request.Request(DGS3, headers={"User-Agent": UA})
+    req = urllib.request.Request(DGS10, headers={"User-Agent": UA})
     s = pd.read_csv(io.StringIO(urllib.request.urlopen(req, timeout=60).read().decode()), na_values=".")
     s = s.set_index(pd.to_datetime(s.iloc[:, 0])).iloc[:, 1].dropna() / 100
     return {y: float(s[:f"{y}-06-30"].iloc[-1]) for y in range(2013, 2026)}
@@ -42,6 +42,15 @@ def main() -> None:
     rf = rf_am_stichtag()
     out = data_dir() / "labor_bewertungen.parquet"
     done = pd.read_parquet(out) if out.exists() else pd.DataFrame()
+    if len(done):   # Fälle mit anderem Zins (z. B. 3 J. vor dem 04.12.2026) exakt umrechnen statt neu simulieren
+        neu = auf_zins_umrechnen(done, rf)
+        if not neu.equals(done):
+            sicher = out.with_suffix(".vor_zins10.parquet")
+            if not sicher.exists():
+                sicher.write_bytes(out.read_bytes())
+            neu.to_parquet(out)
+            print(f"{int((neu.rf != done.rf).sum())} Fälle auf rf {neu.rf_laufzeit.max():.0f} J. umgerechnet", flush=True)
+            done = neu
     have = set(zip(done.cik, done.t)) if len(done) else set()
     rows = []
     for t in range(y0, y1 + 1):

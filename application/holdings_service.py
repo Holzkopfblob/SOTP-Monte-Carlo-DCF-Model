@@ -279,7 +279,8 @@ def depot_verlauf(transaktionen: list[dict], kurse: pd.DataFrame, etf: pd.Series
     """Täglicher Verlauf des Aktiendepots aus dem Transaktionsbuch (Cash bleibt außen vor: seine Historie fehlt).
     kurse: EUR je Stück (kurse_je_stueck), etf: Weltmarkt-ETF in EUR (thesaurierend). Spalten:
     Depot €, Netto investiert € (Käufe − Erlöse − Dividenden), ETF gleiche Käufe € (dieselben Beträge an denselben Tagen
-    in den ETF), Depot % / ETF % (zeitgewichtet, kumuliert; ETF % auf den ETF mit gleichen Käufen, dieselbe Rechnung) und Rückgang vom Hoch geldgewichtet: Ergebnis € (Depot −
+    in den ETF, ohne Ordergebühr: Nutzer würde einen kostenlosen Sparplan nehmen, 04.12.2026; die TER steckt schon
+    im ETF-Kurs), Depot % / ETF % (zeitgewichtet, kumuliert; ETF % auf den ETF mit gleichen Käufen, dieselbe Rechnung) und Rückgang vom Hoch geldgewichtet: Ergebnis € (Depot −
     netto investiert) unter seinem bisherigen Hoch, in % vom bis dahin höchsten netto eingesetzten Geld (Verkäufe
     senken die Basis nicht, sonst explodiert der Prozentwert nach einem Teilverkauf; Nutzerentscheid
     04.12.2026: die winzige Anfangsphase soll nicht wie bei der TWR den Rückgang bestimmen).

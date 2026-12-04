@@ -138,3 +138,4 @@ def test_beitrag_gewichte_geldgewichtet():
     # Kapital je Tag: 0 + 2000/2 = 1000, 2000 + 0 = 2000, 2100 − 1100/2 = 1550 ⇒ Mittel 1516,67
     g = geldgewichtet(v)
     assert g["Depot"] == pytest.approx(50 / ((1000 + 2000 + 1550) / 3)) and g["ETF"] == pytest.approx(0.0)
+
