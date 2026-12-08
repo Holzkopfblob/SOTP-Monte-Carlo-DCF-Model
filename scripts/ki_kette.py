@@ -23,6 +23,8 @@ from infrastructure.config_io import build_simulation_config  # noqa: E402
 
 JAHRE = 5
 GELDGEBER = {"MSFT": 789019, "AMZN": 1018724, "GOOGL": 1652044, "META": 1326801}   # Ticker → SEC CIK
+# Käufer ohne Bewertung: nur Ist-Capex, Pfad = Annahme (konstant bzw. bis J5 verdoppelt)
+OHNE_BEWERTUNG = {"ORCL": 1341439, "CRWV": 1769628}
 # Zeile → [(Ticker, Segmentnamen-Anfang)]; "" = alle Segmente
 CHIPS = [("NVDA", "Data Center · Hyperscale"), ("AVGO", "Semiconductor"), ("MRVL", "Data Center")]
 UEBRIGE = {
@@ -134,6 +136,21 @@ def main() -> None:
     quote_ltm = chip_ltm / capex_ltm
     quote = chip / capex
     z.append(zeile("**Chipumsatz je Capex-Dollar**", f"**{quote_ltm:.0%}**", [f"**{q:.0%}**" for q in quote]))
+    # Weiter Käuferkreis. NVIDIAs ACIE enthält die Neoclouds, deshalb Käufer und Chips gemeinsam erweitern.
+    extra = {t: capex_ist(c)[0] for t, c in OHNE_BEWERTUNG.items()}
+    neu = summe([("SPCX", "Super Intelligence")])[2] + summe([("ANT", "")])[2]
+    acie_ltm, acie, _ = summe([("NVDA", "Data Center · ACIE")])
+    doppelt = 2.0 ** (np.arange(1, JAHRE + 1) / JAHRE)
+    z += ["", "## Erweiterter Käuferkreis: Chipumsatz je Capex-Dollar", "",
+          f"Ist-Capex LTM: Oracle {mrd(extra['ORCL'])}, CoreWeave {mrd(extra['CRWV'])}. xAI und Anthropic aus den Bewertungen "
+          "(ohne Ist-Wert). Oracle/CoreWeave ohne Bewertung: Pfad angenommen.", "", kopf, strich]
+    for name, f in (("konstant", np.ones(JAHRE)), ("verdoppelt bis J5", doppelt)):
+        eng = capex + extra["ORCL"] * f
+        weit = eng + extra["CRWV"] * f + neu
+        z.append(zeile(f"A: Hyperscale-Chips; vier + Oracle ({name})", f"{chip_ltm / (capex_ltm + extra['ORCL']):.0%}",
+                       [f"{q:.0%}" for q in chip / eng]))
+        z.append(zeile(f"B: + NVIDIA ACIE; + CoreWeave, xAI, Anthropic ({name})", "–",
+                       [f"{q:.0%}" for q in (chip + acie) / weit]))
     z += ["", "## Übrige Kette: Vielfaches des heutigen Umsatzes", "",
           "| | Basis (Mio., Bewertungswährung) | " + " | ".join(f"J{i}" for i in range(1, JAHRE + 1)) + " |", strich]
     z.append(zeile("Capex Geldgeber (Modell)", mrd(capex_ltm) + " Mrd. Ist", [mal(x / capex_ltm) for x in capex]))
@@ -143,7 +160,7 @@ def main() -> None:
     z += ["", "## Verwendete Bewertungen", ""] + [f"- {t}: {datei[t].name}" for t in sorted(cache)]
     z += ["", "## Grenzen", "",
           "- Broadcom-Halbleiter enthält Nicht-KI-Geschäft; NVIDIAs „Hyperscale“ ist nicht auf die vier Konzerne begrenzt.",
-          "- Es fehlen u. a. Oracle, Neoclouds, TSMC, Speicher und Serverbauer.",
+          "- Es fehlen u. a. weitere Neoclouds, Staaten, China, Unternehmen, Speicher und Serverbauer.",
           "- Capex ist der gesamte Konzern (bei Amazon auch Logistik). Geschäftsjahre sind nicht kalendergleich.",
           "- Punktschätzung ohne Streuung.",
           "- Rohe Bewertungspfade: depot_run zieht jeden 5-Jahres-Pfad zusätzlich Richtung Basisrate (zentrierung)."]
