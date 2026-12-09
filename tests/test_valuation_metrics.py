@@ -198,23 +198,23 @@ class TestSegmentEVDecompose:
 class TestEnginePhase2Integration:
 
     def test_results_have_tv_ev(self, minimal_sim_config):
-        from application.simulation_service import SimulationService
-        results = SimulationService.run_simulation(minimal_sim_config)
+        from infrastructure.monte_carlo_engine import MonteCarloEngine
+        results = MonteCarloEngine(minimal_sim_config).run()
         assert len(results.segment_tv_ev_ratios) == 1
         for arr in results.segment_tv_ev_ratios.values():
             assert arr.shape == (minimal_sim_config.n_simulations,)
             assert np.all((arr >= 0) & (arr <= 1))
 
     def test_results_have_quality_score(self, minimal_sim_config):
-        from application.simulation_service import SimulationService
-        results = SimulationService.run_simulation(minimal_sim_config)
+        from infrastructure.monte_carlo_engine import MonteCarloEngine
+        results = MonteCarloEngine(minimal_sim_config).run()
         q = results.quality_score
         assert "total" in q
         assert 0 <= q["total"] <= 100
 
     def test_multi_segment_tv_ev(self, full_sim_config):
-        from application.simulation_service import SimulationService
-        results = SimulationService.run_simulation(full_sim_config)
+        from infrastructure.monte_carlo_engine import MonteCarloEngine
+        results = MonteCarloEngine(full_sim_config).run()
         assert len(results.segment_tv_ev_ratios) == 2
 
 
@@ -378,23 +378,23 @@ class TestReinvestmentRate:
 class TestEngineROICIntegration:
 
     def test_results_have_roic(self, minimal_sim_config):
-        from application.simulation_service import SimulationService
-        results = SimulationService.run_simulation(minimal_sim_config)
+        from infrastructure.monte_carlo_engine import MonteCarloEngine
+        results = MonteCarloEngine(minimal_sim_config).run()
         assert len(results.segment_implied_roic) == 1
         for arr in results.segment_implied_roic.values():
             assert arr.shape == (minimal_sim_config.n_simulations,)
             assert np.all(np.isfinite(arr))
 
     def test_results_have_reinvest_rates(self, minimal_sim_config):
-        from application.simulation_service import SimulationService
-        results = SimulationService.run_simulation(minimal_sim_config)
+        from infrastructure.monte_carlo_engine import MonteCarloEngine
+        results = MonteCarloEngine(minimal_sim_config).run()
         assert len(results.segment_reinvest_rates) == 1
         for arr in results.segment_reinvest_rates.values():
             assert arr.shape == (minimal_sim_config.n_simulations,)
 
     def test_multi_segment_roic(self, full_sim_config):
-        from application.simulation_service import SimulationService
-        results = SimulationService.run_simulation(full_sim_config)
+        from infrastructure.monte_carlo_engine import MonteCarloEngine
+        results = MonteCarloEngine(full_sim_config).run()
         assert len(results.segment_implied_roic) == 2
         assert len(results.segment_reinvest_rates) == 2
 

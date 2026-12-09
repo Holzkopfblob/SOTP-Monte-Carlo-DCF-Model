@@ -17,7 +17,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from application.simulation_service import SimulationService
+from infrastructure.monte_carlo_engine import MonteCarloEngine
 from domain.calibration import aggregate, pit, year1_growth
 from domain.models import RevenueGrowthMode
 from infrastructure.config_io import build_simulation_config
@@ -31,7 +31,7 @@ def year1_distributions(path: str) -> dict[str, dict[str, np.ndarray]]:
     """{"Konzern"|Segmentname: {"wachstum": Samples, "marge": Samples}} in Dezimal, Jahr 1."""
     cfg = json.loads(Path(path).read_text(encoding="utf-8"))
     sc = build_simulation_config(cfg)
-    r = SimulationService.run_simulation(sc)
+    r = MonteCarloEngine(sc).run()
     out, base, gs, ms = {}, [], [], []
     for seg in sc.segments:
         s = r.input_samples
