@@ -90,6 +90,10 @@ def main() -> int:
         zeilen = [z for z in r.stdout.splitlines() if firma in z or z.lstrip().startswith("Cash (EUR)")]
         print("4 depot_run κ 0,01:\n  " + "\n  ".join(zeilen or [r.stderr.strip()[-300:]]))
 
+    r = py("scripts/wachstum_check.py", str(js))
+    ok["wachstum_check"] = r.returncode == 0
+    print(r.stdout.strip() or r.stderr.strip()[-300:])
+
     if not a.kein_neustart:
         ok["App"] = restart_app()
         print(f"5 App-Neustart ({APP_REPO.name}): health {'ok' if ok['App'] else 'FEHLT'}")
