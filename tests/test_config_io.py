@@ -263,26 +263,6 @@ class TestApplyConfig:
         }
         assert apply_config(cfg, {})["bridge_nd_fixed"] == pytest.approx(2.0)
 
-    def test_scenario_blocks_round_trip_and_results_only_when_current(self):
-        from types import SimpleNamespace
-        from infrastructure.config_io import RESULTS_FINGERPRINT_KEY, SCENARIO_RESULTS_KEY, ui_fingerprint
-        defs = [{"name": "WACC +1", "ops": [{"muster": "s*_wacc", "op": "+", "wert": 1}]}]
-        cfg = collect_config(_build_state(1))
-        cfg["szenarien"] = defs
-        cfg["ueberleitung"] = [{"name": "x", "von": "2026-02-22", "ops": []}]
-        state = apply_config(cfg, {})
-        arr = np.array([1.0, 2.0, 3.0])
-        state["results"] = SimpleNamespace(n_simulations=3, total_ev=arr, equity_values=arr, price_per_share=arr)
-        state[RESULTS_FINGERPRINT_KEY] = ui_fingerprint(state)
-        state[SCENARIO_RESULTS_KEY] = {"fingerprint": ui_fingerprint(state), "definitionen": defs,
-                                       "szenarien": {"zeilen": []}, "reverse_dcf": {"status": "ok"}}
-        saved = collect_config(state)
-        assert saved["szenarien"] == defs and saved["ueberleitung"][0]["von"] == "2026-02-22"
-        assert saved["ergebnis"]["szenarien"] == {"zeilen": []}
-        assert saved["ergebnis"]["reverse_dcf"] == {"status": "ok"}
-        # definitions edited after the run → stale results are not saved
-        state["cfg_passthrough"]["szenarien"] = [{"name": "anders", "ops": []}]
-        assert "szenarien" not in collect_config(state)["ergebnis"]
 
     def test_unknown_top_level_blocks_are_preserved(self):
         cfg = collect_config(_build_state(1))
@@ -383,9 +363,7 @@ from types import SimpleNamespace
 
 from infrastructure.config_io import (
     RESULTS_FINGERPRINT_KEY,
-    diff_configs,
     parse_config_text,
-    ui_fingerprint,
 )
 
 _PROMPT = Path(__file__).resolve().parent.parent / "prompts" / "sotp_research_prompt.md"
@@ -415,17 +393,6 @@ class TestResultSnapshot:
         arr = np.linspace(0.0, 100.0, 101)
         return SimpleNamespace(n_simulations=101, total_ev=arr, equity_values=arr, price_per_share=arr)
 
-    def test_snapshot_saved_only_for_matching_inputs(self):
-        state = _build_state(1)
-        state["results"] = self._results()
-        state[RESULTS_FINGERPRINT_KEY] = ui_fingerprint(state)
-
-        snap = collect_config(state)["ergebnis"]
-        assert snap["preis_je_aktie"]["p50"] == pytest.approx(50.0)
-        assert snap["preis_je_aktie"]["p5"] == pytest.approx(5.0)
-
-        state["seg_0_basrev"] = 9_999.0  # input edited after the run
-        assert "ergebnis" not in collect_config(state)
 
     def test_loaded_snapshot_is_not_passed_through(self):
         cfg = collect_config(_build_state(1))
@@ -433,27 +400,3 @@ class TestResultSnapshot:
         assert "ergebnis" not in collect_config(apply_config(cfg, {}))
 
 
-class TestDiffConfigs:
-    def test_reports_changes_with_labels_and_sources(self):
-        state = _build_state(2, with_corr=True)
-        state["s0_rg_dtype"] = state["s0_wacc_dtype"] = "Fest (Deterministisch)"
-        old = collect_config(state)
-        new = json.loads(json.dumps(old))
-        seg = new["ui_state"]["segments"][0]
-        seg["s0_rg_fixed"] = 7.0
-        seg["s0_wacc_n_mu"] = 1.0  # leftover of an inactive dist type → ignored
-        new["ui_state"]["correlation"].update(corr_0_1=0.8, corr_1_0=0.8)
-        new["quellen"] = {"s0_rg": "Konsens [Q2]"}
-
-        rows = diff_configs(old, new)
-        assert [(r["parameter"], r["alt"], r["neu"]) for r in rows] == [
-            ("Umsatzwachstum (%) · Wert", 0.05, 7.0),
-            ("ρ Segment 1 ↔ 2", 0.5, 0.8),
-        ]
-        assert rows[0]["quelle"] == "Konsens [Q2]"
-        assert diff_configs(old, old) == []
-
-        # Value changed again, justification copied over unchanged → flagged.
-        newer = json.loads(json.dumps(new))
-        newer["ui_state"]["segments"][0]["s0_rg_fixed"] = 8.0
-        assert diff_configs(new, newer)[0]["quelle"].startswith("⚠️")

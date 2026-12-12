@@ -32,7 +32,7 @@ def py(*args: str) -> subprocess.CompletedProcess:
 
 def pult_erreichbar() -> bool:
     """Nur Hinweis: Das Pult liest Bewertungen bei jedem Aufruf frisch und überschreibt depot.json nie mit altem Stand
-    (Prüfung der Änderungszeit), ein Neustart wie zu Streamlit-Zeiten ist nicht mehr nötig."""
+    (Prüfung der Änderungszeit), ein Neustart ist nicht nötig."""
     try:
         with urllib.request.urlopen("http://localhost:8501/", timeout=3) as r:
             return r.status == 200
@@ -79,7 +79,7 @@ def main() -> int:
     ok["wachstum_check"] = r.returncode == 0
     print(r.stdout.strip() or r.stderr.strip()[-300:])
 
-    if not a.kein_neustart:   # Flag-Name aus der Streamlit-Zeit; überspringt jetzt nur den Hinweis
+    if not a.kein_neustart:   # Flag-Name historisch; überspringt nur den Hinweis
         print("5 Pult: " + ("läuft auf http://localhost:8501" if pult_erreichbar()
                             else "nicht erreichbar, bei Bedarf scripts\\start_app.ps1 starten"))
 

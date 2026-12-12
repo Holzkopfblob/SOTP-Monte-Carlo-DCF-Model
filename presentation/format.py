@@ -38,6 +38,3 @@ def short_name(name: str, max_len: int = 26) -> str:
     return name if len(name) <= max_len else name[: max_len - 1] + "…"
 
 
-def mio(x: float) -> str:
-    """Amounts in Mio.; from 10.000 Mio. in Mrd. so metric cards don't truncate."""
-    return f"{num(x / 1_000, 1)} Mrd." if abs(x) >= 10_000 else f"{num(x)} Mio."

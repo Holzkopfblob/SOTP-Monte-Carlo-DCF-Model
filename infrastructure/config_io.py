@@ -1,11 +1,8 @@
 """
 Configuration Serialisation (Save / Load).
 
-Provides helpers to serialise and deserialise the Streamlit
-session-state used by ``app.py``.  All functions accept and
-return plain dicts / values – they are **not** coupled to
-``streamlit.session_state`` directly, making them testable
-without a running Streamlit process.
+Bewertungs-JSON (ui_state, Schema 2) ↔ flaches Eingabe-Dict ↔ SimulationConfig. Die flachen Schlüssel stammen aus
+dem früheren Eingabe-Assistenten; Analyse-Skripte (research_kit) und das Pult arbeiten weiter mit ihnen.
 """
 from __future__ import annotations
 
@@ -16,10 +13,10 @@ from datetime import datetime
 import numpy as np
 
 from domain.irr import irr_summary
-from domain.models import INTRA_PARAM_LABELS, CorporateBridgeConfig, DistributionType
+from domain.models import CorporateBridgeConfig, DistributionType
 
 
-# ── Key registries (shared with the Streamlit widgets) ────────────────
+# ── Key registries (flache Eingabe-Schlüssel) ─────────────────────────
 
 SETUP_KEYS: list[str] = [
     "setup_n_sim", "setup_seed", "setup_n_seg",
@@ -95,8 +92,7 @@ def collect_config(state: dict) -> dict:
     Parameters
     ----------
     state : dict
-        Typically ``dict(st.session_state)`` – the full Streamlit
-        session state snapshot.
+        Flaches Eingabe-Dict (z. B. ``apply_config(cfg, {})``).
 
     Returns
     -------
@@ -310,11 +306,6 @@ def _fingerprint(ui_state: dict) -> str:
     return json.dumps(ui_state, sort_keys=True, default=str)
 
 
-def ui_fingerprint(state: dict) -> str:
-    """Fingerprint of the current inputs; store it next to fresh results."""
-    without_results = {k: v for k, v in state.items() if k != "results"}
-    return _fingerprint(collect_config(without_results)["ui_state"])
-
 
 def summarize_results(results, kurs: float | None = None, rf: float = 0.0) -> dict:
     """Compact P5/P50/P95 + mean summary, small enough to live in the JSON.
@@ -372,41 +363,8 @@ _ACTIVE_SUFFIXES: dict[str, tuple[str, ...]] = {
     DistributionType.PERT.value:       ("_pert_lo", "_pert_mo", "_pert_hi"),
 }
 
-_SUFFIX_LABELS = {
-    "_dtype": "Verteilung", "_fixed": "Wert",
-    "_n_mu": "μ", "_n_sig": "σ", "_ln_mu": "Mittelwert", "_ln_sig": "Std.-Abw.",
-    "_tri_lo": "Min", "_tri_mo": "Mode", "_tri_hi": "Max",
-    "_uni_lo": "Min", "_uni_hi": "Max",
-    "_pert_lo": "Min", "_pert_mo": "Mode", "_pert_hi": "Max",
-}
-_PARAM_LABELS = {
-    "rg": "Umsatzwachstum (%)", "em": "EBITDA-Marge (%)", "da": "D&A (% Umsatz)",
-    "tx": "Steuersatz (%)", "cx": "CAPEX (% Umsatz)", "nwc": "NWC (% ΔUmsatz)",
-    "wacc": "WACC (%)", "tvg": "TV-Wachstum (%)", "evm": "Exit-Multiple",
-    "snd": "Nettoschulden Tochter (Mio.)",
-}
-_BRIDGE_LABELS = {
-    "bridge_cc": "Holdingkosten p.a. (Mio.)", "bridge_cd": "Diskontierungssatz Holding (%)",
-    "bridge_nd": "Nettoverschuldung (Mio.)", "bridge_sh": "Aktien verwässert (Mio.)",
-    "bridge_mi": "Minderheitsanteile (Mio.)", "bridge_pn": "Pensionsrückstellungen (Mio.)",
-    "bridge_no": "Nicht-operative Assets (Mio.)", "bridge_as": "Beteiligungen (Mio.)",
-}
-_SEG_FIELD_LABELS = {
-    "_name": "Name", "_basrev": "Basisumsatz (Mio.)", "_fyrs": "Prognosejahre",
-    "_tv_method": "TV-Methode", "_growth_mode": "Wachstumsmodell",
-    "_fade_speed": "Fade-Geschwindigkeit λ", "_param_fade": "Parameter-Fade",
-    "_intra_corr": "Intra-Segment-Copula", "_anteil": "Beteiligungsquote (%)",
-}
-_SETUP_LABELS = {
-    "setup_n_sim": "Iterationen", "setup_seed": "Seed", "setup_n_seg": "Anzahl Segmente",
-    "setup_mid_year": "Mid-Year Convention", "setup_ext_bridge": "Erweiterte Bridge",
-    "setup_sampling": "Sampling", "setup_corr_enable": "Cross-Segment-Korrelation",
-}
 _SUFFIXES_BY_LENGTH = sorted(DIST_SUFFIXES, key=len, reverse=True)
 _DIST_PREFIX = re.compile(r"^s(\d+)_([a-z]+?)(_term)?$")
-_SEG_FIELD = re.compile(r"^seg_(\d+)(_.+)$")
-_CORR_KEY = re.compile(r"^corr_(\d+)_(\d+)$")
-_INTRA_KEY = re.compile(r"^seg_(\d+)_ic_(\d+)_(\d+)$")
 
 
 def _split_dist_key(key: str) -> tuple[str, str] | None:
@@ -424,96 +382,15 @@ def source_key(key: str) -> str:
     return split[0] if split else key
 
 
-def _effective_values(cfg: dict) -> dict:
-    """Flatten ui_state, dropping leftovers of inactive distribution types
-    and the mirrored half of symmetric correlation matrices."""
-    ui = _extract_ui_state(cfg)
-    flat: dict = {}
-    flat.update(ui.get("setup", {}))
-    flat.update({k: v for k, v in ui.get("bridge", {}).items() if k != "setup_ext_bridge"})
-    for seg in ui.get("segments", []):
-        flat.update(seg)
-    flat.update(ui.get("correlation", {}))
-
-    out: dict = {}
-    for k, v in flat.items():
-        split = _split_dist_key(k)
-        if split and split[1] != "_dtype":
-            dtype = flat.get(f"{split[0]}_dtype")
-            if dtype in _ACTIVE_SUFFIXES and split[1] not in _ACTIVE_SUFFIXES[dtype]:
-                continue
-        m = _CORR_KEY.match(k) or _INTRA_KEY.match(k)
-        if m and int(m.groups()[-2]) >= int(m.groups()[-1]):
-            continue
-        out[k] = v
-    return out
 
 
-def _label(key: str, values: dict) -> tuple[str, str]:
-    """Human-readable (area, parameter) for a flat config key."""
-    def seg_area(i: str) -> str:
-        name = values.get(f"seg_{i}_name")
-        return f"Segment {int(i) + 1}" + (f" · {name}" if name else "")
 
-    split = _split_dist_key(key)
-    if split:
-        prefix, sfx = split
-        if prefix in _BRIDGE_LABELS:
-            return "Corporate Bridge", f"{_BRIDGE_LABELS[prefix]} · {_SUFFIX_LABELS[sfx]}"
-        i, param, term = _DIST_PREFIX.match(prefix).groups()
-        name = _PARAM_LABELS.get(param, param) + (" · Terminal" if term else "")
-        return seg_area(i), f"{name} · {_SUFFIX_LABELS[sfx]}"
-    if key in _SETUP_LABELS:
-        return "Setup", _SETUP_LABELS[key]
-    m = _CORR_KEY.match(key)
-    if m:
-        a, b = (int(g) for g in m.groups())
-        return "Korrelation", f"ρ Segment {a + 1} ↔ {b + 1}"
-    m = _INTRA_KEY.match(key)
-    if m:
-        i, r, c = m.groups()
-        return seg_area(i), f"ρ {INTRA_PARAM_LABELS[int(r)]} ↔ {INTRA_PARAM_LABELS[int(c)]}"
-    m = _SEG_FIELD.match(key)
-    if m:
-        return seg_area(m.group(1)), _SEG_FIELD_LABELS.get(m.group(2), m.group(2))
-    return "Sonstiges", key
-
-
-def diff_configs(old: dict, new: dict) -> list[dict]:
-    """List every input that differs between two saved configs.
-
-    Each row: ``bereich``, ``parameter``, ``alt``, ``neu``, ``quelle``
-    (justification from the *new* version's ``quellen`` block, if any).
-    """
-    a, b = _effective_values(old), _effective_values(new)
-    q_old, q_new = old.get("quellen") or {}, new.get("quellen") or {}
-    rows = []
-    for key in dict.fromkeys([*a, *b]):  # keep form order (Min, Mode, Max)
-        va, vb = a.get(key), b.get(key)
-        if va == vb:
-            continue
-        bereich, parameter = _label(key, b if key in b else a)
-        sk = source_key(key)
-        quelle = q_new.get(sk, "")
-        if quelle and quelle == q_old.get(sk):
-            # Value moved but justification did not – likely a manual edit.
-            quelle = f"⚠️ Begründung unverändert: {quelle}"
-        rows.append({
-            "bereich": bereich,
-            "parameter": parameter,
-            "alt": "–" if va is None else va,
-            "neu": "–" if vb is None else vb,
-            "quelle": quelle,
-        })
-    return rows
 
 
 # ── State → SimulationConfig (single conversion point) ────────────────
 #
-# The Streamlit pages render widgets whose values live in the session
-# state under the keys above.  These functions turn such a flat state
-# (``st.session_state`` or ``apply_config(cfg, {})``) into domain objects,
-# so the app and headless runs share one conversion: % → decimal,
+# Flache Eingaben stehen unter den Schlüsseln oben. Diese Funktionen machen aus so einem Dict
+# (``apply_config(cfg, {})``) Domänenobjekte, damit Pult und Skripte dieselbe Umrechnung nutzen: % → decimal,
 # Lognormal display mean/std → underlying μ/σ, and the segment rules.
 # Defaults mirror the widget defaults for keys that are absent.
 

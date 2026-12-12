@@ -13,19 +13,7 @@ import plotly.graph_objects as go
 import pytest
 
 from presentation.charts import (
-    cdf_plot,
-    cdf_with_reference,
-    conditional_tornado_chart,
-    convergence_chart,
-    economic_profit_chart,
     histogram_kde,
-    implied_return_cdf,
-    margin_of_safety_chart,
-    percentile_convergence_chart,
-    revenue_fade_preview,
-    stress_comparison_chart,
-    tornado_chart,
-    valuation_confidence_panel,
     waterfall_chart,
 )
 
@@ -50,21 +38,8 @@ class TestHistogramKDE:
         assert isinstance(fig, go.Figure)
 
 
-class TestCDFPlot:
-    def test_returns_figure(self, sample_values):
-        fig = cdf_plot(sample_values, "CDF Test", "X")
-        assert isinstance(fig, go.Figure)
 
 
-class TestTornadoChart:
-    def test_returns_figure(self):
-        corr = {"Param A": 0.8, "Param B": -0.5, "Param C": 0.3}
-        fig = tornado_chart(corr)
-        assert isinstance(fig, go.Figure)
-
-    def test_empty_dict(self):
-        fig = tornado_chart({})
-        assert isinstance(fig, go.Figure)
 
 
 class TestWaterfallChart:
@@ -91,34 +66,12 @@ class TestWaterfallChart:
         assert isinstance(fig, go.Figure)
 
 
-class TestConvergenceChart:
-    def test_returns_figure(self):
-        idx = np.arange(10, 110, 10)
-        means = np.linspace(100, 105, 10)
-        lo = means - 5
-        hi = means + 5
-        fig = convergence_chart(idx, means, lo, hi)
-        assert isinstance(fig, go.Figure)
 
 
-class TestRevenueFadePreview:
-    def test_returns_figure(self):
-        fig = revenue_fade_preview(0.15, 0.02, 0.5, 7)
-        assert isinstance(fig, go.Figure)
 
 
-class TestCDFWithReference:
-    def test_with_ref(self, sample_values):
-        fig = cdf_with_reference(sample_values, "CDF", "X", ref_value=100.0, ref_label="Kurs")
-        assert isinstance(fig, go.Figure)
 
 
-class TestStressComparisonChart:
-    def test_returns_figure(self):
-        normal = np.random.default_rng(1).normal(0.05, 0.1, 1000)
-        stressed = np.random.default_rng(2).normal(-0.15, 0.15, 1000)
-        fig = stress_comparison_chart(normal, stressed, "Test Method")
-        assert isinstance(fig, go.Figure)
 
 
 class TestDeadCodeRemoved:
@@ -147,56 +100,13 @@ class TestDeadCodeRemoved:
 
 # ── Phase 2: New chart smoke tests ───────────────────────────────────────
 
-class TestMarginOfSafetyChart:
-    def test_returns_figure(self, sample_values):
-        fig = margin_of_safety_chart(sample_values, market_price=95.0)
-        assert isinstance(fig, go.Figure)
 
 
-class TestImpliedReturnCDF:
-    def test_returns_figure(self, sample_values):
-        fig = implied_return_cdf(sample_values, market_price=95.0)
-        assert isinstance(fig, go.Figure)
 
 
-class TestEconomicProfitChart:
-    def test_returns_figure(self):
-        rng = np.random.default_rng(42)
-        seg_ep = {
-            "Seg A": rng.normal(50, 20, 500),
-            "Seg B": rng.normal(-10, 15, 500),
-        }
-        fig = economic_profit_chart(seg_ep)
-        assert isinstance(fig, go.Figure)
 
 
-class TestConditionalTornadoChart:
-    def test_returns_figure(self):
-        bear = {"Param A": -0.6, "Param B": 0.3}
-        bull = {"Param A": 0.2, "Param B": 0.7}
-        fig = conditional_tornado_chart(bear, bull)
-        assert isinstance(fig, go.Figure)
-
-    def test_empty(self):
-        fig = conditional_tornado_chart({}, {})
-        assert isinstance(fig, go.Figure)
 
 
-class TestPercentileConvergenceChart:
-    def test_returns_figure(self):
-        idx = np.arange(100, 1100, 100)
-        p5 = np.linspace(80, 85, 10)
-        p50 = np.linspace(100, 102, 10)
-        p95 = np.linspace(115, 118, 10)
-        fig = percentile_convergence_chart(idx, p5, p50, p95)
-        assert isinstance(fig, go.Figure)
 
 
-class TestValuationConfidencePanel:
-    def test_returns_figure(self):
-        fig = valuation_confidence_panel(
-            ci_relative_width_pct=1.8,
-            tail_ratio=0.72,
-            quality_total=78.5,
-        )
-        assert isinstance(fig, go.Figure)

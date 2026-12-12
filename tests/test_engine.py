@@ -148,14 +148,3 @@ class TestMonteCarloEngine:
         assert len(r.convergence_p5) == len(r.convergence_indices)
 
 
-class TestExcelExport:
-    def test_generates_bytes(self, minimal_sim_config):
-        from infrastructure.excel_export import ExcelExporter
-        engine = MonteCarloEngine(minimal_sim_config)
-        r = engine.run()
-        exporter = ExcelExporter(minimal_sim_config, r)
-        data = exporter.generate()
-        assert isinstance(data, bytes)
-        assert len(data) > 0
-        # XLSX magic bytes (PK zip)
-        assert data[:2] == b"PK"

@@ -2,7 +2,6 @@ __pycache__/
 *.pyc
 *.pyo
 .vscode/
-.streamlit/secrets.toml
 *.bak
 .env
 depot.json

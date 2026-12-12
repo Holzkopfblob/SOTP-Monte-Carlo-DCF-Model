@@ -1,7 +1,8 @@
-"""Pult: schnelle Leseoberfläche neben Streamlit (Port 8502). Start: scripts/start_web.ps1.
+"""Pult: die SOTP-App (Port 8501). Start: scripts/start_app.ps1.
 
-Liest nur über application/ und infrastructure/; einziger Schreibweg ist das Journal über den Orders-Lauf.
-Spec: docs/superpowers/specs/2026-12-12-sotp-pult-frontend-design.md
+Rechnet nur über application/, domain/ und presentation/charts. Schreibt das Journal (Orders-Lauf) und depot.json
+(Seite Depot, über web/pflege.py mit Prüfung der Änderungszeit).
+Specs: docs/superpowers/specs/2026-12-12-sotp-pult-frontend-design.md, 2026-12-12-eine-app-design.md
 """
 from __future__ import annotations
 

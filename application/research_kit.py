@@ -301,7 +301,7 @@ def save(cfg: dict, out_path: Path, vault_name: str | None = None) -> None:
 def ui_check(cfg_path: str | Path) -> float:
     """App-Abgleich: rechnet die Konfiguration über denselben Weg wie die Firmenseite des Pults
     (web.daten.simuliere: MonteCarloEngine(build_simulation_config(cfg))) und gibt den P50 zurück. Muss dem
-    gespeicherten ``ergebnis`` auf den Cent entsprechen. Name aus der Streamlit-Zeit, externe Analyse-Skripte rufen ihn."""
+    gespeicherten ``ergebnis`` auf den Cent entsprechen. Name aus der Zeit des Eingabe-Assistenten, externe Analyse-Skripte rufen ihn."""
     cfg = json.loads(Path(cfg_path).read_text(encoding="utf-8"))
     return float(np.median(MonteCarloEngine(build_simulation_config(cfg)).run().price_per_share))
 

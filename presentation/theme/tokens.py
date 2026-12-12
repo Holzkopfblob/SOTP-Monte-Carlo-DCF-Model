@@ -1,4 +1,4 @@
-"""Centralized style and color tokens for Streamlit presentation (mirrors .streamlit/config.toml)."""
+"""Centralized style and color tokens (Plotly-Figures; das Pult spiegelt sie als CSS-Variablen in web/static/pult.css)."""
 
 from __future__ import annotations
 

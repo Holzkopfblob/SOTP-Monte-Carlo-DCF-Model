@@ -190,3 +190,12 @@ def test_orders_zeigt_journal_fehler(vault, monkeypatch):
     monkeypatch.setattr("web.app.kurs_trigger", lambda *a: pd.DataFrame())
     html = TestClient(app).get("/orders").text
     assert "Journal nicht geschrieben" in html and "KAUF" in html
+
+
+def test_kein_streamlit_mehr():
+    """Das Pult ist die einzige App: kein Python-Modul, Startskript oder Paket nennt Streamlit noch."""
+    from pathlib import Path
+    dateien = [p for muster in ("*.py", "*.ps1", "*.toml") for p in Path(".").rglob(muster)
+               if not {".venv", ".claude", ".superpowers", ".git", "tests"} & set(p.parts)]
+    treffer = [str(p) for p in dateien if "streamlit" in p.read_text("utf-8", errors="ignore").lower()]
+    assert treffer == []

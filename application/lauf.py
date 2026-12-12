@@ -1,6 +1,6 @@
 """Orders-Rechnung ohne Oberfläche: Standard-Regler, Marktdaten mit Rückfallwerten, ein ganzer Lauf bis ins Journal.
 
-Die Streamlit-Portfolio-Seite liest STANDARD und die Rückfallwerte von hier; das Pult (web/) ruft rechne() auf.
+Das Pult (web/) ruft rechne() auf; STANDARD sind die festen Regler (im Pult nicht einstellbar).
 So rechnen beide Oberflächen mit denselben Werten.
 """
 from __future__ import annotations
@@ -91,7 +91,7 @@ def rechne(depot_path: str | Path, schritt: Callable[[str], None] = lambda s: No
                     verlusttopf_eur=float(depot.get("verlusttopf_eur", 0.0)),
                     etf_stueck=float(depot.get("etf_stueck", 0.0)))
     journal_fehler = None
-    try:   # gesperrte CSV (z. B. in Excel offen) darf die fertigen Orders nicht verwerfen, wie in Streamlit
+    try:   # gesperrte CSV (z. B. in Excel offen) darf die fertigen Orders nicht verwerfen
         journal_append(journal_path(depot_path), positions, res, p)
     except OSError as e:
         journal_fehler = f"{type(e).__name__}: {e}"

@@ -222,26 +222,6 @@ class TestEnginePhase2Integration:
 # Chart factories (smoke tests)
 # ═══════════════════════════════════════════════════════════════════════════
 
-class TestPhase2Charts:
-
-    def test_tv_ev_chart(self):
-        from presentation.charts import tv_ev_decomposition_chart
-        fig = tv_ev_decomposition_chart(
-            ["Seg A", "Seg B"], [0.30, 0.25], [0.70, 0.75],
-        )
-        assert fig is not None
-
-    def test_quality_gauge(self):
-        from presentation.charts import quality_score_gauge
-        fig = quality_score_gauge({"total": 72.5})
-        assert fig is not None
-
-    def test_quality_breakdown(self):
-        from presentation.charts import quality_score_breakdown_chart
-        fig = quality_score_breakdown_chart({
-            "tv_ev": 20, "convergence": 22, "sensitivity": 15, "dispersion": 18,
-        })
-        assert fig is not None
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -403,33 +383,6 @@ class TestEngineROICIntegration:
 # ROIC chart smoke tests
 # ═══════════════════════════════════════════════════════════════════════════
 
-class TestROICCharts:
-
-    def test_roic_histogram(self):
-        from presentation.charts import roic_histogram
-        data = {"Seg A": np.random.default_rng(1).uniform(0.1, 0.3, 1000)}
-        fig = roic_histogram(data, wacc_mean=0.09)
-        assert fig is not None
-
-    def test_roic_histogram_no_wacc(self):
-        from presentation.charts import roic_histogram
-        data = {"Seg A": np.random.default_rng(1).normal(0.15, 0.05, 500)}
-        fig = roic_histogram(data)
-        assert fig is not None
-
-    def test_reinvestment_rate_chart(self):
-        from presentation.charts import reinvestment_rate_chart
-        data = {"Seg A": np.random.default_rng(1).uniform(0.1, 0.5, 500)}
-        fig = reinvestment_rate_chart(data)
-        assert fig is not None
-
-    def test_roic_vs_wacc_scatter(self):
-        from presentation.charts import roic_vs_wacc_scatter
-        rng = np.random.default_rng(42)
-        roic = {"S1": rng.uniform(0.05, 0.30, 500)}
-        wacc = {"S1": rng.uniform(0.07, 0.12, 500)}
-        fig = roic_vs_wacc_scatter(roic, wacc)
-        assert fig is not None
 
 
 # ═══════════════════════════════════════════════════════════════════════════

@@ -104,7 +104,7 @@ class TestComputeStatistics:
 # ── Tests for _split_bridge_param helper ──────────────────────────────────
 
 from domain.models import DistributionConfig, DistributionType
-from presentation.pages.dcf_simulation import _split_bridge_param
+from infrastructure.config_io import split_bridge_param as _split_bridge_param
 
 
 class TestSplitBridgeParam:

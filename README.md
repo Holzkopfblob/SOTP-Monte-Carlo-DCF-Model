@@ -1,10 +1,6 @@
-# 📊 SOTP Monte-Carlo DCF Modell (Web-App)
+# 📊 SOTP Monte-Carlo DCF Modell
 
-Diese README ist für Nutzer der gehosteten Anwendung:
-
-👉 https://sotp-monte-carlo-dcf-model.streamlit.app/
-
-Sie erklärt **was** die App macht, **wie** du sie effizient nutzt und **warum** der Research Prompt der wichtigste Input-Baustein ist.
+Lokale App (das „Pult“) zum Bewerten von Unternehmen und Führen eines Depots nach dem Modell.
 
 ## Was ist das?
 
@@ -14,90 +10,44 @@ Die App bewertet Unternehmen mit einem stochastischen **Sum-of-the-Parts-DCF** (
 - Korrelationen zwischen Segmenten und optional innerhalb von Segmenten
 - Ergebnis nicht als einzelner Wert, sondern als Verteilung (inkl. Risiko-/Qualitätsdiagnostik)
 
-## Warum der Research Prompt?
+Bewertungen entstehen per Skript (`application/research_kit.py`, Analyse-Ordner im Vault) und liegen als JSON neben dem Depot. Die App zeigt sie an, simuliert sie nach und leitet daraus Zielgewichte und Orders ab.
 
-Die Ergebnisqualität hängt direkt von der Qualität deiner Eingaben ab.
+## Starten
 
-Der Prompt in [prompts/sotp_research_prompt.md](prompts/sotp_research_prompt.md) liefert dafür einen strukturierten Standard:
+```powershell
+python -m venv .venv
+.venv\Scripts\python -m pip install --group dev
+powershell -File scripts\start_app.ps1      # http://localhost:8501
+```
 
-- Vollständige Parameter-Checkliste für alle Segmente
-- Einheitliches Format für Verteilungen, Begründungen und Quellen
-- Strikte Zitationslogik (`[Q1]`, `[Q2]`, …)
-- Ein JSON-Block am Ende, den die App direkt übernimmt – inklusive Begründung je Parameter
+Pfade zu Depot, Research und Bewertungen: `infrastructure/paths.py` (Standard: Vault `05_PRIVAT/Finanzen`, per `SOTP_DEPOT`, `SOTP_RESEARCH`, `SOTP_BEWERTUNGEN` überschreibbar).
 
-Kurz: Der Prompt sorgt dafür, dass du aus „Meinung“ belastbare, nachvollziehbare Inputs machst.
+## Seiten
 
-## Wie nutzen? (empfohlener Ablauf)
-
-1. **Research vorbereiten**
-	- Kopiere den Prompt aus [prompts/sotp_research_prompt.md](prompts/sotp_research_prompt.md)
-	- Ersetze `[UNTERNEHMEN]`
-	- Führe ihn mit einem Modell/Tool mit Web- und Datenzugriff aus
-
-2. **Ergebnis in die App übernehmen**
-	- Sidebar → **📋 Research-Ergebnis einfügen** → komplette LLM-Antwort einfügen → **Übernehmen**
-	- Alle Werte stehen danach im Wizard; unter jedem Feld steht die Begründung (📎) mit Quellenverweis, das Quellenverzeichnis liegt in der Sidebar
-	- **Setup → Segmente:** prüfen und bei Bedarf anpassen
-	- **Simulation:** Lauf starten
-	- **Ergebnisse:** Verteilungen, Risiko, Treiber und Qualität interpretieren
-
-3. **Version speichern**
-	- Nach der Simulation **⬇️ Konfiguration speichern**: Die Datei enthält Annahmen, Quellen und das Ergebnis (P5/P50/P95)
-	- Das Ergebnis wird nur gespeichert, wenn es zu genau diesen Annahmen gehört – wer nach dem Lauf noch etwas ändert, muss neu simulieren
-
-4. **Versionen vergleichen**
-	- Sidebar → **🔍 Versionsvergleich** → zwei oder mehr gespeicherte Dateien hochladen
-	- Zeitleiste: Bewertung je Version (P50 mit P5–P95-Spanne) neben dem Kurs zum Recherchezeitpunkt
-	- Diff-Tabelle: welche Annahme sich wie geändert hat – mit der neuen Begründung daneben
-	- Szenarien (konservativ / Base / Upside) lassen sich genauso als Versionen vergleichen
-
-## Beispiel-Konfiguration
-
-Im Repository ist eine fertige Beispieldatei enthalten:
-
-- [airbus_sotp_config.json](examples/airbus_sotp_config.json)
-
-Sie enthält ein vollständiges 3-Segment-Setup für Airbus (Setup, Corporate Bridge, Segmentannahmen, Cross-Segment-Korrelationen und Intra-Segment-Copula) und eignet sich als Startpunkt für eigene Modelle.
-
-**Import in der App:**
-
-1. In der Sidebar unter **💾 Speichern / Laden** auf **Konfiguration laden (.json)** klicken.
-2. Die Datei [airbus_sotp_config.json](examples/airbus_sotp_config.json) auswählen.
-3. **⬆️ Konfiguration anwenden** ausführen.
-4. Danach durch **Setup → Segmente → Simulation** navigieren.
-
-## Was im Prompt besonders wichtig ist
-
-- **Einheiten:** Prozent als Prozentwerte (z. B. `5.0` für 5 %), Beträge in Mio.
-- **Verteilungen:** Unsicherheit realistisch modellieren (nicht alles auf „Fest“)
-- **Quellen:** Jede zentrale Annahme belegen und zitieren
-- **Konsistenzchecks:** Plausibilitätsprüfungen im Prompt ernst nehmen
-
-## Ergebnis-Interpretation (praktisch)
-
-- Nutze nicht nur den erwarteten Wert, sondern v. a. Quantile (z. B. P5/P50/P95)
-- Prüfe, welche Treiber Sensitivität und Tail-Risiko dominieren
-- Achte auf Qualitätsindikatoren (Konvergenz, TV/EV-Anteil, Robustheit)
-
-## Pult (Port 8502)
-
-Schnelle Leseoberfläche neben der Streamlit-App: `scripts\start_web.ps1`, dann http://localhost:8502.
-
-- **Lagebild** (`/`): „Heute zu tun“ (Bewertungen nachziehen, Termine 14 Tage) und Bestand aus dem letzten Journal-Lauf, ohne Rechenlauf.
+- **Lagebild** (`/`): „Heute zu tun“ (Bewertungen nachziehen, Termine der nächsten 14 Tage) und Bestand aus dem letzten Journal-Lauf, ohne Rechenlauf.
 - **Firmenseite** (`/firma/<TICKER>`): fairer Wert, Verteilung, Kursverlauf, Wertbrücke, Szenarien, Versionsverlauf mit Überleitung, Dossier, Annahmen-Register, Termine.
-- **Orders** (`/orders`): „Neu rechnen“ im Hintergrund mit den Standard-Reglern (`application/lauf.py`), schreibt ins Journal.
+- **Depot** (`/depot`): Transaktionen, Positionen und Konto pflegen. Jede Änderung wird sofort gespeichert; hat ein Skript `depot.json` inzwischen geändert, wird nichts überschrieben.
+- **Orders** (`/orders`): „Neu rechnen“ im Hintergrund mit den festen Reglern aus `application/lauf.py`, schreibt den Lauf ins Journal.
+- **Entwicklung** (`/entwicklung`): Depot aus dem Transaktionsbuch gegen dieselben Käufe im Weltmarkt-ETF.
+- **Treffsicherheit** (`/treffsicherheit`): Kalibrierung (Prognose gegen Ist) und Entscheidungsjournal (Läufe gegen den ETF).
 
-Das Pult schreibt nichts außer dem Journal. Depot-Pflege, Bewertungs-Assistent, Regler, Risiko und Treffsicherheit bleiben in Streamlit (Port 8501). Spec: `docs/superpowers/specs/2026-12-12-sotp-pult-frontend-design.md`.
+Specs: `docs/superpowers/specs/2026-12-12-sotp-pult-frontend-design.md`, `docs/superpowers/specs/2026-12-12-eine-app-design.md`.
 
-## Troubleshooting (Web-App)
+## Research Prompt
 
-- **Keine Ergebnisse sichtbar:** Im Schritt **Simulation** den Lauf starten.
-- **Werte wirken unplausibel:** Quellen, Einheiten und Verteilungsparameter aus dem Prompt gegenprüfen.
-- **Instabile Aussagen:** Mehr Iterationen wählen und Annahmenbandbreiten prüfen.
+Die Ergebnisqualität hängt direkt von der Qualität der Eingaben ab. Der Prompt in [prompts/sotp_research_prompt.md](prompts/sotp_research_prompt.md) liefert dafür einen strukturierten Standard: vollständige Parameter-Checkliste je Segment, einheitliches Format für Verteilungen, Begründungen und Quellen (`[Q1]`, `[Q2]`, …) und einen JSON-Block am Ende, den die Analyse-Skripte übernehmen.
 
-## Hinweis
+Wichtig im Prompt: Prozent als Prozentwerte (`5.0` für 5 %), Beträge in Mio., Unsicherheit realistisch modellieren (nicht alles „Fest“), jede zentrale Annahme belegen, Konsistenzchecks ernst nehmen.
 
-Diese README beschreibt bewusst den Nutzer-Workflow der gehosteten App. Technische Setup-/Entwicklerhinweise sind hier nicht im Fokus.
+## Beispiel
+
+[examples/airbus_sotp_config.json](examples/airbus_sotp_config.json): vollständiges 3-Segment-Setup für Airbus (Setup, Corporate Bridge, Segmentannahmen, Cross-Segment-Korrelationen, Intra-Segment-Copula) als Startpunkt für eigene Modelle.
+
+## Tests
+
+```powershell
+.venv\Scripts\python.exe -X utf8 -m pytest -q
+```
 
 ---
 

@@ -14,7 +14,7 @@
   <div>
     <p class="eyebrow">Orders{% if o %} · Kurse von {{ o.kurse_zeit.strftime("%H:%M") }} Uhr (Yahoo, deutsche Plätze ≈ 15 Min. verzögert){% endif %}</p>
     <h1>Zielgewichte und Orders</h1>
-    <p class="lede">Rechnet mit den Standard-Reglern (wie Streamlit ohne Änderungen) und schreibt den Lauf ins Journal.</p>
+    <p class="lede">Rechnet mit den festen Reglern aus application/lauf.py und schreibt den Lauf ins Journal.</p>
   </div>
   <button class="knopf" hx-post="/orders/lauf" hx-target="#lauf-status" hx-swap="outerHTML" {% if z.laeuft %}disabled{% endif %}>Neu rechnen</button>
 </div>
