@@ -33,3 +33,15 @@ def test_aufgaben_aus_work_queue(vault):
 def test_ohne_journal(vault_ohne_journal):
     lb = lagebild(heute=HEUTE)
     assert lb["stand"] is None and lb["zeilen"] == [] and lb["termine"]   # Termine trotzdem da
+
+
+def test_firma_daten_versionen_dossier_register(vault):
+    from web.daten import firma
+    f = firma("a", heute=HEUTE)
+    assert [v["stichtag"] for v in f["versionen"]] == ["2026-08-01", "2026-11-01"]
+    assert f["jetzt"]["p50"] == 12.0 and f["jetzt"]["szenarien"]["zeilen"][0]["name"] == "WACC +1 pp"
+    assert f["these"].startswith("A verdient") and "Entwurf" not in f["these"]
+    assert f["entscheidungslog"] == ["01.11. Bewertung angehoben", "05.11. Q3 geprüft"]
+    assert [a["text"] for a in f["annahmen"]] == ["Wachstum"]                  # nur die jüngste Datei
+    assert [t["ereignis"] for t in f["termine"]] == ["HV", "Q4 Zahlen"]        # offen, ab heute, nach Datum
+    assert firma("ZZZ") is None

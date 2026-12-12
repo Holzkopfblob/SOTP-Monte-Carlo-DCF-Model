@@ -27,3 +27,23 @@ def test_sparks_ohne_netz(vault, monkeypatch):
         raise OSError("offline")
     monkeypatch.setattr("web.app.fetch_closes", kaputt)
     assert TestClient(app).get("/teil/sparks").status_code == 200
+
+
+def test_firmenseite_klein_und_mit_punkt(vault):            # Depot-Ticker "RHM.DE"
+    r = TestClient(app).get("/firma/rhm.de")
+    assert r.status_code == 200 and "Rheinmetall" in r.text
+
+
+def test_unbekannter_ticker_404(vault):
+    assert TestClient(app).get("/firma/ZZZ").status_code == 404
+
+
+def test_firma_ohne_bewertung_zeigt_hinweis(vault):          # Position "C AG", keine JSON
+    r = TestClient(app).get("/firma/C")
+    assert r.status_code == 200 and "Keine Bewertung gefunden" in r.text
+
+
+def test_firmenseite_zeigt_alle_teile(vault):
+    html = TestClient(app).get("/firma/A").text
+    for teil in ("Pumpen", "Q3 geprüft", "WACC +1 pp", "Wachstum", "HV", "/firma/A/simulation"):
+        assert teil in html, teil

@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% set j = f.jetzt %}
+{% block title %}{{ f.firma|kurz }} · SOTP Pult{% endblock %}
+{% block inhalt %}
+<div class="kopf">
+  <div>
+    <p class="eyebrow">{{ f.ticker }}{% if j %} · {{ j.stand }} · Datenstand {{ (j.bilanzstichtag or j.stichtag)|tm }} · {{ j.waehrung }}{% endif %}
+      · {{ f.position.stueck|num(2) if f.position.stueck else "Beobachtung" }}{% if f.position.stueck %} Stück{% endif %}</p>
+    <h1>{{ f.firma }}</h1>
+    {% if f.these %}<p class="lede">{{ f.these }}</p>{% endif %}
+  </div>
+  <a href="/">← Lagebild</a>
+</div>
+
+{% if not j %}
+<p class="hinweis">Keine Bewertung gefunden. Analyse per <code>build_and_run.py</code> anlegen; danach erscheint sie hier.</p>
+{% else %}
+<div class="raster">
+  <div class="karte kennzahl"><span>Fairer Wert P50</span><b>{{ j.p50|num(2) }}</b><small>P5 {{ j.p5|num(2) }} · P95 {{ j.p95|num(2) }}</small></div>
+  <div class="karte kennzahl"><span>Kurs bei Recherche</span><b>{{ j.kurs|num(2) }}</b><small>{{ j.stichtag|tm }}</small></div>
+  {% if j.kurs %}{% set pot = j.p50 / j.kurs - 1 %}
+  <div class="karte kennzahl"><span>Potenzial</span><b class="{{ 'pos' if pot > 0 else 'neg' }}">{{ pot|pct(1, True) }}</b><small>P50 / Kurs − 1</small></div>
+  {% endif %}
+  <div class="karte kennzahl"><span>Versionen</span><b>{{ f.versionen|length }}</b><small>seit {{ f.versionen[0].stichtag|tm }}</small></div>
+</div>
+
+<h2>Wert gegen Kurs</h2>
+<div id="simulation" hx-get="/firma/{{ f.ticker }}/simulation" hx-trigger="load" hx-swap="innerHTML">
+  <p class="laedt">Verteilung wird simuliert …</p>
+</div>
+
+<div class="zwei">
+  <section>
+    <h2>Szenarien und Sensitivität</h2>
+    {% set zs = (j.szenarien or {}).get("zeilen") or [] %}
+    {% if zs %}
+    <div class="karte" style="padding:0"><table>
+      <thead><tr><th>Szenario</th><th class="n">P50</th><th class="n">Δ zur Basis</th></tr></thead>
+      <tbody>{% for z in zs %}
+        <tr><td>{{ z.name }}</td><td class="n">{{ z.p50|num(2) }}</td>
+            <td class="n {{ 'pos' if (z.delta or 0) > 0 else 'neg' }}">{{ z.delta|num(2, True) }}</td></tr>
+      {% endfor %}</tbody></table></div>
+    {% else %}<p class="leise">Keine Szenarien gespeichert.</p>{% endif %}
+  </section>
+  <section>
+    <h2>Versionsverlauf</h2>
+    {% if zeitleiste %}<div class="karte fig" data-fig="{{ zeitleiste }}"></div>
+    {% else %}<p class="leise">Erst eine Version.</p>{% endif %}
+    {% if f.versionen|length > 1 %}
+    <form class="leise" hx-get="/firma/{{ f.ticker }}/bruecke" hx-target="#bruecke" hx-trigger="load, change" style="margin-top:10px">
+      Brücke von
+      <select name="a">{% for v in f.versionen %}<option value="{{ v.datei }}" {% if loop.revindex == 2 %}selected{% endif %}>{{ v.stichtag|tm }} {{ v.stand }}</option>{% endfor %}</select>
+      nach
+      <select name="b">{% for v in f.versionen %}<option value="{{ v.datei }}" {% if loop.last %}selected{% endif %}>{{ v.stichtag|tm }} {{ v.stand }}</option>{% endfor %}</select>
+    </form>
+    <div id="bruecke"></div>
+    {% endif %}
+  </section>
+</div>
+{% endif %}
+
+<div class="zwei">
+  <section>
+    <h2>Entscheidungslog</h2>
+    {% if f.entscheidungslog %}<div class="karte"><ul style="margin:0; padding-left:18px">
+      {% for z in f.entscheidungslog %}<li>{{ z }}</li>{% endfor %}</ul></div>
+    {% else %}<p class="leise">Kein Dossier unter Firmen/{{ f.ticker }}.md.</p>{% endif %}
+    <h2>Termine</h2>
+    {% if f.termine %}<div class="karte" style="padding:0"><table><tbody>
+      {% for t in f.termine %}<tr><td class="n" style="width:90px">{{ t.datum|tm }}</td><td>{{ t.ereignis }}{% if t.aktion %}<br><span class="leise">{{ t.aktion }}</span>{% endif %}</td></tr>{% endfor %}
+    </tbody></table></div>
+    {% else %}<p class="leise">Keine offenen Termine.</p>{% endif %}
+  </section>
+  <section>
+    <h2>Annahmen (Register)</h2>
+    {% if f.annahmen %}<div class="karte" style="padding:0; overflow-x:auto"><table>
+      <thead><tr><th>Bereich</th><th>Feld</th><th>Verteilung</th><th class="n">lo</th><th class="n">Mitte</th><th class="n">hi</th><th>Begründung</th></tr></thead>
+      <tbody>{% for a in f.annahmen %}
+        <tr><td>{{ a.bereich }}</td><td><code>{{ a.feld }}</code></td><td>{{ a.verteilung }}</td>
+            <td class="n">{{ a.lo }}</td><td class="n">{{ a.mode }}</td><td class="n">{{ a.hi }}</td><td>{{ a.text }}</td></tr>
+      {% endfor %}</tbody></table></div>
+    {% else %}<p class="leise">Keine Annahmen im Register für diese Version.</p>{% endif %}
+  </section>
+</div>
+{% endblock %}

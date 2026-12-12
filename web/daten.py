@@ -75,3 +75,54 @@ def lagebild(heute: date | None = None) -> dict:
 
     return {"stand": stand, "depotwert": depotwert, "ziel_rendite": ziel_rendite, "cash": cash,
             "zeilen": zeilen, "aufgaben": aufgaben, "termine": termine}
+
+
+def _abschnitt(text: str, titel: str) -> list[str]:
+    """Nichtleere Zeilen unter „## <titel>“ bis zur nächsten Überschrift; Entwurfszeilen (_…) und Listenpunkte ab."""
+    zeilen, drin = [], False
+    for z in text.splitlines():
+        if z.startswith("## "):
+            drin = z[3:].strip() == titel
+            continue
+        z = z.strip()
+        if drin and z and not z.startswith("_"):
+            zeilen.append(z[2:] if z.startswith(("- ", "* ")) else z)
+    return zeilen
+
+
+def firma(ticker: str, heute: date | None = None) -> dict | None:
+    """Firmenseite aus gespeicherten Dateien (ohne Simulation); None, wenn der Ticker nicht im Depot steht."""
+    heute = heute or date.today()
+    depot = load_depot(paths.depot())
+    pos = next((q for q in depot.get("positionen") or [] if q["ticker"].upper() == ticker.upper()), None)
+    if pos is None:
+        return None
+    ticker, name = pos["ticker"], pos["firma"]
+    versionen = []
+    for f in find_valuations(depot.get("bewertungen_ordner", "")).get(name, []):
+        cfg = _lies(f)
+        meta, erg = cfg.get("metadata") or {}, cfg.get("ergebnis") or {}
+        pj = erg.get("preis_je_aktie") or {}
+        versionen.append({"datei": f.name, "pfad": str(f), "stichtag": meta.get("stichtag", ""),
+                          "bilanzstichtag": meta.get("bilanzstichtag", ""), "stand": meta.get("stand", ""),
+                          "waehrung": meta.get("report_currency", ""), "kurs": meta.get("kurs_bei_recherche"),
+                          "p5": pj.get("p5"), "p50": pj.get("p50"), "p95": pj.get("p95"),
+                          "szenarien": erg.get("szenarien") or {}, "irr": erg.get("irr"),
+                          "reverse_dcf": erg.get("reverse_dcf")})
+    jetzt = versionen[-1] if versionen else None
+
+    research = paths.research()
+    dossier = research / "Firmen" / f"{ticker}.md"
+    text = dossier.read_text(encoding="utf-8") if dossier.exists() else ""
+
+    annahmen: list[dict] = []
+    reg = paths.bewertungen() / "annahmen_register.csv"
+    if jetzt and reg.exists():
+        with open(reg, encoding="utf-8-sig", newline="") as h:
+            annahmen = [r for r in csv.DictReader(h) if r["firma"] == name and r["datei"] == jetzt["datei"]]
+
+    termine = sorted((t for t in _termine(research) if t["ticker"] == ticker and t["datum"] >= heute.isoformat()),
+                     key=lambda t: t["datum"])
+    return {"ticker": ticker, "firma": name, "position": pos, "versionen": versionen, "jetzt": jetzt,
+            "these": " ".join(_abschnitt(text, "These")), "entscheidungslog": _abschnitt(text, "Entscheidungslog"),
+            "annahmen": annahmen, "termine": termine}

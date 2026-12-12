@@ -10,7 +10,7 @@ from functools import lru_cache
 from pathlib import Path
 
 import plotly
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -18,6 +18,7 @@ from fastapi.templating import Jinja2Templates
 from application.portfolio_service import load_depot
 from infrastructure import paths
 from infrastructure.market_data import fetch_closes
+from presentation.charts import valuation_timeline
 from presentation.format import eur, num, pct, short_name
 from web import daten
 
@@ -74,3 +75,21 @@ def sparks():
     except Exception:  # Netz/Yahoo: Sparklines sind Zierde, die Seite darf daran nicht scheitern
         verl = {}
     return "".join(f'<td id="spark-{sid(t)}" hx-swap-oob="true">{_spark(verl.get(t, []))}</td>' for t in tickers)
+
+
+def fig_json(fig) -> str:
+    return fig.to_json()
+
+
+@app.get("/firma/{ticker}", response_class=HTMLResponse)
+def firmenseite(request: Request, ticker: str):
+    f = daten.firma(ticker)
+    if f is None:
+        raise HTTPException(404, f"{ticker} steht nicht im Depot")
+    zeitleiste = None
+    if len(f["versionen"]) > 1:
+        v = f["versionen"]
+        zeitleiste = fig_json(valuation_timeline([x["stichtag"] for x in v], [x["p5"] for x in v],
+                                                 [x["p50"] for x in v], [x["p95"] for x in v],
+                                                 [x["kurs"] for x in v]))
+    return templates.TemplateResponse(request, "firma.html", {"seite": "firma", "f": f, "zeitleiste": zeitleiste})
