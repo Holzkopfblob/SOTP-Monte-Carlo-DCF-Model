@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from datetime import date
 from pathlib import Path
 from typing import Callable, Mapping
@@ -45,6 +46,8 @@ def _zahl(form: Mapping[str, str], feld: str, name: str) -> float | None:
     s = str(form.get(feld) or "").strip().replace(",", ".")
     if not s:
         return None
+    if re.fullmatch(r"\d{1,3}(\.\d{3})+", s):   # „2.000“: Tausenderpunkt oder Dezimalpunkt? Lieber fragen als raten
+        raise Ungueltig(f"{name}: „{s}“ ist mehrdeutig. Ohne Tausenderpunkt eingeben (2000 oder 2,5).")
     try:
         v = float(s)
     except ValueError:
@@ -107,7 +110,7 @@ def setze_transaktion(depot: dict, i: int | None, tx: dict) -> None:
         liste.append(tx)
     else:
         _index(liste, i, "Transaktion")
-        liste[i] = tx
+        liste[i] = {**liste[i], **tx}   # Felder, die das Formular nicht kennt, bleiben
 
 
 def loesche_transaktion(depot: dict, i: int) -> None:
@@ -124,6 +127,10 @@ def setze_position(depot: dict, i: int | None, pos: dict) -> None:
     liste = depot.setdefault("positionen", [])
     if i is not None:
         _index(liste, i, "Position")
+        alt_ticker = liste[i].get("ticker")
+        if pos["ticker"] != alt_ticker and _gebucht(depot, alt_ticker):
+            raise Ungueltig(f"{alt_ticker} hat Transaktionen; der Ticker lässt sich nicht ändern. "
+                            "Neue Position anlegen und die Transaktionen umbuchen.")
     if any(p.get("ticker") == pos["ticker"] for j, p in enumerate(liste) if j != i):
         raise Ungueltig(f"Ticker {pos['ticker']} gibt es schon.")
     if _gebucht(depot, pos["ticker"]):   # Stück, Einstand, Kaufdatum kommen aus dem Buch: bisherigen Rohstand behalten
@@ -132,8 +139,8 @@ def setze_position(depot: dict, i: int | None, pos: dict) -> None:
         pos.update({k: alt[k] for k in ("stueck", "einstand_eur", "kaufdatum") if k in alt})
     if i is None:
         liste.append(pos)
-    else:
-        liste[i] = pos
+    else:   # Felder, die das Formular nicht kennt (z. B. aus Skripten), bleiben; geleerte Kaufsteuer fällt weg
+        liste[i] = {**{k: v for k, v in liste[i].items() if k != "kaufsteuer_pct"}, **pos}
 
 
 def loesche_position(depot: dict, i: int) -> None:

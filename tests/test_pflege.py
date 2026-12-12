@@ -130,3 +130,38 @@ def test_save_depot_atomar(tmp_path, monkeypatch):
     with pytest.raises(OSError):
         save_depot(p, {"neu": 1})
     assert p.read_text("utf-8") == '{"alt": 1}' and [f.name for f in tmp_path.iterdir()] == ["depot.json"]
+
+
+# ── Abschluss-Review ─────────────────────────────────────────────────────────
+
+def test_tickerwechsel_bei_gebuchter_position_abgewiesen(vault):
+    p = vault / "depot.json"
+    pflege.aendere(p, pflege.stand(p), lambda dep: pflege.setze_transaktion(dep, None, TX_A))
+    vorher = _bytes(vault)
+    with pytest.raises(pflege.Ungueltig):
+        pflege.aendere(p, pflege.stand(p), lambda dep: pflege.setze_position(dep, 0, {**POS_D, "ticker": "AX"}))
+    assert _bytes(vault) == vorher
+
+
+def test_bearbeiten_behaelt_unbekannte_felder_im_eintrag(vault):
+    p = vault / "depot.json"
+    pflege.aendere(p, pflege.stand(p), lambda dep: pflege.setze_transaktion(dep, None, {**TX_A}))
+    d = json.loads(p.read_text("utf-8"))
+    d["transaktionen"][0]["isin"] = "X1"
+    d["positionen"][1].update(isin="Y2", kaufsteuer_pct=0.4)
+    p.write_text(json.dumps(d), "utf-8")
+    pflege.aendere(p, pflege.stand(p), lambda dep: pflege.setze_transaktion(dep, 0, {**TX_A, "stueck": 3.0}))
+    pflege.aendere(p, pflege.stand(p), lambda dep: pflege.setze_position(dep, 1, {**POS_D, "firma": "C AG", "ticker": "C"}))
+    neu = pflege.roh(p)
+    assert neu["transaktionen"][0]["isin"] == "X1" and neu["transaktionen"][0]["stueck"] == 3.0
+    assert neu["positionen"][1]["isin"] == "Y2" and "kaufsteuer_pct" not in neu["positionen"][1]   # geleert ⇒ weg
+
+
+@pytest.mark.parametrize("wert", ["2.000", "1.234.567"])
+def test_tausenderpunkt_abgewiesen(wert):
+    with pytest.raises(pflege.Ungueltig):
+        pflege.konto({"cash_eur": wert})
+
+
+def test_dezimalpunkt_bleibt_erlaubt():
+    assert pflege.konto({"cash_eur": "2.5"})["cash_eur"] == 2.5 and pflege.konto({"cash_eur": "1234.50"})["cash_eur"] == 1234.5

@@ -308,7 +308,10 @@ async def konto(request: Request):
 # ── Entwicklung: Depot aus dem Transaktionsbuch gegen dieselben Käufe im Weltmarkt-ETF ────────────────────────────
 @lru_cache(maxsize=4)
 def _roh_bereinigt(tickers: tuple[str, ...], start: str, tag: date):   # tag nur als Cache-Schlüssel
-    return fetch_roh_bereinigt(list(tickers), start)
+    roh, ber = fetch_roh_bereinigt(list(tickers), start)
+    if MARKET_TICKER not in ber or ber[MARKET_TICKER].dropna().empty:   # yfinance offline wirft nicht, liefert leer
+        raise ConnectionError("keine Kurse von Yahoo")   # Ausnahme statt Rückgabe: lru_cache merkt sich nichts
+    return roh, ber
 
 
 @app.get("/entwicklung", response_class=HTMLResponse)

@@ -5,6 +5,7 @@ import numpy as np
 import pandas as pd
 from fastapi.testclient import TestClient
 
+from domain.beta import MARKET_TICKER
 from web import daten
 from web.app import app
 
@@ -29,7 +30,7 @@ def test_kurse_offline(vault, monkeypatch):
 
 def test_journal_mit_kursen(vault, monkeypatch):
     tage = pd.date_range("2026-11-24", "2026-12-12", freq="D")
-    kurse = pd.DataFrame({t: np.linspace(1.0, 1.1, len(tage)) for t in ["A", "C", "X", "ETF"]}, index=tage)
+    kurse = pd.DataFrame({t: np.linspace(1.0, 1.1, len(tage)) for t in ["A", "C", "X", "ETF", MARKET_TICKER]}, index=tage)
     monkeypatch.setattr("web.app.fetch_roh_bereinigt", lambda t, s: (kurse, kurse))
     monkeypatch.setattr("web.app.kurse_eur_tr", lambda roh, ber, w: kurse)
     monkeypatch.setattr("web.app.fetch_closes", lambda t, **k: kurse)
