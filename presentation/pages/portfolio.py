@@ -38,7 +38,7 @@ from presentation.explanations import BEGRIFFE
 from presentation.format import eur, num, pct, short_name
 from presentation.layout.base import page_header
 from presentation.charts.portfolio import (
-    ZAHLEN_BIS, beitrag_chart, corr_heatmap, dumbbell_chart, gewichte_chart, group_donuts, holdings_chart, ergebnis_chart, return_chart,
+    ZAHLEN_BIS, beitrag_chart, corr_heatmap, dumbbell_chart, gewichte_chart, group_treemaps, holdings_chart, ergebnis_chart, return_chart,
     risk_contribution_chart, treffer_chart, upside_chart, verlauf_chart, wealth_chart,
 )
 
@@ -502,7 +502,8 @@ def _journal_section(res_state: dict, path: str) -> None:
     if not jt.empty:
         st.plotly_chart(treffer_chart(jt), width="stretch", config={"displayModeBar": False})
         st.caption("Jeder Punkt ein Titel des gewählten Laufs: rechts = Modell erwartete Vorsprung, oben = lief seitdem "
-                   "besser als der ETF (kumuliert, nicht p. a.). Blau: Richtung getroffen, orange: verfehlt; groß = "
+                   "besser als der ETF. Beide Achsen gelten für denselben Zeitraum: unter einem Jahr seit dem Lauf "
+                   "(Erwartung anteilig), ab einem Jahr p. a. Auf der gestrichelten Linie lief ein Titel wie erwartet. Blau: Richtung getroffen, orange: verfehlt; groß = "
                    "hohes Ist- oder Zielgewicht. Nach wenigen Wochen ist das vor allem Rauschen, die Punktwolke sollte "
                    "sich über Monate nach rechts oben/links unten neigen.")
     st.dataframe(a.sort_values("Datum", ascending=False), hide_index=True, width="stretch",
@@ -761,7 +762,7 @@ def _entwicklung_tab(transaktionen: list[dict], positions: list[dict]) -> None:
     if not w.empty:
         st.markdown("##### Gewicht je Gruppe im Zeitverlauf")
         st.plotly_chart(gewichte_chart(w), width="stretch", config={"displayModeBar": False})
-        st.caption("Anteil jeder Gruppe am Aktiendepot (ohne Cash) an jedem Handelstag, Farben wie die Gruppen-Donuts. "
+        st.caption("Anteil jeder Gruppe am Aktiendepot (ohne Cash) an jedem Handelstag, Farben wie die Gruppen-Rechtecke. "
                    "Sprünge = Käufe/Verkäufe, schleichende Verschiebung = Kursbewegung.")
 
 
@@ -804,7 +805,7 @@ def render_portfolio(container) -> None:
         # Controls and KPIs belong ABOVE the tabs, but the positions come from the "Depot" tab –
         # so reserve the slot first and fill it after the tabs exist.
         head = st.container()
-        tabs = st.tabs([":material/inventory_2: Bestand", ":material/show_chart: Entwicklung", ":material/swap_horiz: Orders", ":material/donut_large: Allokation",
+        tabs = st.tabs([":material/inventory_2: Bestand", ":material/show_chart: Entwicklung", ":material/swap_horiz: Orders", ":material/grid_view: Allokation",
                         ":material/query_stats: Bewertungen", ":material/ssid_chart: Risiko", ":material/edit_note: Depot"])
         with tabs[6]:
             positions, cash, folder, topf, transaktionen, etf_stueck = _depot_tab(depot, path, vals, files, extern)
@@ -910,8 +911,8 @@ def _controls_and_kpis(tabs, positions, cash, folder, topf, transaktionen, etf_s
         _journal_section(res_state, path)
     with tabs[3]:
         st.markdown("##### Nach Gruppe")
-        st.plotly_chart(group_donuts(t), width="stretch", config={"displayModeBar": False})
-        st.caption(f"Anteil je Gruppe am Depotwert, links heute, rechts nach der Optimierung. Jede Gruppe ist auf "
+        st.plotly_chart(group_treemaps(t), width="stretch", config={"displayModeBar": False})
+        st.caption(f"Fläche = Anteil am Depotwert, links heute, rechts nach der Optimierung; Klick auf eine Gruppe vergrößert sie. Jede Gruppe ist auf "
                    f"{_pct(pr.group_cap)} begrenzt (gemeinsamer Branchenfehler), Cash grau.")
         st.markdown("##### Je Titel: von Ist zu Ziel")
         st.plotly_chart(dumbbell_chart(t), width="stretch", config={"displayModeBar": False})

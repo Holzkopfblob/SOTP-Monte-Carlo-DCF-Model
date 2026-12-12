@@ -194,6 +194,14 @@ def test_journal_schreibt_und_wertet_aus(tmp_path):
     from application.portfolio_service import journal_titel
     jt = journal_titel(j, kurse, TODAY.isoformat())
     assert list(jt["Firma"]) == ["A", "B", "C"] and jt["Überrendite"].to_numpy() == pytest.approx([0.05] * 3)
+    assert not jt.attrs["pa"]  # unter einem Jahr: kumuliert, Erwartung anteilig
+    assert (jt["Erwartet"].abs() <= j.drop_duplicates("firma", keep="last")["vorsprung_pa"].abs().max()).all()
+    # ab einem Jahr: beide Seiten p. a., Aktie und ETF je für sich annualisiert
+    lang = pd.DataFrame({"A": [100.0, 121.0], "B": [100.0, 121.0], "C": [100.0, 121.0], "ETF": [100.0, 110.25]},
+                        index=pd.to_datetime(["2026-01-01", "2028-01-01"]))  # 2 Jahre: 10 % gegen 5 % p. a.
+    alt = journal_titel(j.assign(datum="2026-01-01"), lang, "2026-01-01")
+    assert alt.attrs["pa"] and alt["Überrendite"].to_numpy() == pytest.approx([0.05] * 3, abs=1e-3)
+    assert alt["Erwartet"].to_numpy() == pytest.approx(j["vorsprung_pa"][:3].to_numpy())
 
 
 def test_kurse_eur_tr_zieht_quellensteuer_ab_und_rechnet_usd_um():

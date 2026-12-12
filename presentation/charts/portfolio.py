@@ -39,7 +39,7 @@ def mit_gewicht(t: pd.DataFrame, alle: bool = False) -> pd.DataFrame:
 
 # Gruppenfarben: dataviz-Referenzpalette in fester Reihenfolge, je Gruppe fest zugeordnet (Farbe folgt der Gruppe,
 # nicht dem Rang). Validiert (validate_palette.js, light): CVD worst 9,1, Normalsicht 19,6; Kontrast < 3:1 bei
-# Aqua/Gelb/Magenta ⇒ Donut-Scheiben immer mit Namen und Prozent beschriftet. Cash = neutrales Grau.
+# Aqua/Gelb/Magenta ⇒ Rechtecke immer mit Namen und Prozent beschriftet. Cash = neutrales Grau.
 GROUP_COLORS = {
     "Telko": "#2a78d6", "Halbleiter/Elektronik": "#eb6834", "Industrie": "#1baf7a", "Gesundheit": "#eda100",
     "Software/IT": "#e87ba4", "Auto": "#008300", "Konsum": "#6250d6",
@@ -68,32 +68,33 @@ def _group_color(name: str, others: list[str]) -> str:
     return EXTRA_COLORS[others.index(name) % len(EXTRA_COLORS)]
 
 
-def group_donuts(t: pd.DataFrame) -> go.Figure:
-    """Zwei Donuts (Ist | Ziel) nach Gruppe; gleiche Gruppe = gleiche Farbe, Cash grau, 2px Lücke zwischen Scheiben.
-    Mitte: Ist = Zahl der gehaltenen Titel, Ziel = Zahl der Titel über 0,5 %."""
-    from plotly.subplots import make_subplots
-    g = group_weights(t)
-    order = [x for x in GROUP_COLORS if x in g.index] + sorted(x for x in g.index if x not in GROUP_COLORS and x != CASH)
-    order += [CASH] if CASH in g.index else []
-    others = [x for x in order if x not in GROUP_COLORS and x != CASH]
-    colors = [_group_color(x, others) for x in order]
-    titles = t[t["Firma"] != CASH]
-    fig = make_subplots(rows=1, cols=2, specs=[[{"type": "domain"}, {"type": "domain"}]], horizontal_spacing=0.06)
-    for i, (col, label) in enumerate((("Ist-Gewicht", "Ist"), ("Ziel-Gewicht", "Ziel")), start=1):
-        vals = [max(float(g.loc[x, col]), 0.0) for x in order]
+def group_treemaps(t: pd.DataFrame) -> go.Figure:
+    """Zwei Rechtecke (Ist | Ziel), Fläche = Gewicht: Gruppen, darin die Titel. Farbe folgt der Gruppe, Cash grau."""
+    d = t.copy()
+    d["Gruppe"] = np.where(d["Firma"] == CASH, CASH, d["Gruppe"].fillna("Ohne Gruppe"))
+    others = sorted(x for x in d["Gruppe"].unique() if x not in GROUP_COLORS and x != CASH)
+    fig = go.Figure()
+    for i, (col, label) in enumerate((("Ist-Gewicht", "Ist"), ("Ziel-Gewicht", "Ziel"))):
+        s = d[d[col] > 1e-4]
+        g = s.groupby("Gruppe")[col].sum()
+        # Cash ist ein einzelnes Rechteck ohne Untertitel
+        blatt = s[s["Gruppe"] != CASH]
+        ids = [*g.index, *(f"{x}/{f}" for x, f in zip(blatt["Gruppe"], blatt["Firma"]))]
+        namen = [*("Cash" if x == CASH else x for x in g.index), *(_short(f) for f in blatt["Firma"])]
+        eltern = [""] * len(g) + list(blatt["Gruppe"])
+        werte = [*g.astype(float), *blatt[col].astype(float)]
+        farben = [_group_color(x, others) for x in [*g.index, *blatt["Gruppe"]]]
+        x0 = 0.0 if i == 0 else 0.51
+        fig.add_treemap(ids=ids, labels=namen, parents=eltern, values=werte, branchvalues="total", name=label,
+                        marker=dict(colors=farben, line=dict(color="white", width=1)),
+                        text=[pct(v, 1) for v in werte], textinfo="label+text", tiling=dict(pad=1),
+                        hovertemplate=label + " · %{label}<br>%{text} vom Depot<extra></extra>",
+                        pathbar=dict(visible=False), domain=dict(x=[x0, x0 + 0.49], y=[0, 1]))
         # Ist: jeder gehaltene Titel (auch Reste), wie im Dumbbell; Ziel: nur Titel über 0,5 %.
-        n = int((titles[col] > (0 if col == "Ist-Gewicht" else 0.005)).sum())
-        fig.add_pie(labels=order, values=vals, hole=0.62, sort=False, direction="clockwise", name=label,
-                    marker=dict(colors=colors, line=dict(color="white", width=2)),
-                    text=[f"{x}<br>{pct(v / sum(vals), 0)}" if sum(vals) and v / sum(vals) >= 0.01 else "" for x, v in zip(order, vals)],
-                    textinfo="text", textposition="outside", textfont=dict(color=MUTED, size=12),
-                    hovertemplate=label + " · %{label}<br>%{percent:.1%}<extra></extra>", row=1, col=i)
-        fig.add_annotation(text=f"<b>{label}</b><br>{n} Titel", x=0.22 if i == 1 else 0.78, y=0.5, showarrow=False,
-                           font=dict(size=14, color="#1f2633"), xref="paper", yref="paper")
-    fig.update_traces(showlegend=False)
-    fig.update_layout(uniformtext_minsize=10, uniformtext_mode="hide")
-    _layout(fig, 380)
-    fig.update_layout(margin=dict(l=40, r=40, t=40, b=40))
+        n = int((d.loc[d["Firma"] != CASH, col] > (0 if col == "Ist-Gewicht" else 0.005)).sum())
+        fig.add_annotation(text=f"<b>{label}</b> · {n} Titel", x=x0, y=1.0, xref="paper", yref="paper", showarrow=False,
+                           xanchor="left", yanchor="bottom", font=dict(size=14, color="#1f2633"))
+    _layout(fig, 520)
     return fig
 
 
@@ -359,7 +360,7 @@ def beitrag_chart(b: pd.Series, namen: dict[str, str]) -> go.Figure:
 
 
 def gewichte_chart(w: pd.DataFrame) -> go.Figure:
-    """Gestapelte Flächen: Anteil je Gruppe am Aktiendepot im Zeitverlauf (Farben wie die Gruppen-Donuts)."""
+    """Gestapelte Flächen: Anteil je Gruppe am Aktiendepot im Zeitverlauf (Farben wie die Gruppen-Rechtecke)."""
     order = [x for x in GROUP_COLORS if x in w.columns] + sorted(x for x in w.columns if x not in GROUP_COLORS)
     others = [x for x in order if x not in GROUP_COLORS]
     fig = go.Figure()
@@ -372,25 +373,31 @@ def gewichte_chart(w: pd.DataFrame) -> go.Figure:
 
 
 def treffer_chart(jt: pd.DataFrame) -> go.Figure:
-    """Treffsicherheit: erwarteter Vorsprung p. a. (x) gegen tatsächliche Überrendite zum ETF seit dem Lauf (y).
+    """Treffsicherheit: erwarteter Vorsprung (x) gegen tatsächliche Überrendite zum ETF (y), Zeitbasis wie
+    journal_titel (seit dem Lauf bzw. p. a.); gestrichelt: tatsächlich = erwartet.
     Punktgröße = Ziel-Gewicht (gehaltene/gewünschte Titel fallen auf), Farbe = Quadrant: blau Richtung getroffen
     (beide gleiches Vorzeichen), orange verfehlt."""
-    d = jt.dropna(subset=["Vorsprung p. a.", "Überrendite"])
-    treffer = np.sign(d["Vorsprung p. a."]) == np.sign(d["Überrendite"])
+    d = jt.dropna(subset=["Erwartet", "Überrendite"])
+    zeit = "p. a." if jt.attrs.get("pa") else "seit dem Lauf"
+    treffer = np.sign(d["Erwartet"]) == np.sign(d["Überrendite"])
     groesse = 8 + 40 * np.sqrt(np.maximum(d["Ziel-Gewicht"].to_numpy(), d["Ist-Gewicht"].to_numpy()) / 0.35)
     fig = go.Figure()
     for mask, color, label in ((treffer, POS, "Richtung getroffen"), (~treffer, NEG, "Richtung verfehlt")):
         s = d[mask]
-        fig.add_scatter(x=s["Vorsprung p. a."], y=s["Überrendite"], mode="markers", name=label,
+        fig.add_scatter(x=s["Erwartet"], y=s["Überrendite"], mode="markers", name=label,
                         marker=dict(color=hex_to_rgba(color, 0.75), size=groesse[mask.to_numpy()],
                                     line=dict(color="white", width=1)),
                         text=[_short(f) for f in s["Firma"]],
                         customdata=np.column_stack([s["Ist-Gewicht"], s["Ziel-Gewicht"]]),
-                        hovertemplate="%{text}<br>erwartet %{x:+.1%} p. a. · tatsächlich %{y:+.1%} zum ETF<br>"
+                        hovertemplate="%{text}<br>erwartet %{x:+.1%} · tatsächlich %{y:+.1%} zum ETF (" + zeit + ")<br>"
                                       "Ist %{customdata[0]:.1%} · Ziel %{customdata[1]:.1%}<extra></extra>")
     fig.add_hline(y=0, line=dict(color=ZERO, width=1))
     fig.add_vline(x=0, line=dict(color=ZERO, width=1))
+    if len(d):
+        enden = [float(d["Erwartet"].min()), float(d["Erwartet"].max())]
+        fig.add_scatter(x=enden, y=enden, mode="lines", name="wie erwartet", hoverinfo="skip",
+                        line=dict(color=ZERO, width=1, dash="dash"))
     fig.update_layout(legend=dict(orientation="h", y=1.08, x=0))
-    fig.update_xaxes(tickformat="+.0%", title="Erwarteter Vorsprung p. a. (Modell zum Lauf)")
-    fig.update_yaxes(tickformat="+.0%", title="Tatsächlich gegen ETF seit dem Lauf")
+    fig.update_xaxes(tickformat="+.1%", title=f"Erwarteter Vorsprung {zeit} (Modell zum Lauf)")
+    fig.update_yaxes(tickformat="+.0%", title=f"Tatsächlich gegen ETF {zeit}")
     return _layout(fig, 440)

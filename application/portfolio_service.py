@@ -801,18 +801,29 @@ def kurse_eur_tr(roh: pd.DataFrame, bereinigt: pd.DataFrame, waehrung: dict[str,
 
 
 def journal_titel(journal: pd.DataFrame, kurse: pd.DataFrame, datum: str) -> pd.DataFrame:
-    """Je Titel eines festgehaltenen Laufs: erwarteter Vorsprung p. a. gegen die tatsächliche Überrendite zum ETF seit
-    dem Lauftag (kumuliert, nicht p. a.) – Grundlage des Treffsicherheits-Diagramms. *kurse* wie journal_auswertung."""
+    """Je Titel eines festgehaltenen Laufs: erwarteter Vorsprung gegen die tatsächliche Überrendite zum ETF, beide auf
+    derselben Zeitbasis – Grundlage des Treffsicherheits-Diagramms. Unter einem Jahr kumuliert seit dem Lauf (die
+    Erwartung wird heruntergerechnet), ab einem Jahr p. a. (Aktie und ETF je für sich annualisiert); ``attrs["pa"]``
+    sagt, welche. *kurse* wie journal_auswertung."""
     g = journal[journal["datum"].astype(str) == str(datum)].drop_duplicates("firma", keep="last")
     tag = pd.Timestamp(str(datum))
     if g.empty or kurse.empty or "ETF" not in kurse or tag < kurse.index[0]:
         return pd.DataFrame()
     damals, jetzt = kurse.loc[:tag].ffill().iloc[-1], kurse.ffill().iloc[-1]
     g = g[g["ticker"].isin(kurse.columns) & g["ticker"].map(lambda t: np.isfinite(damals.get(t, np.nan)))]
+    jahre = (kurse.index[-1] - tag).days / 365.25
+    pa = jahre >= 1
+    r = (jetzt[g["ticker"]] / damals[g["ticker"]]).to_numpy(float) - 1
     r_etf = float(jetzt["ETF"] / damals["ETF"] - 1)
-    return pd.DataFrame({"Firma": g["firma"].to_numpy(), "Vorsprung p. a.": g["vorsprung_pa"].to_numpy(),
-                         "Überrendite": (jetzt[g["ticker"]] / damals[g["ticker"]]).to_numpy() - 1 - r_etf,
-                         "Ist-Gewicht": g["ist_w"].to_numpy(), "Ziel-Gewicht": g["ziel_w"].to_numpy()})
+    erwartet = g["vorsprung_pa"].to_numpy(float)
+    if pa:
+        r, r_etf = (1 + r) ** (1 / jahre) - 1, (1 + r_etf) ** (1 / jahre) - 1
+    else:  # ponytail: Vorsprung baut sich gleichmäßig auf; in Wahrheit schließt sich eine Lücke sprunghaft
+        erwartet = (1 + erwartet) ** max(jahre, 0) - 1
+    out = pd.DataFrame({"Firma": g["firma"].to_numpy(), "Erwartet": erwartet, "Überrendite": r - r_etf,
+                        "Ist-Gewicht": g["ist_w"].to_numpy(), "Ziel-Gewicht": g["ziel_w"].to_numpy()})
+    out.attrs["pa"] = pa
+    return out
 
 
 def journal_auswertung(journal: pd.DataFrame, kurse: pd.DataFrame, today: date | None = None) -> pd.DataFrame:
