@@ -99,7 +99,7 @@ tr:hover td { background: var(--surface-alt); }
 :root[data-theme="dark"] .knopf { color: #0b1320; }
 .knopf[disabled] { opacity: .5; cursor: progress; }
 select { font: inherit; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); }
-.fig { min-height: 320px; }
+.karte.fig { padding: 0; overflow: hidden; min-height: 320px; }
 .hinweis { padding: 12px 16px; border-radius: 10px; background: var(--surface-alt); color: var(--ink-muted); }
 .fehler { background: var(--warn-soft); color: var(--warn); }
 .laedt { color: var(--ink-faint); font-style: italic; padding: 24px 0; }

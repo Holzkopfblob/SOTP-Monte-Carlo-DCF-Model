@@ -56,6 +56,7 @@ def histogram_kde(
                 line_color=clr,
                 line_width=2,
                 annotation_text=label,
+                annotation_position="bottom right",   # oben stehen P5/P50/P95, sonst überlappen die Beschriftungen
                 annotation_font_size=10,
             )
 

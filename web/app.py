@@ -109,7 +109,7 @@ def _kursverlauf(ticker: str, p50: float) -> str | None:
         return None
     fig = go.Figure(go.Scatter(x=k.index, y=k.values, mode="lines", name="Kurs", line={"width": 1.6}))
     fig.add_hline(y=p50, line_dash="dash", annotation_text=f"P50 {num(p50, 2)}", annotation_position="top left")
-    fig.update_layout(template="plotly_white+sotp", height=320, margin=dict(l=40, r=10, t=30, b=30), showlegend=False,
+    fig.update_layout(template="plotly_white+sotp", height=480, margin=dict(l=40, r=10, t=30, b=30), showlegend=False,
                       title="Kurs (Handelswährung) gegen fairen Wert")
     return fig.to_json()
 
