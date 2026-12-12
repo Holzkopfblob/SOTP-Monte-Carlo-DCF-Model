@@ -24,10 +24,10 @@ from application.portfolio_service import (
 )
 from domain.base_rates import SEKTOREN
 from domain.beta import MARKET_TICKER
+from application import lauf
 from application.labor import labor_parameter
-from infrastructure.market_data import (
-    fetch_bund, fetch_closes, fetch_damodaran_erp, fetch_jgb, fetch_roh_bereinigt, fetch_treasury,
-)
+from application.lauf import STANDARD   # Standard-Regler an einer Stelle, gleich fürs Pult (web/)
+from infrastructure.market_data import fetch_closes, fetch_damodaran_erp, fetch_roh_bereinigt
 from application.holdings_service import (
     ALT_TAGE, QUARTAL_TAGE, beitrag_je_titel, closed_positions, depot_verlauf, geldgewichtet, gewichte_verlauf, holdings,
     kurse_je_stueck, werte_je_titel, work_queue,
@@ -60,10 +60,7 @@ def _simulate_universe(items: tuple, mtimes: tuple) -> list[dict]:  # mtimes nur
 
 @st.cache_data(ttl=6 * 3600, show_spinner=False)
 def _bund() -> tuple[float, str]:
-    try:
-        return fetch_bund()
-    except Exception:  # offline / API geändert → letzter geprüfter Wert
-        return 0.0331, "Fallback 04.12.2026"
+    return lauf.bund()   # Rückfallwerte in application/lauf.py (gleich fürs Pult)
 
 
 @st.cache_data(ttl=6 * 3600, show_spinner=False)
@@ -73,18 +70,12 @@ def _erp() -> tuple[float, str, bool]:
 
 @st.cache_data(ttl=3600, show_spinner=False)
 def _treasury() -> tuple[float, str]:
-    try:
-        return fetch_treasury()
-    except Exception:  # offline / API geändert → letzter geprüfter Wert
-        return 0.0507, "Fallback 02.12.2026"
+    return lauf.treasury()
 
 
 @st.cache_data(ttl=3600, show_spinner=False)
 def _jgb() -> tuple[float, str]:
-    try:
-        return fetch_jgb()
-    except Exception:  # offline / Datei geändert → letzter geprüfter Wert
-        return 0.0281, "Fallback 03.12.2026"
+    return lauf.jgb()
 
 
 @st.cache_data(ttl=900, show_spinner=False)   # 15 Min. = Verzögerung der deutschen Plätze bei Yahoo
@@ -239,10 +230,6 @@ def _depot_tab(depot: dict, path: str, vals: dict, files: dict, extern: bool = F
     return positions, cash, folder, topf, transaktionen, etf_stueck
 
 
-# Standardwerte der Regler an einer Stelle: Regler lesen daraus, die Kopfzeile meldet Abweichungen.
-STANDARD = {"fraction": 0.5, "max_w": 0.35, "group_cap": 0.20, "kappa": 0.01, "min_order": 100.0,
-            "gebuehr": Params.gebuehr_eur, "spar_m": 6, "min_cash": 0.0, "band": Params.band_abbau,
-            "faktor": True, "p_market": 0.3, "rho": 0.4, "shrink": 0.0, "short": False}
 _ANZEIGE = {"fraction": ("Kelly", lambda v: num(v, 2)), "max_w": ("max. je Titel", pct),
             "group_cap": ("max. je Gruppe", pct), "kappa": ("κ", lambda v: num(v, 4)),
             "min_order": ("Mindestorder", eur), "gebuehr": ("Gebühr", lambda v: eur(v, 2)),
