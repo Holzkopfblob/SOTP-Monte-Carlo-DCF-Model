@@ -9,26 +9,29 @@ import json
 import os
 from datetime import date
 from html import escape
-from functools import lru_cache
+from functools import lru_cache, partial
+from urllib.parse import parse_qsl, quote
 from pathlib import Path
 
 import pandas as pd
 import plotly
 import plotly.graph_objects as go
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from application.holdings_service import CASH
-from application.portfolio_service import kurs_trigger, load_depot
+from application.portfolio_service import find_valuations, kurs_trigger, load_depot
+from domain.base_rates import SEKTOREN
+from domain.ledger import TYPEN
 from infrastructure import paths
 from infrastructure.market_data import fetch_closes
 from application.scenario_service import named_steps_for, walk
 from presentation.charts import histogram_kde, valuation_timeline, waterfall_chart
 from presentation.theme.tokens import CHART_COLORS
 from presentation.format import eur, num, pct, short_name
-from web import daten, lauf_job
+from web import daten, lauf_job, pflege
 
 HIER = Path(__file__).parent
 
@@ -189,3 +192,103 @@ def orders_status(request: Request):
     if not z["laeuft"] and request.headers.get("HX-Request") and request.url.path == "/orders/status":
         antwort.headers["HX-Refresh"] = "true"     # fertig ⇒ ganze Seite mit Ergebnis neu laden
     return antwort
+
+
+# ── Depot-Pflege: schlichte Formulare, POST → 303 (PRG); Bearbeiten/Löschbestätigung per Query ────────────────────
+BRANCHEN = ["", *sorted({n for *_, n in SEKTOREN if n != "Finanz"} | {"Sonstige"})]
+
+
+async def _formular(request: Request) -> dict[str, str]:
+    # parse_qsl statt request.form(): das bräuchte python-multipart
+    return dict(parse_qsl((await request.body()).decode("utf-8"), keep_blank_values=True))
+
+
+def _zahl_q(request: Request, k: str) -> int | None:
+    v = request.query_params.get(k, "")
+    return int(v) if v.isdigit() else None
+
+
+def _depot_seite(request: Request, status: int = 200, fehler: str | None = None, ziel: str | None = None,
+                 formular: dict | None = None, hinweis: str | None = None):
+    p = paths.depot()
+    d = pflege.roh(p)
+    pos = d.get("positionen") or []
+    abgeleitet = load_depot(p).get("positionen") or []
+    vals = find_valuations(d.get("bewertungen_ordner", ""))
+    tx = sorted(enumerate(d.get("transaktionen") or []), key=lambda e: str(e[1].get("datum") or ""), reverse=True)
+    edit_tx, edit_pos = _zahl_q(request, "tx"), _zahl_q(request, "pos")
+    if ziel and ziel.startswith("tx-") and ziel[3:].isdigit():
+        edit_tx = int(ziel[3:])
+    if ziel and ziel.startswith("pos-") and ziel[4:].isdigit():
+        edit_pos = int(ziel[4:])
+    return templates.TemplateResponse(request, "depot.html", {
+        "seite": "depot", "d": d, "stand": pflege.stand(p), "tx": tx,
+        "pos": list(zip(range(len(pos)), pos, abgeleitet)),
+        "gebucht": {t.get("ticker") for t in d.get("transaktionen") or []},
+        "tickers": sorted({x.get("ticker") for x in pos if x.get("ticker")}),
+        "firmen": sorted(set(vals) | {x.get("firma") for x in pos if x.get("firma")}),
+        "dateien": {f: [v.name for v in vs] for f, vs in vals.items()},
+        "branchen": BRANCHEN, "typen": TYPEN, "edit_tx": edit_tx, "edit_pos": edit_pos,
+        "weg_tx": _zahl_q(request, "weg_tx"), "weg_pos": _zahl_q(request, "weg_pos"),
+        "fehler": fehler, "ziel": ziel, "formular": formular or {}, "hinweis": hinweis,
+        "ok": request.query_params.get("ok")}, status_code=status)
+
+
+@app.get("/depot", response_class=HTMLResponse)
+def depot(request: Request):
+    return _depot_seite(request)
+
+
+async def _speichere(request: Request, ziel: str, ok: str, aenderung):
+    """aenderung(form) liefert fn(depot); Ungueltig ⇒ 422 mit Eingaben, Konflikt ⇒ 409 mit frischem Stand."""
+    form = await _formular(request)
+    try:
+        stand = int(form.get("stand", ""))
+    except ValueError:
+        stand = -1
+    try:
+        pflege.aendere(paths.depot(), stand, aenderung(form))
+    except pflege.Konflikt as e:
+        return _depot_seite(request, 409, hinweis=str(e))
+    except pflege.Ungueltig as e:
+        return _depot_seite(request, 422, fehler=str(e), ziel=ziel, formular=form)
+    return RedirectResponse("/depot?ok=" + quote(ok), status_code=303)
+
+
+@app.post("/depot/transaktion")
+async def tx_neu(request: Request):
+    return await _speichere(request, "tx-neu", "Transaktion erfasst.",
+                            lambda f: partial(pflege.setze_transaktion, i=None, tx=pflege.transaktion(f)))
+
+
+@app.post("/depot/transaktion/{i}")
+async def tx_aendern(request: Request, i: int):
+    return await _speichere(request, f"tx-{i}", "Transaktion geändert.",
+                            lambda f: partial(pflege.setze_transaktion, i=i, tx=pflege.transaktion(f)))
+
+
+@app.post("/depot/transaktion/{i}/loeschen")
+async def tx_loeschen(request: Request, i: int):
+    return await _speichere(request, "tx-weg", "Transaktion gelöscht.", lambda f: partial(pflege.loesche_transaktion, i=i))
+
+
+@app.post("/depot/position")
+async def pos_neu(request: Request):
+    return await _speichere(request, "pos-neu", "Position angelegt.",
+                            lambda f: partial(pflege.setze_position, i=None, pos=pflege.position(f)))
+
+
+@app.post("/depot/position/{i}")
+async def pos_aendern(request: Request, i: int):
+    return await _speichere(request, f"pos-{i}", "Position geändert.",
+                            lambda f: partial(pflege.setze_position, i=i, pos=pflege.position(f)))
+
+
+@app.post("/depot/position/{i}/loeschen")
+async def pos_loeschen(request: Request, i: int):
+    return await _speichere(request, "pos-weg", "Position gelöscht.", lambda f: partial(pflege.loesche_position, i=i))
+
+
+@app.post("/depot/konto")
+async def konto(request: Request):
+    return await _speichere(request, "konto", "Konto gespeichert.", lambda f: partial(pflege.setze_konto, k=pflege.konto(f)))

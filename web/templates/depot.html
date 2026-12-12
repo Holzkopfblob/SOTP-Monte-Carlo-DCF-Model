@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+{% block title %}Depot · SOTP Pult{% endblock %}
+{% macro wert(w, k) %}{{ '' if w.get(k) is none else w.get(k) }}{% endmacro %}
+{% macro feld(w, k, label, f=None, typ="text", breit="") %}
+<label class="{{ breit }}">{{ label }}<input type="{{ typ }}" name="{{ k }}" value="{{ wert(w, k) }}" {% if typ == "text" and k not in ("ticker", "notiz", "gruppe", "kaufdatum", "bewertungen_ordner") %}inputmode="decimal"{% endif %} {% if f %}form="{{ f }}"{% endif %}></label>
+{% endmacro %}
+{% macro auswahl(w, k, label, optionen, f=None) %}
+<label>{{ label }}<select name="{{ k }}" {% if f %}form="{{ f }}"{% endif %}>
+  {% for o in optionen %}<option value="{{ o }}" {% if wert(w, k) == o %}selected{% endif %}>{{ o or "–" }}</option>{% endfor %}
+</select></label>
+{% endmacro %}
+{% macro stand_feld() %}<input type="hidden" name="stand" value="{{ stand }}">{% endmacro %}
+{% macro fehler_bei(z) %}{% if fehler and ziel == z %}<p class="hinweis fehler">{{ fehler }}</p>{% endif %}{% endmacro %}
+
+{% block inhalt %}
+<div class="kopf">
+  <div>
+    <p class="eyebrow">Depot · {{ d.positionen|length }} Positionen · {{ tx|length }} Transaktionen</p>
+    <h1>Depot pflegen</h1>
+    <p class="lede">Jede Änderung wird sofort gespeichert. Hat ein Skript depot.json inzwischen geändert, wird nichts überschrieben.</p>
+  </div>
+</div>
+{% if hinweis %}<p class="hinweis fehler">{{ hinweis }}</p>{% endif %}
+{% if ok %}<p class="hinweis">{{ ok }}</p>{% endif %}
+
+<h2>Transaktion erfassen</h2>
+{% set w = formular if ziel == "tx-neu" else {"datum": "", "typ": "kauf"} %}
+<form class="karte formular" method="post" action="/depot/transaktion">
+  {{ stand_feld() }}
+  {{ fehler_bei("tx-neu") }}
+  {{ feld(w, "datum", "Datum", typ="date") }}
+  {{ auswahl(w, "ticker", "Ticker", tickers) }}
+  {{ auswahl(w, "typ", "Typ", typen) }}
+  {{ feld(w, "stueck", "Stück") }}
+  {{ feld(w, "kurs_eur", "Kurs €/Stück inkl. Gebühr") }}
+  {{ feld(w, "betrag_eur", "Dividende €") }}
+  {{ feld(w, "steuer_eur", "Steuer €") }}
+  {{ feld(w, "notiz", "Notiz", breit="breit") }}
+  <button class="knopf">Speichern</button>
+  <small class="leise breit">Kauf: Kurs = Einstand je Stück inkl. Gebühr (wie bei Trade Republic angezeigt). Verkauf: Kurs = Erlös je Stück nach Gebühr.
+    Dividende € und Steuer € sind Gesamtbeträge der Buchung: Dividende netto wie gutgeschrieben, Steuer = einbehaltene Quellen-/Kapitalertragsteuer.
+    Kaufsteuer (FR/IT/ES) beim Kauf unter Steuer € ⇒ zählt zum Einstand. ADR-Ticker (SHEL, BP, BHP): Stück und Kurs der Aktie wie bei TR eintragen,
+    die App rechnet das ADR-Verhältnis selbst um. Veräußerungsgewinne nach FIFO wie die Bank (§ 20 Abs. 4 EStG).</small>
+</form>
+{{ fehler_bei("tx-weg") }}
+
+<h2>Transaktionen</h2>
+<div class="karte tabelle">
+<table>
+  <tr><th>Datum</th><th>Ticker</th><th>Typ</th><th class="n">Stück</th><th class="n">Kurs €</th><th class="n">Dividende €</th><th class="n">Steuer €</th><th>Notiz</th><th></th></tr>
+  {% for i, t in tx %}
+  {% if edit_tx == i %}
+  {% set w = formular if ziel == "tx-" ~ i else t %}{% set f = "f-tx-" ~ i %}
+  <tr class="bearbeiten">
+    <td>{{ feld(w, "datum", "", f, "date") }}</td><td>{{ auswahl(w, "ticker", "", tickers, f) }}</td><td>{{ auswahl(w, "typ", "", typen, f) }}</td>
+    <td>{{ feld(w, "stueck", "", f) }}</td><td>{{ feld(w, "kurs_eur", "", f) }}</td><td>{{ feld(w, "betrag_eur", "", f) }}</td>
+    <td>{{ feld(w, "steuer_eur", "", f) }}</td><td>{{ feld(w, "notiz", "", f) }}</td>
+    <td class="aktionen"><form id="{{ f }}" method="post" action="/depot/transaktion/{{ i }}">{{ stand_feld() }}<button class="knopf klein">Speichern</button></form>
+      <a href="/depot">Abbrechen</a>{{ fehler_bei("tx-" ~ i) }}</td>
+  </tr>
+  {% else %}
+  <tr>
+    <td>{{ t.datum|tm }}{{ t.datum[2:4] if t.datum }}</td><td>{{ t.ticker }}</td><td>{{ t.typ }}</td>
+    <td class="n">{{ t.stueck|num(6) if t.stueck is not none }}</td><td class="n">{{ t.kurs_eur|num(4) if t.kurs_eur is not none }}</td>
+    <td class="n">{{ t.betrag_eur|num(2) if t.betrag_eur is not none }}</td><td class="n">{{ t.steuer_eur|num(2) if t.steuer_eur is not none }}</td>
+    <td class="leise">{{ t.notiz }}</td>
+    <td class="aktionen">
+      {% if weg_tx == i %}
+      <form method="post" action="/depot/transaktion/{{ i }}/loeschen">{{ stand_feld() }}<button class="knopf klein warn">Wirklich löschen?</button></form>
+      <a href="/depot">Nein</a>
+      {% else %}<a href="/depot?tx={{ i }}">Bearbeiten</a> <a href="/depot?weg_tx={{ i }}" class="leise">Löschen</a>{% endif %}
+    </td>
+  </tr>
+  {% endif %}
+  {% else %}<tr><td colspan="9" class="leise">Noch keine Transaktionen.</td></tr>{% endfor %}
+</table>
+</div>
+
+<h2>Konto</h2>
+{% set w = formular if ziel == "konto" else d %}
+<form class="karte formular" method="post" action="/depot/konto">
+  {{ stand_feld() }}
+  {{ fehler_bei("konto") }}
+  {{ feld(w, "cash_eur", "Cash €") }}
+  {{ feld(w, "cash_zins_pa", "Cash-Zins p. a. (0,02 = 2 %)") }}
+  {{ feld(w, "verlusttopf_eur", "Aktienverlusttopf €") }}
+  {{ feld(w, "etf_stueck", "Weltmarkt-ETF (EUNL) Stück") }}
+  {{ feld(w, "bewertungen_ordner", "Bewertungen-Ordner", breit="breit") }}
+  <button class="knopf">Speichern</button>
+  <small class="leise breit">Cash-Zins: was dein Cash tatsächlich verdient (folgt dem EZB-Einlagensatz). Verlusttopf: verrechnet Gewinne aus Aktienverkäufen, keine Dividenden (Stand Bank).
+    Der ETF ist Messlatte, kein Anlageziel; ein Bestand wird zum Verkauf vorgeschlagen.</small>
+</form>
+
+<h2>Position hinzufügen</h2>
+{% set w = formular if ziel == "pos-neu" else {} %}
+<form class="karte formular" method="post" action="/depot/position">
+  {{ stand_feld() }}
+  {{ fehler_bei("pos-neu") }}
+  {{ auswahl(w, "firma", "Firma (aus den Bewertungen)", [""] + firmen) }}
+  {{ feld(w, "ticker", "Ticker (Yahoo)") }}
+  {{ feld(w, "gruppe", "Gruppe (z. B. Auto)") }}
+  {{ auswahl(w, "sektor", "Branche", branchen) }}
+  {{ feld(w, "kaufsteuer_pct", "Kaufsteuer %") }}
+  <button class="knopf">Anlegen</button>
+  <small class="leise breit">Stück 0 = Beobachtung. Stück, Einstand und Kaufdatum kommen aus den Transaktionen. Titel derselben Gruppe wechseln in der Szenario-Mischung gemeinsam in die Welt „Markt hat recht“.</small>
+</form>
+{{ fehler_bei("pos-weg") }}
+
+<h2>Positionen</h2>
+<div class="karte tabelle">
+<table>
+  <tr><th>Firma</th><th>Ticker</th><th class="n">Stück</th><th class="n">Einstand €</th><th>Kaufdatum</th><th>Gruppe</th><th>Branche</th><th class="n">Kaufsteuer %</th><th>Bewertung</th><th></th></tr>
+  {% for i, p, a in pos %}
+  {% if edit_pos == i %}
+  {% set w = formular if ziel == "pos-" ~ i else p %}{% set f = "f-pos-" ~ i %}{% set buch = p.ticker in gebucht %}
+  <tr class="bearbeiten">
+    <td>{{ auswahl(w, "firma", "", firmen, f) }}</td><td>{{ feld(w, "ticker", "", f) }}</td>
+    {% if buch %}<td class="n">{{ a.stueck|num(4) }}</td><td class="n">{{ a.einstand_eur|num(2) if a.einstand_eur }}</td><td>{{ a.kaufdatum or "" }}</td>
+    {% else %}<td>{{ feld(w, "stueck", "", f) }}</td><td>{{ feld(w, "einstand_eur", "", f) }}</td><td>{{ feld(w, "kaufdatum", "", f) }}</td>{% endif %}
+    <td>{{ feld(w, "gruppe", "", f) }}</td><td>{{ auswahl(w, "sektor", "", branchen, f) }}</td><td>{{ feld(w, "kaufsteuer_pct", "", f) }}</td>
+    <td>{{ auswahl(w, "datei", "", [""] + dateien.get(p.firma, []), f) }}</td>
+    <td class="aktionen"><form id="{{ f }}" method="post" action="/depot/position/{{ i }}">{{ stand_feld() }}<button class="knopf klein">Speichern</button></form>
+      <a href="/depot">Abbrechen</a>{{ fehler_bei("pos-" ~ i) }}</td>
+  </tr>
+  {% else %}
+  <tr>
+    <td>{{ p.firma|kurz }}</td><td>{{ p.ticker }}</td>
+    <td class="n">{{ a.stueck|num(4) if a.stueck }}</td><td class="n">{{ a.einstand_eur|num(2) if a.einstand_eur }}</td><td>{{ a.kaufdatum or "" }}</td>
+    <td>{{ p.gruppe or "" }}</td><td>{{ p.sektor or "" }}</td><td class="n">{{ p.kaufsteuer_pct|num(1) if p.kaufsteuer_pct }}</td>
+    <td class="leise">{{ p.datei or "neueste" }}</td>
+    <td class="aktionen">
+      {% if weg_pos == i %}
+      <form method="post" action="/depot/position/{{ i }}/loeschen">{{ stand_feld() }}<button class="knopf klein warn">Wirklich löschen?</button></form>
+      <a href="/depot">Nein</a>
+      {% else %}<a href="/depot?pos={{ i }}">Bearbeiten</a> <a href="/depot?weg_pos={{ i }}" class="leise">Löschen</a>{% endif %}
+    </td>
+  </tr>
+  {% endif %}
+  {% endfor %}
+</table>
+</div>
+{% endblock %}

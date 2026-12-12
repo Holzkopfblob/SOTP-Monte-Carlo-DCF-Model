@@ -19,10 +19,12 @@
   </div>
   <nav>
     <a href="/" {% if seite == "start" %}aria-current="page"{% endif %}>Lagebild</a>
+    <a href="/depot" {% if seite == "depot" %}aria-current="page"{% endif %}>Depot</a>
     <a href="/orders" {% if seite == "orders" %}aria-current="page"{% endif %}>Orders</a>
+    <a href="/entwicklung" {% if seite == "entwicklung" %}aria-current="page"{% endif %}>Entwicklung</a>
+    <a href="/treffsicherheit" {% if seite == "treffsicherheit" %}aria-current="page"{% endif %}>Treffsicherheit</a>
   </nav>
   <div class="fuss">
-    <a href="http://localhost:8501" target="_blank" rel="noopener">Streamlit (Pflege) ↗</a>
     <button type="button" onclick="pultTheme()">Hell / Dunkel</button>
   </div>
 </aside>

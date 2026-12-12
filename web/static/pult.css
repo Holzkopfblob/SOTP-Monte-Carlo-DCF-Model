@@ -113,3 +113,17 @@ pre.dossier { white-space: pre-wrap; font: inherit; margin: 0; }
   .zwei { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* Depot-Pflege: Formulare */
+.formular { display: grid; gap: 10px 14px; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); align-items: end; }
+.formular .breit, .formular .hinweis { grid-column: 1 / -1; }
+label { display: flex; flex-direction: column; gap: 3px; font-size: .74rem; color: var(--ink-muted); }
+input, select { font: inherit; font-size: .9rem; color: var(--ink); background: var(--surface-alt); border: 1px solid var(--line);
+                border-radius: 6px; padding: 6px 8px; min-width: 0; }
+input:focus, select:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+.tabelle { padding: 0; overflow-x: auto; }
+tr.bearbeiten td { background: var(--accent-soft); padding: 4px 6px; }
+td.aktionen { white-space: nowrap; font-size: .85rem; }
+td.aktionen form { display: inline; }
+.knopf.klein { padding: 4px 10px; font-size: .8rem; }
+.knopf.warn { background: var(--neg); }
