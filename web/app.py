@@ -11,6 +11,7 @@ from datetime import date
 from functools import lru_cache
 from pathlib import Path
 
+import pandas as pd
 import plotly
 import plotly.graph_objects as go
 from fastapi import FastAPI, HTTPException, Request
@@ -18,14 +19,15 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from application.portfolio_service import load_depot
+from application.holdings_service import CASH
+from application.portfolio_service import kurs_trigger, load_depot
 from infrastructure import paths
 from infrastructure.market_data import fetch_closes
 from application.scenario_service import named_steps_for, walk
 from presentation.charts import histogram_kde, valuation_timeline, waterfall_chart
 from presentation.theme.tokens import CHART_COLORS
 from presentation.format import eur, num, pct, short_name
-from web import daten
+from web import daten, lauf_job
 
 HIER = Path(__file__).parent
 
@@ -148,3 +150,45 @@ def firma_bruecke(request: Request, ticker: str, a: str, b: str):
     except ValueError as e:
         return HTMLResponse(f'<p class="hinweis fehler">Benannter Schritt ungültig: {e}</p>')
     return templates.TemplateResponse(request, "_teile/bruecke.html", {"w": w})
+
+
+def _orders_sicht(erg: dict) -> dict:
+    """Tickets, Sparpläne, Ist→Ziel und Kursalarme aus einem Lauf."""
+    t = erg["res"].table
+    umsetzung = t["Umsetzung"] if "Umsetzung" in t else pd.Series("Order", index=t.index)
+    o = t[(t["Firma"] != CASH) & (t["Order €"].abs() > 0.5) & (umsetzung != "Sparplan")]
+    sparplaene = t[umsetzung == "Sparplan"]
+    try:
+        alarme = kurs_trigger(erg["positions"], erg["valuations"], t, erg["p"])
+    except Exception:  # Alarme sind Zusatz; ein Fehler darf die Orders nicht verdecken
+        alarme = pd.DataFrame()
+    return {"verkaeufe": o[o["Order €"] < 0].sort_values("Order €").to_dict("records"),
+            "kaeufe": o[o["Order €"] > 0].sort_values("Order €", ascending=False).to_dict("records"),
+            "sparplaene": sparplaene.to_dict("records"),
+            "titel": t[t["Firma"] != CASH].sort_values("Ziel-Gewicht", ascending=False).to_dict("records"),
+            "cash": t[t["Firma"] == CASH].to_dict("records")[:1],
+            "alarme": alarme.to_dict("records") if not alarme.empty else [],
+            "hinweise": erg["res"].warnings, "kurse_zeit": erg["kurse_zeit"]}
+
+
+@app.get("/orders", response_class=HTMLResponse)
+def orders(request: Request):
+    z = lauf_job.zustand()
+    sicht = _orders_sicht(z["ergebnis"]) if z["ergebnis"] else None
+    return templates.TemplateResponse(request, "orders.html", {"seite": "orders", "z": z, "o": sicht})
+
+
+@app.post("/orders/lauf", response_class=HTMLResponse)
+def orders_lauf(request: Request):
+    if not lauf_job.starte(paths.depot()):
+        return HTMLResponse('<p class="hinweis">Lauf läuft bereits.</p>', status_code=409)
+    return orders_status(request)
+
+
+@app.get("/orders/status", response_class=HTMLResponse)
+def orders_status(request: Request):
+    z = lauf_job.zustand()
+    antwort = templates.TemplateResponse(request, "_teile/lauf_status.html", {"z": z})
+    if not z["laeuft"] and request.headers.get("HX-Request") and request.url.path == "/orders/status":
+        antwort.headers["HX-Refresh"] = "true"     # fertig ⇒ ganze Seite mit Ergebnis neu laden
+    return antwort

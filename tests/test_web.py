@@ -95,3 +95,71 @@ def test_bruecke_fragment(vault, monkeypatch):
 def test_bruecke_fremde_datei_abgewiesen(vault):
     r = TestClient(app).get("/firma/A/bruecke", params={"a": "../depot.json", "b": "A_2026-11-01.json"})
     assert r.status_code == 404
+
+
+import threading
+import time
+
+import pandas as pd
+
+from web import lauf_job
+
+
+def _warte_bis_fertig(sek: float = 5.0) -> None:
+    ende = time.time() + sek
+    while lauf_job.zustand()["laeuft"] and time.time() < ende:
+        time.sleep(0.02)
+    assert not lauf_job.zustand()["laeuft"]
+
+
+def _ergebnis():
+    from application.portfolio_service import Params, Result
+    t = pd.DataFrame({"Firma": ["A AG", "C AG", "Cash (EUR)"], "Kurs €": [10.0, 20.0, 1.0],
+                      "Order €": [300.0, -150.0, -150.0], "Ist-Gewicht": [0.02, 0.02, 0.96],
+                      "Ziel-Gewicht": [0.05, 0.01, 0.94]})
+    return {"res": Result(table=t, wealth_ist={}, wealth_ziel={}, corr=pd.DataFrame(), warnings=["Testhinweis"]),
+            "p": Params(), "positions": [], "valuations": [], "kurse_zeit": __import__("datetime").datetime(2026, 12, 12, 9, 30)}
+
+
+@pytest.fixture
+def gate_stub(monkeypatch):
+    tor = threading.Event()
+
+    def stub(depot_path, schritt=lambda s: None):
+        schritt("1 · test")
+        tor.wait(5)
+        return _ergebnis()
+    monkeypatch.setattr("web.lauf_job.rechne", stub)
+    monkeypatch.setattr("web.app.kurs_trigger", lambda *a: pd.DataFrame())
+    yield tor
+    tor.set()
+    _warte_bis_fertig()
+
+
+def test_zweiter_start_abgewiesen(vault, gate_stub):
+    c = TestClient(app)
+    assert c.post("/orders/lauf").status_code == 200
+    assert lauf_job.zustand()["schritt"] == "1 · test" or lauf_job.zustand()["laeuft"]
+    assert c.post("/orders/lauf").status_code == 409
+    gate_stub.set()
+    _warte_bis_fertig()
+    html = c.get("/orders").text
+    assert "KAUF" in html and "VERKAUF" in html and "Testhinweis" in html
+
+
+def test_fehler_gibt_sperre_frei(monkeypatch):
+    def kaputt(*a, **k):
+        raise ValueError("Keine Bewertung für B AG")
+    monkeypatch.setattr("web.lauf_job.rechne", kaputt)
+    assert lauf_job.starte("x")
+    _warte_bis_fertig()
+    assert "B AG" in lauf_job.zustand()["fehler"]
+    assert lauf_job.starte("x")
+    _warte_bis_fertig()
+
+
+def test_orders_ohne_lauf(vault, monkeypatch):
+    monkeypatch.setitem(lauf_job._z, "ergebnis", None)
+    monkeypatch.setitem(lauf_job._z, "fehler", None)
+    html = TestClient(app).get("/orders").text
+    assert "Neu rechnen" in html and "Noch nicht gerechnet" in html

@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}Orders · SOTP Pult{% endblock %}
+{% macro ticket(r, kauf) %}
+<div class="ticket">
+  <span class="seite {{ 'kauf' if kauf else 'verkauf' }}">{{ 'KAUF' if kauf else 'VERKAUF' }}</span>
+  <span class="name">{{ r["Firma"]|kurz }}</span>
+  <span class="betrag">{{ (r["Order €"] if kauf else -r["Order €"])|eur }}</span>
+  <span class="meta">Kurs <b>{{ r["Kurs €"]|num(2) }} €</b> · Gewicht {{ r["Ist-Gewicht"]|pct }} → <b>{{ r["Ziel-Gewicht"]|pct }}</b>
+    {% if r.get("Wert P50 €") %} · P50 {{ r["Wert P50 €"]|num(2) }} €{% endif %}</span>
+</div>
+{% endmacro %}
+{% block inhalt %}
+<div class="kopf">
+  <div>
+    <p class="eyebrow">Orders{% if o %} · Kurse von {{ o.kurse_zeit.strftime("%H:%M") }} Uhr (Yahoo, deutsche Plätze ≈ 15 Min. verzögert){% endif %}</p>
+    <h1>Zielgewichte und Orders</h1>
+    <p class="lede">Rechnet mit den Standard-Reglern (wie Streamlit ohne Änderungen) und schreibt den Lauf ins Journal.</p>
+  </div>
+  <button class="knopf" hx-post="/orders/lauf" hx-target="#lauf-status" hx-swap="outerHTML" {% if z.laeuft %}disabled{% endif %}>Neu rechnen</button>
+</div>
+{% include "_teile/lauf_status.html" %}
+
+{% if not o %}
+<p class="hinweis">Noch nicht gerechnet seit dem Start des Pults. Der letzte Lauf steht im Lagebild.</p>
+{% else %}
+<div class="zwei">
+  <section><h2>Verkaufen · {{ (o.verkaeufe|sum(attribute="Order €") * -1)|eur }}</h2>
+    {% for r in o.verkaeufe %}{{ ticket(r, False) }}{% else %}<p class="leise">–</p>{% endfor %}</section>
+  <section><h2>Kaufen · {{ (o.kaeufe|sum(attribute="Order €"))|eur }}</h2>
+    {% for r in o.kaeufe %}{{ ticket(r, True) }}{% else %}<p class="leise">–</p>{% endfor %}</section>
+</div>
+{% if o.cash %}<p class="leise">Cash {{ o.cash[0]["Ist-Gewicht"]|pct }} → {{ o.cash[0]["Ziel-Gewicht"]|pct }}.</p>{% endif %}
+
+{% if o.sparplaene %}
+<h2>Sparpläne</h2>
+<div class="karte" style="padding:0"><table><thead><tr><th>Firma</th><th class="n">€ / Monat</th><th class="n">Ist → Ziel</th></tr></thead><tbody>
+{% for r in o.sparplaene %}<tr><td>{{ r["Firma"]|kurz }}</td><td class="n">{{ r.get("Sparplan €/Monat")|eur }}</td><td class="n">{{ r["Ist-Gewicht"]|pct }} → {{ r["Ziel-Gewicht"]|pct }}</td></tr>{% endfor %}
+</tbody></table></div>
+{% endif %}
+
+{% if o.alarme %}
+<h2>Kursalarme</h2>
+<div class="karte" style="padding:0; overflow-x:auto"><table><thead><tr><th>Firma</th><th class="n">Kurs</th><th class="n">Kauflimit</th><th class="n">Abstand</th><th class="n">Verkaufslimit</th><th class="n">Abstand</th></tr></thead><tbody>
+{% for a in o.alarme %}<tr><td>{{ a["Firma"]|kurz }} <span class="leise">{{ a["Währung"] }}</span></td><td class="n">{{ a["Kurs"]|num(2) }}</td>
+  <td class="n">{{ a["Kauflimit"]|num(2) }}</td><td class="n">{{ a["Abstand Kauf"]|pct(1, True) }}</td>
+  <td class="n">{{ a["Verkaufslimit"]|num(2) }}</td><td class="n">{{ a["Abstand Verkauf"]|pct(1, True) }}</td></tr>{% endfor %}
+</tbody></table></div>
+{% endif %}
+
+<h2>Je Titel</h2>
+<div class="karte" style="padding:0; overflow-x:auto"><table><thead><tr><th>Firma</th><th class="n">Kurs €</th><th class="n">Ist</th><th class="n">Ziel</th><th class="n">Order €</th></tr></thead><tbody>
+{% for r in o.titel %}<tr><td>{{ r["Firma"]|kurz }}</td><td class="n">{{ r["Kurs €"]|num(2) }}</td><td class="n">{{ r["Ist-Gewicht"]|pct }}</td>
+  <td class="n"><b>{{ r["Ziel-Gewicht"]|pct }}</b></td><td class="n">{{ r["Order €"]|num(0, True) if r["Order €"]|abs > 0.5 else "" }}</td></tr>{% endfor %}
+</tbody></table></div>
+
+{% if o.hinweise %}<h2>Hinweise</h2><ul class="leise">{% for h in o.hinweise %}<li>{{ h }}</li>{% endfor %}</ul>{% endif %}
+{% endif %}
+{% endblock %}
