@@ -26,7 +26,12 @@ from application.portfolio_service import find_valuations, kurs_trigger, load_de
 from domain.base_rates import SEKTOREN
 from domain.ledger import TYPEN
 from infrastructure import paths
-from infrastructure.market_data import fetch_closes
+from infrastructure.market_data import fetch_closes, fetch_roh_bereinigt
+from application.holdings_service import (
+    beitrag_je_titel, depot_verlauf, geldgewichtet, gewichte_verlauf, kurse_je_stueck, werte_je_titel,
+)
+from domain.beta import MARKET_TICKER
+from presentation.charts.portfolio import beitrag_chart, ergebnis_chart, gewichte_chart, verlauf_chart
 from application.scenario_service import named_steps_for, walk
 from presentation.charts import histogram_kde, valuation_timeline, waterfall_chart
 from presentation.theme.tokens import CHART_COLORS
@@ -292,3 +297,44 @@ async def pos_loeschen(request: Request, i: int):
 @app.post("/depot/konto")
 async def konto(request: Request):
     return await _speichere(request, "konto", "Konto gespeichert.", lambda f: partial(pflege.setze_konto, k=pflege.konto(f)))
+
+
+# ── Entwicklung: Depot aus dem Transaktionsbuch gegen dieselben Käufe im Weltmarkt-ETF ────────────────────────────
+@lru_cache(maxsize=4)
+def _roh_bereinigt(tickers: tuple[str, ...], start: str, tag: date):   # tag nur als Cache-Schlüssel
+    return fetch_roh_bereinigt(list(tickers), start)
+
+
+@app.get("/entwicklung", response_class=HTMLResponse)
+def entwicklung(request: Request):
+    return templates.TemplateResponse(request, "entwicklung.html", {"seite": "entwicklung"})
+
+
+@app.get("/entwicklung/teil", response_class=HTMLResponse)
+def entwicklung_teil(request: Request):
+    d = load_depot(paths.depot())
+    tx = [t for t in d.get("transaktionen") or [] if t.get("datum") and t.get("ticker")]
+    if not tx:
+        return HTMLResponse('<p class="hinweis">Noch keine Transaktionen – der Verlauf entsteht aus dem Transaktionsbuch '
+                            '(Seite <a href="/depot">Depot</a>).</p>')
+    tickers = tuple(sorted({str(t["ticker"]) for t in tx}))
+    try:
+        roh, ber = _roh_bereinigt(tickers, min(str(t["datum"]) for t in tx), date.today())
+        kurse = kurse_je_stueck(roh, list(tickers))
+        v = depot_verlauf(tx, kurse, ber[MARKET_TICKER])
+        werte, fluss = werte_je_titel(tx, kurse)
+    except Exception as e:   # yfinance offline/geändert: Hinweis statt Fehlerseite
+        return HTMLResponse(f'<p class="hinweis">Kursverlauf gerade nicht abrufbar ({escape(type(e).__name__)}). '
+                            'Später erneut versuchen.</p>')
+    if v.empty:
+        return HTMLResponse('<p class="hinweis">Für die Transaktionen liegen noch keine Kurse vor.</p>')
+    positionen = d.get("positionen") or []
+    w = gewichte_verlauf(werte, {p["ticker"]: p.get("gruppe") or "" for p in positionen})
+    tief = v["Rückgang vom Hoch €"].idxmin()   # nach € ranken: in % dominierte sonst die winzige Anfangsphase
+    return templates.TemplateResponse(request, "_teile/entwicklung.html", {
+        "z": v.iloc[-1], "gg": geldgewichtet(v), "start": v.index[0], "tief": tief, "rueck": v.loc[tief],
+        "fehlt": [t for t in tickers if t not in kurse or kurse[t].dropna().empty],
+        "b_summe": float(beitrag_je_titel(werte, fluss).sum()),
+        "verlauf": verlauf_chart(v).to_json(), "ergebnis": ergebnis_chart(v).to_json(),
+        "beitrag": beitrag_chart(beitrag_je_titel(werte, fluss), {p["ticker"]: p["firma"] for p in positionen}).to_json(),
+        "gewichte": gewichte_chart(w).to_json() if not w.empty else None})

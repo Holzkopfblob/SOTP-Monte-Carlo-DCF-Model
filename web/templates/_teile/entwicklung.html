@@ -1,0 +1,27 @@
+{% if fehlt %}<p class="hinweis fehler">Ohne Kursverlauf (zählt als 0 € im Depot): {{ fehlt|join(", ") }}</p>{% endif %}
+<div class="raster">
+  <div class="karte kennzahl" title="Depotwert heute − (Käufe inkl. Gebühren − Verkaufserlöse − gebuchte Dividenden). Ohne Cash.">
+    <span>Ergebnis seit Start</span><b>{{ (z["Depot €"] - z["Netto investiert €"])|eur }}</b><small>auf {{ z["Netto investiert €"]|eur }} netto investiert</small></div>
+  <div class="karte kennzahl" title="Positiv = die Auswahl hat in € mehr gebracht als dieselben Käufe im Weltmarkt-ETF.">
+    <span>Gegen ETF bei gleichen Käufen</span><b>{{ (z["Depot €"] - z["ETF gleiche Käufe €"])|eur }}</b><small>ETF wäre {{ z["ETF gleiche Käufe €"]|eur }}</small></div>
+  <div class="karte kennzahl" title="Ergebnis € / im Schnitt gebundenes Kapital (Modified Dietz über den ganzen Zeitraum). Bewusst nicht p. a.">
+    <span>Rendite geldgewichtet</span><b>{{ gg["Depot"]|pct(1, true) }}</b><small>im ETF {{ gg["ETF"]|pct(1, true) }}</small></div>
+  <div class="karte kennzahl" title="Kumuliert seit dem ersten Kauf, jeder Tag gleich gewichtet (Modified Dietz je Tag, verkettet). Bewusst nicht p. a.">
+    <span>Rendite zeitgewichtet (TWR)</span><b>{{ z["Depot %"]|pct(1, true) }}</b><small>im ETF {{ z["ETF %"]|pct(1, true) }}</small></div>
+  <div class="karte kennzahl" title="Größter Abstand des Ergebnisses in € zu seinem bisherigen Hoch; % vom bis dahin höchsten netto eingesetzten Geld.">
+    <span>Größter Rückgang</span><b>{{ rueck["Rückgang vom Hoch €"]|eur }}</b><small>{{ rueck["Rückgang vom Hoch"]|pct }} am {{ tief.strftime("%d.%m.") }}</small></div>
+</div>
+<h2>Depotwert gegen dieselben Käufe im ETF · seit {{ start.strftime("%d.%m.%Y") }}</h2>
+<div class="karte fig" data-fig="{{ verlauf }}"></div>
+<p class="leise">Grau gestrichelt: was dasselbe Geld an denselben Tagen im Weltmarkt-ETF wert wäre. Hellgraue Stufen: netto investiert. Unten: Rückgang des Ergebnisses vom bisherigen Hoch in €.</p>
+<h2>Ergebnis in €: Depot gegen dasselbe Geld im ETF</h2>
+<div class="karte fig" data-fig="{{ ergebnis }}"></div>
+<p class="leise">Abstand der Linien = Gewinn oder Kosten deiner Auswahl. Yahoo-Schlusskurse in EUR ohne Dividenden; gebuchte Dividenden zählen als Rückfluss.</p>
+<h2>Wer hat das Ergebnis gemacht? · {{ b_summe|eur }}</h2>
+<div class="karte fig" data-fig="{{ beitrag }}"></div>
+<p class="leise">Ergebnis je Titel seit dem ersten Kauf: Wert heute − Käufe + Verkaufserlöse (+ Dividenden), auch für verkaufte Titel.</p>
+{% if gewichte %}
+<h2>Gewicht je Gruppe im Zeitverlauf</h2>
+<div class="karte fig" data-fig="{{ gewichte }}"></div>
+<p class="leise">Anteil jeder Gruppe am Aktiendepot (ohne Cash) je Handelstag. Sprünge = Käufe/Verkäufe, schleichende Verschiebung = Kursbewegung.</p>
+{% endif %}
