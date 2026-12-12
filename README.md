@@ -79,6 +79,16 @@ Sie enthält ein vollständiges 3-Segment-Setup für Airbus (Setup, Corporate Br
 - Prüfe, welche Treiber Sensitivität und Tail-Risiko dominieren
 - Achte auf Qualitätsindikatoren (Konvergenz, TV/EV-Anteil, Robustheit)
 
+## Pult (Port 8502)
+
+Schnelle Leseoberfläche neben der Streamlit-App: `scripts\start_web.ps1`, dann http://localhost:8502.
+
+- **Lagebild** (`/`): „Heute zu tun“ (Bewertungen nachziehen, Termine 14 Tage) und Bestand aus dem letzten Journal-Lauf, ohne Rechenlauf.
+- **Firmenseite** (`/firma/<TICKER>`): fairer Wert, Verteilung, Kursverlauf, Wertbrücke, Szenarien, Versionsverlauf mit Überleitung, Dossier, Annahmen-Register, Termine.
+- **Orders** (`/orders`): „Neu rechnen“ im Hintergrund mit den Standard-Reglern (`application/lauf.py`), schreibt ins Journal.
+
+Das Pult schreibt nichts außer dem Journal. Depot-Pflege, Bewertungs-Assistent, Regler, Risiko und Treffsicherheit bleiben in Streamlit (Port 8501). Spec: `docs/superpowers/specs/2026-12-12-sotp-pult-frontend-design.md`.
+
 ## Troubleshooting (Web-App)
 
 - **Keine Ergebnisse sichtbar:** Im Schritt **Simulation** den Lauf starten.
