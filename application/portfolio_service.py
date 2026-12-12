@@ -12,6 +12,7 @@ Bruchstücke erlaubt; Einstand/Kaufdatum werden nur mitgeführt (Steuer später,
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -52,7 +53,13 @@ def load_depot(path: str | Path) -> dict:
 
 
 def save_depot(path: str | Path, depot: dict) -> None:
-    Path(path).write_text(json.dumps(depot, indent=2, ensure_ascii=False), encoding="utf-8")
+    """Atomar: erst in eine Nachbardatei, dann os.replace; ein Absturz hinterlässt nie ein halbes Depot."""
+    tmp = Path(path).with_suffix(".json.tmp")
+    try:
+        tmp.write_text(json.dumps(depot, indent=2, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def find_valuations(folder: str | Path) -> dict[str, list[Path]]:
