@@ -32,6 +32,6 @@ def starte(depot_path: str | Path) -> bool:
     """False, wenn schon ein Lauf läuft."""
     if not _sperre.acquire(blocking=False):
         return False
-    _z.update(laeuft=True, schritt="0 · Start", fehler=None)
+    _z.update(laeuft=True, schritt="0 · Start", fehler=None, ergebnis=None)   # alte Orders nie unter neuem Fehler
     threading.Thread(target=_arbeit, args=(depot_path,), daemon=True).start()
     return True

@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import os
 from datetime import date
+from html import escape
 from functools import lru_cache
 from pathlib import Path
 
@@ -148,7 +149,7 @@ def firma_bruecke(request: Request, ticker: str, a: str, b: str):
     try:
         w = walk(cfg_a, cfg_b, named_steps_for(cfg_a, cfg_b))
     except ValueError as e:
-        return HTMLResponse(f'<p class="hinweis fehler">Benannter Schritt ungültig: {e}</p>')
+        return HTMLResponse(f'<p class="hinweis fehler">Benannter Schritt ungültig: {escape(str(e))}</p>')
     return templates.TemplateResponse(request, "_teile/bruecke.html", {"w": w})
 
 
@@ -168,7 +169,7 @@ def _orders_sicht(erg: dict) -> dict:
             "titel": t[t["Firma"] != CASH].sort_values("Ziel-Gewicht", ascending=False).to_dict("records"),
             "cash": t[t["Firma"] == CASH].to_dict("records")[:1],
             "alarme": alarme.to_dict("records") if not alarme.empty else [],
-            "hinweise": erg["res"].warnings, "kurse_zeit": erg["kurse_zeit"]}
+            "hinweise": erg["res"].warnings, "kurse_zeit": erg["kurse_zeit"], "journal_fehler": erg.get("journal_fehler")}
 
 
 @app.get("/orders", response_class=HTMLResponse)

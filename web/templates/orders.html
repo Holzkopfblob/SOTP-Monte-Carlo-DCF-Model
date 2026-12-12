@@ -23,6 +23,7 @@
 {% if not o %}
 <p class="hinweis">Noch nicht gerechnet seit dem Start des Pults. Der letzte Lauf steht im Lagebild.</p>
 {% else %}
+{% if o.journal_fehler %}<p class="hinweis fehler">Journal nicht geschrieben ({{ o.journal_fehler }}). Orders unten gelten trotzdem; Datei schließen und neu rechnen.</p>{% endif %}
 <div class="zwei">
   <section><h2>Verkaufen · {{ (o.verkaeufe|sum(attribute="Order €") * -1)|eur }}</h2>
     {% for r in o.verkaeufe %}{{ ticket(r, False) }}{% else %}<p class="leise">–</p>{% endfor %}</section>

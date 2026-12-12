@@ -163,3 +163,30 @@ def test_orders_ohne_lauf(vault, monkeypatch):
     monkeypatch.setitem(lauf_job._z, "fehler", None)
     html = TestClient(app).get("/orders").text
     assert "Neu rechnen" in html and "Noch nicht gerechnet" in html
+
+
+def test_fehlschlag_verwirft_alte_orders(monkeypatch):
+    monkeypatch.setitem(lauf_job._z, "ergebnis", _ergebnis())
+
+    def kaputt(*a, **k):
+        raise ValueError("Netz weg")
+    monkeypatch.setattr("web.lauf_job.rechne", kaputt)
+    assert lauf_job.starte("x")
+    _warte_bis_fertig()
+    assert lauf_job.zustand()["ergebnis"] is None
+
+
+def test_bruecke_fehlertext_escaped(vault, monkeypatch):
+    def kaputt(*a, **k):
+        raise ValueError("<b>feld</b>")
+    monkeypatch.setattr("web.app.walk", kaputt)
+    r = TestClient(app).get("/firma/A/bruecke", params={"a": "A_2026-08-01.json", "b": "A_2026-11-01.json"})
+    assert "&lt;b&gt;" in r.text and "<b>feld" not in r.text
+
+
+def test_orders_zeigt_journal_fehler(vault, monkeypatch):
+    erg = _ergebnis() | {"journal_fehler": "PermissionError: gesperrt"}
+    monkeypatch.setitem(lauf_job._z, "ergebnis", erg)
+    monkeypatch.setattr("web.app.kurs_trigger", lambda *a: pd.DataFrame())
+    html = TestClient(app).get("/orders").text
+    assert "Journal nicht geschrieben" in html and "KAUF" in html

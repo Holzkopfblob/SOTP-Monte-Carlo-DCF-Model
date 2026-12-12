@@ -64,3 +64,13 @@ def test_rechne_ohne_bewertung_meldet_firma(tmp_path, monkeypatch):
     _stubs(monkeypatch, {})
     with pytest.raises(ValueError, match="B AG"):
         rechne(_depot(tmp_path, "B AG", mit_bewertung=False))
+
+
+def test_gesperrtes_journal_behaelt_ergebnis(tmp_path, monkeypatch):
+    _stubs(monkeypatch, {})
+
+    def gesperrt(*a, **k):
+        raise PermissionError("depot_journal.csv ist in Excel geöffnet")
+    monkeypatch.setattr(lauf, "journal_append", gesperrt)
+    out = rechne(_depot(tmp_path, "A AG"))
+    assert out["res"] is not None and "Excel" in out["journal_fehler"]

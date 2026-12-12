@@ -90,5 +90,10 @@ def rechne(depot_path: str | Path, schritt: Callable[[str], None] = lambda s: No
     res = rebalance(positions, valuations, closes, float(depot.get("cash_eur", 0.0)), p,
                     verlusttopf_eur=float(depot.get("verlusttopf_eur", 0.0)),
                     etf_stueck=float(depot.get("etf_stueck", 0.0)))
-    journal_append(journal_path(depot_path), positions, res, p)
-    return {"res": res, "p": p, "positions": positions, "valuations": valuations, "kurse_zeit": kurse_zeit}
+    journal_fehler = None
+    try:   # gesperrte CSV (z. B. in Excel offen) darf die fertigen Orders nicht verwerfen, wie in Streamlit
+        journal_append(journal_path(depot_path), positions, res, p)
+    except OSError as e:
+        journal_fehler = f"{type(e).__name__}: {e}"
+    return {"res": res, "p": p, "positions": positions, "valuations": valuations, "kurse_zeit": kurse_zeit,
+            "journal_fehler": journal_fehler}
