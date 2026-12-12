@@ -172,3 +172,73 @@ def full_sim_config(stochastic_segment, fade_segment) -> SimulationConfig:
     )
 
 
+
+
+# ── Test-Vault fürs Pult (web/) ─────────────────────────────────────────────
+
+def _bewertung(ordner, datei: str, firma: str, stichtag: str, p50: float, kurs: float, bilanz: str = "") -> None:
+    import json
+    (ordner / datei).write_text(json.dumps({
+        "saved_at": stichtag + "T12:00:00",
+        "metadata": {"company": firma, "stichtag": stichtag, "bilanzstichtag": bilanz, "stand": f"Stand {stichtag}",
+                     "report_currency": "EUR", "kurs_bei_recherche": kurs},
+        "ergebnis": {"preis_je_aktie": {"p5": p50 * 0.7, "p50": p50, "p95": p50 * 1.4, "mean": p50},
+                     "szenarien": {"basis": {"p50": p50}, "zeilen": [
+                         {"name": "WACC +1 pp", "p5": 1.0, "p50": p50 - 2, "p95": 3.0, "delta": -2.0}]}},
+    }), encoding="utf-8")
+
+
+def _vault(tmp_path, monkeypatch, mit_journal: bool):
+    import json
+    bew = tmp_path / "bewertungen"
+    research = tmp_path / "research"
+    (research / "Firmen").mkdir(parents=True)
+    bew.mkdir()
+    _bewertung(bew, "A_2026-08-01.json", "A AG", "2026-08-01", 11.0, 9.0, "2026-06-30")
+    _bewertung(bew, "A_2026-11-01.json", "A AG", "2026-11-01", 12.0, 10.0, "2026-06-30")
+    _bewertung(bew, "RHM_2026-11-20.json", "Rheinmetall AG", "2026-11-20", 2000.0, 1500.0, "2026-09-30")
+    depot = tmp_path / "depot.json"
+    depot.write_text(json.dumps({
+        "bewertungen_ordner": str(bew), "cash_eur": 1000.0, "transaktionen": [],
+        "positionen": [{"firma": "A AG", "ticker": "A", "stueck": 2.0, "datei": ""},
+                       {"firma": "C AG", "ticker": "C", "stueck": 1.0, "datei": ""},
+                       {"firma": "Rheinmetall AG", "ticker": "RHM.DE", "stueck": 0.0, "datei": ""}]}),
+        encoding="utf-8")
+    (research / "termine.csv").write_text(
+        "ticker;datum;ereignis;aktion;status\n"
+        "A;2026-11-05;Q3 Zahlen;Segmente nachziehen;offen\n"
+        "A;2026-12-15;HV;;offen\n"
+        "A;2027-01-05;Q4 Zahlen;;offen\n"
+        "C;2026-12-14;Q3 Zahlen;;erledigt\n"
+        "RHM.DE;2026-12-30;Q4 Zahlen;;offen\n", encoding="utf-8")
+    (research / "Firmen" / "A.md").write_text(
+        "# A AG\n\n## These\nA verdient mit Pumpen gutes Geld. Zweiter Satz.\n_Entwurf_\n\n"
+        "## Entscheidungslog\n- 01.11. Bewertung angehoben\n- 05.11. Q3 geprüft\n\n## Sonstiges\nx\n", encoding="utf-8")
+    (bew / "annahmen_register.csv").write_text(
+        "firma,datum,stand,datei,kurs,p5,p50,p95,seg,bereich,feld,verteilung,lo,mode,hi,sigma,text,notiz\n"
+        "A AG,2026-11-01,s,A_2026-11-01.json,10,8,12,16,0,Segment,s0_rg,pert,0.02,0.05,0.08,,Wachstum,\n"
+        "A AG,2026-08-01,s,A_2026-08-01.json,9,8,11,15,0,Segment,s0_rg,pert,0.01,0.04,0.07,,Wachstum alt,\n",
+        encoding="utf-8")
+    if mit_journal:
+        (tmp_path / "depot_journal.csv").write_text(
+            "datum;firma;ticker;kurs_eur;p50_eur;rendite_pa;vorsprung_pa;ist_w;ziel_w;order_eur;etf_kurs;kappa;k;band;gebuehr\n"
+            "2026-12-01;A AG;A;8.0;12.0;0.10;0.02;0.01;0.02;0;100;0.01;0.14;0.05;1\n"
+            "2026-12-11;A AG;A;10.0;12.0;0.12;0.03;0.02;0.05;30;100;0.01;0.14;0.05;1\n"
+            "2026-12-11;C AG;C;20.0;25.0;0.08;0.01;0.02;0.01;-10;100;0.01;0.14;0.05;1\n"
+            "2026-12-11;X AG;X;5.0;6.0;0.05;0.00;0.00;0.00;0;100;0.01;0.14;0.05;1\n", encoding="utf-8")
+    monkeypatch.setenv("SOTP_DEPOT", str(depot))
+    monkeypatch.setenv("SOTP_RESEARCH", str(research))
+    monkeypatch.setenv("SOTP_BEWERTUNGEN", str(bew))
+    return tmp_path
+
+
+@pytest.fixture
+def vault(tmp_path, monkeypatch):
+    """Depot A (2 Stück, 2 Bewertungen, Dossier, Register), C (1 Stück, keine Bewertung), RHM.DE (Beobachtung);
+    Journal mit Lauf 01.12. und 11.12. (dort auch die verkaufte X AG); termine.csv."""
+    return _vault(tmp_path, monkeypatch, mit_journal=True)
+
+
+@pytest.fixture
+def vault_ohne_journal(tmp_path, monkeypatch):
+    return _vault(tmp_path, monkeypatch, mit_journal=False)

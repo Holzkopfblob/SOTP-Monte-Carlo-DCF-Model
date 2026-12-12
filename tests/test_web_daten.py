@@ -1,0 +1,35 @@
+"""web/daten.py gegen das Test-Vault aus conftest.py."""
+from __future__ import annotations
+
+from datetime import date
+
+import pytest
+
+from web.daten import lagebild
+
+HEUTE = date(2026, 12, 12)
+
+
+def test_lagebild_kennzahlen_und_nur_aktuelle_positionen(vault):
+    lb = lagebild(heute=HEUTE)
+    assert lb["stand"] == "2026-12-11"
+    assert {z["firma"] for z in lb["zeilen"]} == {"A AG", "C AG"}          # X AG verkauft ⇒ nicht da
+    assert lb["depotwert"] == pytest.approx(2 * 10.0 + 1 * 20.0 + 1000.0)
+    assert lb["ziel_rendite"] == pytest.approx(0.05 * 0.12 + 0.01 * 0.08)
+    a = next(z for z in lb["zeilen"] if z["ticker"] == "A")
+    assert a["potenzial"] == pytest.approx(0.2) and lb["zeilen"][0]["ticker"] == "A"   # sortiert nach max(Ist, Ziel)
+
+
+def test_termine_nur_14_tage_und_offen(vault):
+    assert [t["ticker"] for t in lagebild(heute=HEUTE)["termine"]] == ["A"]
+
+
+def test_aufgaben_aus_work_queue(vault):
+    auf = lagebild(heute=HEUTE)["aufgaben"]
+    assert [a["ticker"] for a in auf] == ["A", "C"]          # A: Meldung nach Datenstand; C: keine Bewertung
+    assert "Q3" in auf[0]["grund"] and "unbekannt" in auf[1]["grund"]
+
+
+def test_ohne_journal(vault_ohne_journal):
+    lb = lagebild(heute=HEUTE)
+    assert lb["stand"] is None and lb["zeilen"] == [] and lb["termine"]   # Termine trotzdem da
