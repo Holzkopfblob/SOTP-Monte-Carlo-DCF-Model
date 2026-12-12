@@ -299,37 +299,11 @@ def save(cfg: dict, out_path: Path, vault_name: str | None = None) -> None:
 
 
 def ui_check(cfg_path: str | Path) -> float:
-    """UI-Abgleich: lädt die Konfiguration in die echten Streamlit-Seiten (AppTest), klickt „Simulation starten“
-    und gibt den UI-P50 zurück (muss dem gespeicherten ``ergebnis`` auf den Cent entsprechen)."""
-    from streamlit.testing.v1 import AppTest
-    os.environ["SOTP_TEST_CFG"] = str(cfg_path)
-
-    def _page():
-        import json as _j
-        import os as _o
-
-        import streamlit as st
-
-        from infrastructure.config_io import apply_config as _ac
-        from presentation.pages.dcf_segments import render_segments
-        from presentation.pages.dcf_setup import render_setup
-        from presentation.pages.dcf_simulation import render_simulation
-        if "_loaded" not in st.session_state:
-            c = _j.load(open(_o.environ["SOTP_TEST_CFG"], encoding="utf-8"))
-            for k, v in _ac(c, {}).items():
-                st.session_state[k] = v
-            st.session_state.update(_loaded=True, results=None, config=None)
-        setup = render_setup(st.container())
-        segs = render_segments(st.container(), int(setup["n_segments"]))
-        render_simulation(st.container(), setup, segs)
-
-    at = AppTest.from_function(_page, default_timeout=900)
-    at.run()
-    assert not at.exception, at.exception
-    next(b for b in at.button if "Simulation starten" in b.label).click()
-    at.run()
-    assert not at.exception, at.exception
-    return float(np.median(at.session_state["results"].price_per_share))
+    """App-Abgleich: rechnet die Konfiguration über denselben Weg wie die Firmenseite des Pults
+    (web.daten.simuliere: MonteCarloEngine(build_simulation_config(cfg))) und gibt den P50 zurück. Muss dem
+    gespeicherten ``ergebnis`` auf den Cent entsprechen. Name aus der Streamlit-Zeit, externe Analyse-Skripte rufen ihn."""
+    cfg = json.loads(Path(cfg_path).read_text(encoding="utf-8"))
+    return float(np.median(MonteCarloEngine(build_simulation_config(cfg)).run().price_per_share))
 
 
 # ── Neue Firma: wiederkehrende Helfer (vorher je Analyse-Ordner kopiert, 20.11.2026) ─────────────────────────────

@@ -1,13 +1,12 @@
 """Schritte nach einer Bewertung in fester Reihenfolge (nach build_and_run.py --vault --ui --aufnahme und Dossier):
 
   1. Annahmen-Register   2. research_index (Historie/Termine/Analyseplan)   3. daten_check (nur FEHLER)
-  4. depot_run κ 0,01 (Zeile des Titels + Cash, Lauf ins Journal)   5. App-Neustart + Health-Check (Depot-Überschreib-Fallstrick)
+  4. depot_run κ 0,01 (Zeile des Titels + Cash, Lauf ins Journal)   5. Hinweis, ob das Pult läuft (kein Neustart mehr nötig)
 
 Aufruf (aus dem Repo, mit .venv):
   python scripts/nach_analyse.py <Bewertungs-JSON im Vault (Dateiname genügt)> --stand "nach Q3 2026" [--notiz "…"]
          [--kein-depot] [--kein-neustart]
-Exit 1, wenn ein Schritt scheitert (die übrigen laufen trotzdem). App startet immer aus dem Haupt-Checkout
-(SOTP_APP_REPO), nie aus einem Worktree.
+Exit 1, wenn ein Schritt scheitert (die übrigen laufen trotzdem).
 """
 from __future__ import annotations
 
@@ -16,12 +15,10 @@ import json
 import os
 import subprocess
 import sys
-import time
 import urllib.request
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
-APP_REPO = Path(os.environ.get("SOTP_APP_REPO", r"C:\Users\westphal\Repos\Privat\SOTP-Monte-Carlo-DCF-Model"))
 FIN = Path(r"C:\Users\westphal\Documents\Holzkopf\05_PRIVAT\Finanzen")
 BEW = Path(os.environ.get("SOTP_BEWERTUNGEN", FIN / "SOTP-Monte-Carlo-DCF_Bewertungen"))
 DEPOT = Path(os.environ.get("SOTP_DEPOT", FIN / "depot.json"))
@@ -33,26 +30,14 @@ def py(*args: str) -> subprocess.CompletedProcess:
                           text=True, encoding="utf-8", errors="replace")
 
 
-def restart_app() -> bool:
-    ps = APP_REPO / "scripts" / "start_app.ps1"
-    kill = ("Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match "
-            "'start_app\\.ps1|streamlit run app\\.py' -and $_.ProcessId -ne $PID } | ForEach-Object { "
-            "Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }")
-    # Start-Process statt Popen(DETACHED_PROCESS): ohne Konsole scheitert start_app.ps1 still (Fenstertitel).
-    # $PID ausnehmen: diese Kommandozeile enthält selbst „start_app.ps1“. DEVNULL statt capture: die App erbt sonst
-    # die Pipe, und run() wartet ewig.
-    start = f"Start-Process powershell -WindowStyle Hidden -ArgumentList '-NoProfile','-File','{ps}'"
-    subprocess.run(["powershell", "-NoProfile", "-Command", f"{kill}; {start}"],
-                   stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60)
-    for _ in range(40):
-        time.sleep(2)
-        try:
-            with urllib.request.urlopen("http://localhost:8501/_stcore/health", timeout=3) as r:
-                if r.read().decode().strip() == "ok":
-                    return True
-        except OSError:
-            pass
-    return False
+def pult_erreichbar() -> bool:
+    """Nur Hinweis: Das Pult liest Bewertungen bei jedem Aufruf frisch und überschreibt depot.json nie mit altem Stand
+    (Prüfung der Änderungszeit), ein Neustart wie zu Streamlit-Zeiten ist nicht mehr nötig."""
+    try:
+        with urllib.request.urlopen("http://localhost:8501/", timeout=3) as r:
+            return r.status == 200
+    except OSError:
+        return False
 
 
 def main() -> int:
@@ -94,9 +79,9 @@ def main() -> int:
     ok["wachstum_check"] = r.returncode == 0
     print(r.stdout.strip() or r.stderr.strip()[-300:])
 
-    if not a.kein_neustart:
-        ok["App"] = restart_app()
-        print(f"5 App-Neustart ({APP_REPO.name}): health {'ok' if ok['App'] else 'FEHLT'}")
+    if not a.kein_neustart:   # Flag-Name aus der Streamlit-Zeit; überspringt jetzt nur den Hinweis
+        print("5 Pult: " + ("läuft auf http://localhost:8501" if pult_erreichbar()
+                            else "nicht erreichbar, bei Bedarf scripts\\start_app.ps1 starten"))
 
     schlecht = [k for k, v in ok.items() if not v]
     print("FERTIG" if not schlecht else f"PROBLEME: {', '.join(schlecht)}")

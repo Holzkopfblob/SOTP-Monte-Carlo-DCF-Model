@@ -62,3 +62,23 @@ def test_evaluate_reicht_ist_fcff_an_c11(capsys):
     c11 = [z for z in capsys.readouterr().out.splitlines() if " C11 " in z]
     assert cfg["metadata"]["ist_fcff_jahr1"] == 1.0
     assert c11 and "vs. Ist" in c11[0] and "eintragen" not in c11[0]
+
+
+def test_ui_check_ohne_streamlit_gleich_pult(tmp_path, monkeypatch):
+    """ui_check rechnet über denselben Weg wie die Firmenseite des Pults und braucht kein Streamlit."""
+    import json as _json
+    import sys as _sys
+    from pathlib import Path as _P
+
+    import numpy as _np
+
+    from application import research_kit
+    from web import daten
+    cfg = _json.loads(_P("examples/airbus_sotp_config.json").read_text(encoding="utf-8"))
+    cfg["simulation"]["n_simulations"] = cfg["ui_state"]["setup"]["setup_n_sim"] = 2000
+    p = tmp_path / "airbus.json"
+    p.write_text(_json.dumps(cfg), encoding="utf-8")
+    monkeypatch.setitem(_sys.modules, "streamlit", None)   # Import von streamlit schlägt fehl
+    monkeypatch.setitem(_sys.modules, "streamlit.testing.v1", None)
+    erwartet = float(_np.median(daten.simuliere(str(p), p.stat().st_mtime).price_per_share))
+    assert research_kit.ui_check(p) == erwartet
