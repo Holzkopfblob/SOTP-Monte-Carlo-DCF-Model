@@ -47,11 +47,13 @@
     {% if zeitleiste %}<div class="karte fig" data-fig="{{ zeitleiste }}"></div>
     {% else %}<p class="leise">Erst eine Version.</p>{% endif %}
     {% if f.versionen|length > 1 %}
-    <form class="leise" hx-get="/firma/{{ f.ticker }}/bruecke" hx-target="#bruecke" hx-trigger="load, change" style="margin-top:10px">
+    <form class="leise" hx-get="/firma/{{ f.ticker }}/bruecke" hx-target="#bruecke" hx-indicator="#bruecke-laedt" style="margin-top:10px">
       Brücke von
       <select name="a">{% for v in f.versionen %}<option value="{{ v.datei }}" {% if loop.revindex == 2 %}selected{% endif %}>{{ v.stichtag|tm }} {{ v.stand }}</option>{% endfor %}</select>
       nach
       <select name="b">{% for v in f.versionen %}<option value="{{ v.datei }}" {% if loop.last %}selected{% endif %}>{{ v.stichtag|tm }} {{ v.stand }}</option>{% endfor %}</select>
+      <button class="knopf" type="submit">Überleitung rechnen</button>
+      <span id="bruecke-laedt" class="htmx-indicator laedt">rechnet …</span>
     </form>
     <div id="bruecke"></div>
     {% endif %}

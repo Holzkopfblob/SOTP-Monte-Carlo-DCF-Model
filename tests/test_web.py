@@ -47,3 +47,51 @@ def test_firmenseite_zeigt_alle_teile(vault):
     html = TestClient(app).get("/firma/A").text
     for teil in ("Pumpen", "Q3 geprüft", "WACC +1 pp", "Wachstum", "HV", "/firma/A/simulation"):
         assert teil in html, teil
+
+
+import numpy as np
+import pytest
+from types import SimpleNamespace
+
+
+@pytest.fixture
+def stub_sim(monkeypatch):
+    res = SimpleNamespace(
+        price_per_share=np.linspace(5, 15, 1000), base_segment_evs={"Pumpen": 1500.0}, base_corporate_costs_pv=100.0,
+        base_net_debt=200.0, base_equity_value=1200.0, base_minority_interests=0.0, base_pension_liabilities=0.0,
+        base_non_operating_assets=0.0, base_associate_investments=0.0, base_subsidiary_minorities=0.0,
+        segment_ownership={"Pumpen": 1.0})
+    monkeypatch.setattr("web.daten.simuliere", lambda pfad, mtime: res)
+
+    def kaputt(*a, **k):
+        raise OSError("offline")
+    monkeypatch.setattr("web.app.fetch_closes", kaputt)
+    return res
+
+
+def test_simulation_fragment_ohne_netz(vault, stub_sim):
+    r = TestClient(app).get("/firma/A/simulation")
+    assert r.status_code == 200 and r.text.count("data-fig") == 2 and "Kurse nicht erreichbar" in r.text
+
+
+def test_simulation_fragment_ohne_bewertung(vault, stub_sim):
+    r = TestClient(app).get("/firma/C/simulation")
+    assert r.status_code == 200 and "data-fig" not in r.text
+
+
+def test_bruecke_fragment(vault, monkeypatch):
+    gesehen = {}
+
+    def stub_walk(a, b, schritte, **k):
+        gesehen.update(a=a["metadata"]["stichtag"], b=b["metadata"]["stichtag"])
+        return {"zeilen": [{"schritt": "A auf heutigem Modell", "p50": 11.0, "delta": None},
+                           {"schritt": "WACC", "p50": 12.0, "delta": 1.0}], "p50_b": 12.0, "schliesst": True}
+    monkeypatch.setattr("web.app.walk", stub_walk)
+    r = TestClient(app).get("/firma/A/bruecke", params={"a": "A_2026-08-01.json", "b": "A_2026-11-01.json"})
+    assert r.status_code == 200 and "WACC" in r.text
+    assert gesehen == {"a": "2026-08-01", "b": "2026-11-01"}
+
+
+def test_bruecke_fremde_datei_abgewiesen(vault):
+    r = TestClient(app).get("/firma/A/bruecke", params={"a": "../depot.json", "b": "A_2026-11-01.json"})
+    assert r.status_code == 404

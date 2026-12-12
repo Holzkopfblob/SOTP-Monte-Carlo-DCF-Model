@@ -5,11 +5,14 @@ Spec: docs/superpowers/specs/2026-12-12-sotp-pult-frontend-design.md
 """
 from __future__ import annotations
 
+import json
+import os
 from datetime import date
 from functools import lru_cache
 from pathlib import Path
 
 import plotly
+import plotly.graph_objects as go
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
@@ -18,7 +21,9 @@ from fastapi.templating import Jinja2Templates
 from application.portfolio_service import load_depot
 from infrastructure import paths
 from infrastructure.market_data import fetch_closes
-from presentation.charts import valuation_timeline
+from application.scenario_service import named_steps_for, walk
+from presentation.charts import histogram_kde, valuation_timeline, waterfall_chart
+from presentation.theme.tokens import CHART_COLORS
 from presentation.format import eur, num, pct, short_name
 from web import daten
 
@@ -93,3 +98,53 @@ def firmenseite(request: Request, ticker: str):
                                                  [x["p50"] for x in v], [x["p95"] for x in v],
                                                  [x["kurs"] for x in v]))
     return templates.TemplateResponse(request, "firma.html", {"seite": "firma", "f": f, "zeitleiste": zeitleiste})
+
+
+def _kursverlauf(ticker: str, p50: float) -> str | None:
+    """Kurs 3 Jahre mit waagrechter P50-Linie; None ohne Netz."""
+    try:
+        k = fetch_closes([ticker], years=3)[ticker].dropna()
+    except Exception:  # Netz/Yahoo
+        return None
+    if k.empty:
+        return None
+    fig = go.Figure(go.Scatter(x=k.index, y=k.values, mode="lines", name="Kurs", line={"width": 1.6}))
+    fig.add_hline(y=p50, line_dash="dash", annotation_text=f"P50 {num(p50, 2)}", annotation_position="top left")
+    fig.update_layout(template="plotly_white+sotp", height=320, margin=dict(l=40, r=10, t=30, b=30), showlegend=False,
+                      title="Kurs (Handelswährung) gegen fairen Wert")
+    return fig_json(fig)
+
+
+@app.get("/firma/{ticker}/simulation", response_class=HTMLResponse)
+def firma_simulation(request: Request, ticker: str):
+    f = daten.firma(ticker)
+    if f is None:
+        raise HTTPException(404)
+    j = f["jetzt"]
+    if j is None:
+        return HTMLResponse("")
+    r = daten.simuliere(j["pfad"], os.path.getmtime(j["pfad"]))
+    vlines = {"Kurs bei Recherche": (j["kurs"], CHART_COLORS["negative"], "dash")} if j["kurs"] else None
+    verteilung = fig_json(histogram_kde(r.price_per_share, "Fairer Wert je Aktie", "Wert je Aktie", vlines=vlines))
+    bruecke = fig_json(waterfall_chart(
+        r.base_segment_evs, r.base_corporate_costs_pv, r.base_net_debt, r.base_equity_value,
+        minority_interests=r.base_minority_interests, pension_liabilities=r.base_pension_liabilities,
+        non_operating_assets=r.base_non_operating_assets, associate_investments=r.base_associate_investments,
+        subsidiary_minorities=r.base_subsidiary_minorities, ownership=r.segment_ownership))
+    return templates.TemplateResponse(request, "_teile/simulation.html", {
+        "verteilung": verteilung, "bruecke": bruecke, "kurs": _kursverlauf(f["ticker"], j["p50"])})
+
+
+@app.get("/firma/{ticker}/bruecke", response_class=HTMLResponse)
+def firma_bruecke(request: Request, ticker: str, a: str, b: str):
+    """Überleitung zwischen zwei Bewertungsständen (scenario_service.walk, rechnet mehrere Simulationen)."""
+    f = daten.firma(ticker)
+    pfade = {v["datei"]: v["pfad"] for v in (f or {}).get("versionen", [])}
+    if a not in pfade or b not in pfade:       # nur Dateien dieser Firma, kein freier Pfad
+        raise HTTPException(404)
+    cfg_a, cfg_b = (json.loads(Path(pfade[x]).read_text(encoding="utf-8")) for x in (a, b))
+    try:
+        w = walk(cfg_a, cfg_b, named_steps_for(cfg_a, cfg_b))
+    except ValueError as e:
+        return HTMLResponse(f'<p class="hinweis fehler">Benannter Schritt ungültig: {e}</p>')
+    return templates.TemplateResponse(request, "_teile/bruecke.html", {"w": w})

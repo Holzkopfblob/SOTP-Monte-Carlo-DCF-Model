@@ -1,0 +1,7 @@
+<div class="zwei">
+  <div class="karte fig" data-fig="{{ verteilung }}"></div>
+  {% if kurs %}<div class="karte fig" data-fig="{{ kurs }}"></div>
+  {% else %}<p class="hinweis">Kurse nicht erreichbar – Kursverlauf fehlt.</p>{% endif %}
+</div>
+<h2>Wertbrücke je Segment</h2>
+<div class="karte fig" data-fig="{{ bruecke }}"></div>

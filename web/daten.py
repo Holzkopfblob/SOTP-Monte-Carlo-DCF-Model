@@ -8,6 +8,7 @@ from __future__ import annotations
 import csv
 import json
 from datetime import date, timedelta
+from functools import lru_cache
 from pathlib import Path
 
 import pandas as pd
@@ -15,6 +16,8 @@ import pandas as pd
 from application.holdings_service import work_queue
 from application.portfolio_service import find_valuations, journal_path, load_depot, load_journal
 from infrastructure import paths
+from infrastructure.config_io import build_simulation_config
+from infrastructure.monte_carlo_engine import MonteCarloEngine
 
 
 def _lies(f: Path) -> dict:
@@ -126,3 +129,9 @@ def firma(ticker: str, heute: date | None = None) -> dict | None:
     return {"ticker": ticker, "firma": name, "position": pos, "versionen": versionen, "jetzt": jetzt,
             "these": " ".join(_abschnitt(text, "These")), "entscheidungslog": _abschnitt(text, "Entscheidungslog"),
             "annahmen": annahmen, "termine": termine}
+
+
+@lru_cache(maxsize=16)
+def simuliere(pfad: str, mtime: float):   # mtime nur als Cache-Schlüssel: neue Datei ⇒ neu rechnen
+    """Bewertung neu simulieren wie der Assistent (fester Seed aus der Datei ⇒ deterministisch)."""
+    return MonteCarloEngine(build_simulation_config(_lies(Path(pfad)))).run()

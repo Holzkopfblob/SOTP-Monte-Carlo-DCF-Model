@@ -1,0 +1,7 @@
+<div class="karte" style="padding:0; margin-top:10px"><table>
+  <thead><tr><th>Schritt</th><th class="n">P50</th><th class="n">Δ</th></tr></thead>
+  <tbody>{% for z in w.zeilen %}
+    <tr><td>{{ z.schritt }}</td><td class="n">{{ z.p50|num(2) }}</td>
+        <td class="n {{ 'pos' if (z.delta or 0) > 0 else 'neg' if z.delta else '' }}">{{ z.delta|num(2, True) if z.delta is not none else "" }}</td></tr>
+  {% endfor %}</tbody></table></div>
+<p class="leise">{% if w.schliesst %}Endstand = neue Version {{ w.p50_b|num(2) }}.{% else %}Überleitung schließt nicht auf die neue Version – bitte prüfen.{% endif %}</p>
