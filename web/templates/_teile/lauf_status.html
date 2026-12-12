@@ -1,5 +1,6 @@
 <div id="lauf-status" {% if z.laeuft %}hx-get="/orders/status" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
-  {% if z.laeuft %}<p class="laedt">Rechnet: {{ z.schritt }} … (beim ersten Lauf etwa 1 Minute; die Seite bleibt bedienbar)</p>
+  {% if z.laeuft and z.ergebnis %}<p class="laedt">{{ z.schritt }} … <a href="/orders">Orders jetzt anzeigen</a></p>
+  {% elif z.laeuft %}<p class="laedt">Rechnet: {{ z.schritt }} … (beim ersten Lauf etwa 1 Minute; die Seite bleibt bedienbar)</p>
   {% elif z.fehler %}<p class="hinweis fehler">Lauf fehlgeschlagen: {{ z.fehler }}</p>
   {% elif z.ende %}<p class="leise">Fertig um {{ z.ende.strftime("%H:%M") }} Uhr.</p>{% endif %}
 </div>

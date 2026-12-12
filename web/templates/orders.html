@@ -39,6 +39,8 @@
 </tbody></table></div>
 {% endif %}
 
+{% if o.alarme is none and z.laeuft %}<h2>Kursalarme</h2><p class="laedt">Kursalarme werden berechnet … die Seite lädt sich danach neu.</p>
+{% elif o.alarme_fehler %}<h2>Kursalarme</h2><p class="hinweis fehler">Kursalarme nicht berechnet ({{ o.alarme_fehler }}).</p>{% endif %}
 {% if o.alarme %}
 <h2>Kursalarme</h2>
 <div class="karte" style="padding:0; overflow-x:auto"><table><thead><tr><th>Firma</th><th class="n">Kurs</th><th class="n">Kauflimit</th><th class="n">Abstand</th><th class="n">Verkaufslimit</th><th class="n">Abstand</th></tr></thead><tbody>

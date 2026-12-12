@@ -9,6 +9,7 @@ from datetime import datetime
 from pathlib import Path
 
 from application.lauf import rechne
+from application.portfolio_service import kurs_trigger
 
 _sperre = threading.Lock()
 _z: dict = {"laeuft": False, "schritt": "", "fehler": None, "ergebnis": None, "ende": None}
@@ -20,7 +21,14 @@ def zustand() -> dict:
 
 def _arbeit(depot_path) -> None:
     try:
-        _z["ergebnis"] = rechne(depot_path, schritt=lambda s: _z.__setitem__("schritt", s))
+        erg = rechne(depot_path, schritt=lambda s: _z.__setitem__("schritt", s))
+        _z.update(ergebnis=erg, schritt="Orders stehen · Kursalarme werden berechnet (einige Minuten)")
+        # Phase 2: kurs_trigger dauert bei ~140 Titeln Minuten ⇒ einmal hier, nie beim Seitenaufruf
+        try:
+            a = kurs_trigger(erg["positions"], erg["valuations"], erg["res"].table, erg["p"])
+            erg["alarme"] = a.to_dict("records") if not a.empty else []
+        except Exception as e:   # Alarme sind Zusatz; ein Fehler darf die Orders nicht verdecken
+            erg["alarme"], erg["alarme_fehler"] = [], f"{type(e).__name__}: {e}"
     except Exception as e:  # jeder Fehler landet als Satz auf der Seite, die Sperre wird immer frei
         _z["fehler"] = f"{type(e).__name__}: {e}" if not isinstance(e, ValueError) else str(e)
     finally:

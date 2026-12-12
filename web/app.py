@@ -24,7 +24,7 @@ from fastapi.templating import Jinja2Templates
 
 from application.holdings_service import CASH
 from application.portfolio_service import (
-    find_valuations, journal_auswertung, journal_path, journal_titel, kurs_trigger, kurse_eur_tr, load_depot, load_journal,
+    find_valuations, journal_auswertung, journal_path, journal_titel, kurse_eur_tr, load_depot, load_journal,
 )
 from application.calibration_service import convergence, evaluate, load_realisierungen, missing_actuals
 from domain.calibration import summarize
@@ -169,16 +169,12 @@ def _orders_sicht(erg: dict) -> dict:
     umsetzung = t["Umsetzung"] if "Umsetzung" in t else pd.Series("Order", index=t.index)
     o = t[(t["Firma"] != CASH) & (t["Order €"].abs() > 0.5) & (umsetzung != "Sparplan")]
     sparplaene = t[umsetzung == "Sparplan"]
-    try:
-        alarme = kurs_trigger(erg["positions"], erg["valuations"], t, erg["p"])
-    except Exception:  # Alarme sind Zusatz; ein Fehler darf die Orders nicht verdecken
-        alarme = pd.DataFrame()
     return {"verkaeufe": o[o["Order €"] < 0].sort_values("Order €").to_dict("records"),
             "kaeufe": o[o["Order €"] > 0].sort_values("Order €", ascending=False).to_dict("records"),
             "sparplaene": sparplaene.to_dict("records"),
             "titel": t[t["Firma"] != CASH].sort_values("Ziel-Gewicht", ascending=False).to_dict("records"),
             "cash": t[t["Firma"] == CASH].to_dict("records")[:1],
-            "alarme": alarme.to_dict("records") if not alarme.empty else [],
+            "alarme": erg.get("alarme"), "alarme_fehler": erg.get("alarme_fehler"),   # None = rechnet noch (lauf_job)
             "hinweise": erg["res"].warnings, "kurse_zeit": erg["kurse_zeit"], "journal_fehler": erg.get("journal_fehler")}
 
 

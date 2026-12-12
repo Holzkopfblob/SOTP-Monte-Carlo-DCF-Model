@@ -130,7 +130,7 @@ def gate_stub(monkeypatch):
         tor.wait(5)
         return _ergebnis()
     monkeypatch.setattr("web.lauf_job.rechne", stub)
-    monkeypatch.setattr("web.app.kurs_trigger", lambda *a: pd.DataFrame())
+    monkeypatch.setattr("web.lauf_job.kurs_trigger", lambda *a: pd.DataFrame())
     yield tor
     tor.set()
     _warte_bis_fertig()
@@ -187,7 +187,7 @@ def test_bruecke_fehlertext_escaped(vault, monkeypatch):
 def test_orders_zeigt_journal_fehler(vault, monkeypatch):
     erg = _ergebnis() | {"journal_fehler": "PermissionError: gesperrt"}
     monkeypatch.setitem(lauf_job._z, "ergebnis", erg)
-    monkeypatch.setattr("web.app.kurs_trigger", lambda *a: pd.DataFrame())
+    monkeypatch.setattr("web.lauf_job.kurs_trigger", lambda *a: pd.DataFrame())
     html = TestClient(app).get("/orders").text
     assert "Journal nicht geschrieben" in html and "KAUF" in html
 
@@ -199,3 +199,28 @@ def test_kein_streamlit_mehr():
                if not {".venv", ".claude", ".superpowers", ".git", "tests"} & set(p.parts)]
     treffer = [str(p) for p in dateien if "streamlit" in p.read_text("utf-8", errors="ignore").lower()]
     assert treffer == []
+
+
+def test_kursalarme_einmal_im_lauf_nicht_im_seitenaufruf(vault, monkeypatch):
+    """kurs_trigger dauert bei ~140 Titeln Minuten: einmal im Hintergrund-Lauf, nie beim Laden von /orders."""
+    aufrufe = []
+    tor = threading.Event()
+
+    def alarme(*a):
+        aufrufe.append(1)
+        tor.wait(5)
+        return pd.DataFrame([{"Firma": "A AG", "Währung": "EUR", "Kurs": 10.0, "Kauflimit": 9.0, "Abstand Kauf": -0.1,
+                              "Verkaufslimit": 14.0, "Abstand Verkauf": 0.4}])
+    monkeypatch.setattr("web.lauf_job.rechne", lambda depot_path, schritt=lambda s: None: _ergebnis())
+    monkeypatch.setattr("web.lauf_job.kurs_trigger", alarme)
+    c = TestClient(app)
+    assert c.post("/orders/lauf").status_code == 200
+    ende = time.time() + 5
+    while not aufrufe and time.time() < ende:
+        time.sleep(0.02)
+    html = c.get("/orders").text            # Orders stehen schon, Alarme rechnen noch
+    assert "KAUF" in html and "Kursalarme werden berechnet" in html
+    tor.set()
+    _warte_bis_fertig()
+    html = c.get("/orders").text + c.get("/orders").text
+    assert "Kauflimit" in html and len(aufrufe) == 1
