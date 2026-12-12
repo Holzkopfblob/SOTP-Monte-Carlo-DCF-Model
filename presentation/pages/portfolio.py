@@ -36,6 +36,7 @@ from domain.ledger import TYPEN, apply_to_positions
 from infrastructure import paths
 from presentation.explanations import BEGRIFFE
 from presentation.format import eur, num, pct, short_name
+from presentation.format import eur as _eur, short_name as _short
 from presentation.layout.base import page_header
 from presentation.charts.portfolio import (
     ZAHLEN_BIS, beitrag_chart, corr_heatmap, dumbbell_chart, gewichte_chart, group_treemaps, holdings_chart, ergebnis_chart, return_chart,
@@ -88,15 +89,8 @@ def _roh_bereinigt(tickers: tuple[str, ...], start: str) -> tuple[pd.DataFrame, 
     return fetch_roh_bereinigt(list(tickers), start)
 
 
-def _eur(x: float, dec: int = 0) -> str:
-    return eur(x, dec)
-
-
-def _pct(x: float, signed: bool = False) -> str:
+def _pct(x: float, signed: bool = False) -> str:   # zweites Positionsargument ist signed, bei pct wäre es dec
     return pct(x, 1, signed)
-
-
-_short = short_name
 
 
 # ── Bereiche ──────────────────────────────────────────────────────────────────────────────

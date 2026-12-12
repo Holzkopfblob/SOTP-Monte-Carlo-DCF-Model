@@ -25,7 +25,6 @@ import streamlit as st
 
 from infrastructure.config_io import apply_config, collect_config, parse_config_text
 from presentation.layout.base import (
-    configure_page,
     inject_global_styles,
     page_header,
     render_app_header,
@@ -39,18 +38,20 @@ from presentation.pages.dcf_setup import render_setup
 from presentation.pages.dcf_segments import render_segments
 from presentation.pages.dcf_simulation import render_simulation
 from presentation.pages.dcf_results import render_results
-from presentation.theme.tokens import METRIC_BORDER_COLOR_DCF
+from presentation.theme.tokens import APP_LAYOUT, APP_SIDEBAR_STATE
 
 
 # ══════════════════════════════════════════════════════════════════════════
 # Page configuration
 # ══════════════════════════════════════════════════════════════════════════
 
-configure_page(
+st.set_page_config(
     page_title="SOTP Monte-Carlo DCF",
     page_icon=":material/stacked_line_chart:",
+    layout=APP_LAYOUT,
+    initial_sidebar_state=APP_SIDEBAR_STATE,
 )
-inject_global_styles(metric_border_color=METRIC_BORDER_COLOR_DCF)
+inject_global_styles()
 
 
 # ══════════════════════════════════════════════════════════════════════════

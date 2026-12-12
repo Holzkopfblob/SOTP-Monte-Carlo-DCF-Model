@@ -85,10 +85,6 @@ def sparks():
     return "".join(f'<td id="spark-{sid(t)}" hx-swap-oob="true">{_spark(verl.get(t, []))}</td>' for t in tickers)
 
 
-def fig_json(fig) -> str:
-    return fig.to_json()
-
-
 @app.get("/firma/{ticker}", response_class=HTMLResponse)
 def firmenseite(request: Request, ticker: str):
     f = daten.firma(ticker)
@@ -97,9 +93,9 @@ def firmenseite(request: Request, ticker: str):
     zeitleiste = None
     if len(f["versionen"]) > 1:
         v = f["versionen"]
-        zeitleiste = fig_json(valuation_timeline([x["stichtag"] for x in v], [x["p5"] for x in v],
-                                                 [x["p50"] for x in v], [x["p95"] for x in v],
-                                                 [x["kurs"] for x in v]))
+        zeitleiste = valuation_timeline([x["stichtag"] for x in v], [x["p5"] for x in v],
+                                        [x["p50"] for x in v], [x["p95"] for x in v],
+                                        [x["kurs"] for x in v]).to_json()
     return templates.TemplateResponse(request, "firma.html", {"seite": "firma", "f": f, "zeitleiste": zeitleiste})
 
 
@@ -115,7 +111,7 @@ def _kursverlauf(ticker: str, p50: float) -> str | None:
     fig.add_hline(y=p50, line_dash="dash", annotation_text=f"P50 {num(p50, 2)}", annotation_position="top left")
     fig.update_layout(template="plotly_white+sotp", height=320, margin=dict(l=40, r=10, t=30, b=30), showlegend=False,
                       title="Kurs (Handelswährung) gegen fairen Wert")
-    return fig_json(fig)
+    return fig.to_json()
 
 
 @app.get("/firma/{ticker}/simulation", response_class=HTMLResponse)
@@ -128,12 +124,12 @@ def firma_simulation(request: Request, ticker: str):
         return HTMLResponse("")
     r = daten.simuliere(j["pfad"], os.path.getmtime(j["pfad"]))
     vlines = {"Kurs bei Recherche": (j["kurs"], CHART_COLORS["negative"], "dash")} if j["kurs"] else None
-    verteilung = fig_json(histogram_kde(r.price_per_share, "Fairer Wert je Aktie", "Wert je Aktie", vlines=vlines))
-    bruecke = fig_json(waterfall_chart(
+    verteilung = histogram_kde(r.price_per_share, "Fairer Wert je Aktie", "Wert je Aktie", vlines=vlines).to_json()
+    bruecke = waterfall_chart(
         r.base_segment_evs, r.base_corporate_costs_pv, r.base_net_debt, r.base_equity_value,
         minority_interests=r.base_minority_interests, pension_liabilities=r.base_pension_liabilities,
         non_operating_assets=r.base_non_operating_assets, associate_investments=r.base_associate_investments,
-        subsidiary_minorities=r.base_subsidiary_minorities, ownership=r.segment_ownership))
+        subsidiary_minorities=r.base_subsidiary_minorities, ownership=r.segment_ownership).to_json()
     return templates.TemplateResponse(request, "_teile/simulation.html", {
         "verteilung": verteilung, "bruecke": bruecke, "kurs": _kursverlauf(f["ticker"], j["p50"])})
 

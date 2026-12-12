@@ -8,7 +8,6 @@ realisierungen.csv (liegt neben dem Annahmen-Register, Semikolon-getrennt):
 """
 from __future__ import annotations
 
-import csv
 import json
 import re
 from functools import lru_cache
@@ -51,16 +50,6 @@ def load_realisierungen(path: str | Path) -> pd.DataFrame:
     if not p.exists():
         return pd.DataFrame(columns=FIELDS)
     return pd.read_csv(p, sep=";", dtype=str, keep_default_na=False)
-
-
-def append_realisierung(path: str | Path, row: dict) -> None:
-    p = Path(path)
-    new = not p.exists()
-    with p.open("a", encoding="utf-8", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=FIELDS, delimiter=";")
-        if new:
-            w.writeheader()
-        w.writerow({k: row.get(k, "") for k in FIELDS})
 
 
 def evaluate(real: pd.DataFrame, folder: str | Path) -> pd.DataFrame:

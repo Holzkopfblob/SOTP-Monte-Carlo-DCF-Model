@@ -52,14 +52,6 @@ CASH = "Cash (EUR)"
 _short = short_name
 
 
-def group_weights(t: pd.DataFrame) -> pd.DataFrame:
-    """Ist- und Ziel-Gewicht je Gruppe (Cash als eigene Zeile), Anzahl Titel > 0,5 % je Seite."""
-    d = t.copy()
-    d["Gruppe"] = np.where(d["Firma"] == CASH, CASH, d["Gruppe"].fillna("Ohne Gruppe"))
-    g = d.groupby("Gruppe")[["Ist-Gewicht", "Ziel-Gewicht"]].sum()
-    return g.loc[(g.abs() > 1e-4).any(axis=1)]
-
-
 def _group_color(name: str, others: list[str]) -> str:
     if name == CASH:
         return CASH_COLOR

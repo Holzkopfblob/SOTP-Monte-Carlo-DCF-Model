@@ -12,30 +12,14 @@ from html import escape
 import streamlit as st
 
 from presentation.theme.tokens import (
-    ACCENT, APP_LAYOUT, APP_SIDEBAR_STATE, INK, INK_FAINT, INK_MUTED, LINE, SURFACE_ALT,
+    ACCENT, INK, INK_FAINT, INK_MUTED, LINE, SURFACE_ALT,
 )
 
 _HEAD = "'IBM Plex Sans Condensed', 'IBM Plex Sans', sans-serif"
 _MONO = "'IBM Plex Mono', Consolas, monospace"
 
 
-def configure_page(
-    *,
-    page_title: str,
-    page_icon: str,
-    layout: str = APP_LAYOUT,
-    initial_sidebar_state: str = APP_SIDEBAR_STATE,
-) -> None:
-    """Configure Streamlit page settings for an app entry point."""
-    st.set_page_config(
-        page_title=page_title,
-        page_icon=page_icon,
-        layout=layout,
-        initial_sidebar_state=initial_sidebar_state,
-    )
-
-
-def inject_global_styles(*, metric_border_color: str = ACCENT) -> None:  # noqa: ARG001 – kept for callers
+def inject_global_styles() -> None:
     """Inject shared global CSS."""
     st.markdown(
         f"""

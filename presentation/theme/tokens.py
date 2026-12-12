@@ -13,9 +13,6 @@ LINE = "#e2e6ee"         # borders
 GRID = "#eef0f4"         # chart grid
 SURFACE_ALT = "#f3f5f9"  # quiet fills
 ACCENT = "#2457c5"       # cobalt – the one accent
-RAIL = "#0e1726"         # sidebar ink
-
-METRIC_BORDER_COLOR_DCF = ACCENT   # kept for callers; metric cards no longer draw a colour bar
 
 # German number format in every chart (decimal comma, thousands dot) plus the app font.
 # "plotly_white+sotp" layers our tweaks over plotly_white; registered in presentation.charts.common.

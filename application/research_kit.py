@@ -83,7 +83,7 @@ def fade_pert(m1: float, mt: float, lam: float, half: float) -> tuple:
     """PERT für den Fade-STARTWERT: Jahr 1 hat Modus m1 und ein P5–P95-Band von ±half (Regel 14).
     Spannweite = 1,6 × gewünschte P5–P95-Breite des Starts (Faustregel 2.3)."""
     k = math.exp(-lam)
-    mo = mt + (m1 - mt) / k
+    mo = fade_start(m1, mt, lam)
     span = 1.6 * 2 * half / k
     return (PERT, round(mo - span / 2, 2), round(mo, 2), round(mo + span / 2, 2))
 

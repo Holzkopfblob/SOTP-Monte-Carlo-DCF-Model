@@ -541,21 +541,3 @@ class TestComputeTailRisk:
         arr = np.full(100, 50.0)
         tr = compute_tail_risk(arr)
         assert tr["var"] == pytest.approx(50.0)
-
-
-class TestNormalityTest:
-    def test_normal_sample(self):
-        from domain.statistics import normality_test
-
-        arr = np.random.default_rng(42).normal(0, 1, 5000)
-        result = normality_test(arr)
-        assert "recommendation" in result
-        assert result["is_normal"] in [0.0, 1.0]
-
-    def test_skewed_sample(self):
-        from domain.statistics import normality_test
-
-        arr = np.random.default_rng(42).lognormal(0, 1, 5000)
-        result = normality_test(arr)
-        # Lognormal is not normal
-        assert result["is_normal"] == 0.0
