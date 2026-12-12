@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Lagebild · SOTP Pult{% endblock %}
+{% block inhalt %}
+<div class="kopf">
+  <div>
+    <p class="eyebrow">Lagebild{% if lb.stand %} · Stand {{ lb.stand|tm }} (letzter Lauf){% endif %}</p>
+    <h1>Was heute ansteht</h1>
+  </div>
+  <a class="knopf" href="/orders">Orders &amp; neu rechnen</a>
+</div>
+
+{% if lb.stand %}
+<div class="raster">
+  <div class="karte kennzahl"><span>Depotwert</span><b>{{ lb.depotwert|eur }}</b><small>Kurse vom {{ lb.stand|tm }}</small></div>
+  <div class="karte kennzahl"><span>Ziel-Rendite p. a.</span><b>{{ lb.ziel_rendite|pct }}</b><small>Median, Zielgewichte</small></div>
+  <div class="karte kennzahl"><span>Cash</span><b>{{ lb.cash|eur }}</b><small>{{ (lb.cash / lb.depotwert)|pct if lb.depotwert else "–" }} des Depots</small></div>
+  <div class="karte kennzahl"><span>Titel</span><b>{{ lb.zeilen|length }}</b><small>mit Bewertung im Lauf</small></div>
+</div>
+{% endif %}
+
+<h2>Heute zu tun</h2>
+<section class="karte streifen">
+  {% if lb.aufgaben or lb.termine %}
+  <ul>
+    {% for a in lb.aufgaben %}
+    <li><span class="marker nach">NACHZIEHEN</span>
+        <span><a href="/firma/{{ a.ticker }}">{{ a.firma|kurz }}</a> · {{ a.grund }}{% if a.aktion %}<br><span class="leise">{{ a.aktion }}</span>{% endif %}</span>
+        <span class="zahl leise">{{ a.betrag|eur }}</span></li>
+    {% endfor %}
+    {% for t in lb.termine %}
+    <li><span class="marker termin">{{ t.datum|tm }}</span>
+        <span><a href="/firma/{{ t.ticker }}">{{ t.firma|kurz }}</a> · {{ t.ereignis }}</span><span></span></li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="leise">Nichts offen.</p>
+  {% endif %}
+</section>
+
+<h2>Bestand</h2>
+{% if lb.stand %}
+<div class="karte" style="padding:0; overflow-x:auto">
+<table>
+  <thead><tr><th>Firma</th><th class="n">Kurs €</th><th class="n">Fairer Wert P50</th><th class="n">Potenzial</th>
+    <th class="n">Rendite p. a.</th><th class="n">Ist → Ziel</th><th>90 Tage</th></tr></thead>
+  <tbody>
+  {% for z in lb.zeilen %}
+  <tr>
+    <td><a href="/firma/{{ z.ticker }}">{{ z.firma|kurz }}</a> <span class="leise">{{ z.ticker }}</span></td>
+    <td class="n">{{ z.kurs|num(2) }}</td>
+    <td class="n">{{ z.p50|num(2) }}</td>
+    <td class="n {{ 'pos' if (z.potenzial or 0) > 0 else 'neg' }}">{{ z.potenzial|pct(1, True) }}</td>
+    <td class="n">{{ z.rendite_pa|pct }}</td>
+    <td class="n">{{ z.ist_w|pct }} → <b>{{ z.ziel_w|pct }}</b></td>
+    <td id="spark-{{ z.ticker|sid }}"></td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+<div hx-get="/teil/sparks" hx-trigger="load" hx-swap="none"></div>
+{% else %}
+<p class="hinweis">Noch kein Lauf im Journal. <a href="/orders">Orders → Neu rechnen</a> legt den ersten an.</p>
+{% endif %}
+{% endblock %}
