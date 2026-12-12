@@ -11,9 +11,12 @@ from datetime import date, timedelta
 from functools import lru_cache
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 from application.holdings_service import work_queue
+from domain.calibration import verdict
+from presentation.format import num
 from application.portfolio_service import find_valuations, journal_path, load_depot, load_journal
 from infrastructure import paths
 from infrastructure.config_io import build_simulation_config
@@ -135,3 +138,27 @@ def firma(ticker: str, heute: date | None = None) -> dict | None:
 def simuliere(pfad: str, mtime: float):   # mtime nur als Cache-Schlüssel: neue Datei ⇒ neu rechnen
     """Bewertung neu simulieren wie der Assistent (fester Seed aus der Datei ⇒ deterministisch)."""
     return MonteCarloEngine(build_simulation_config(_lies(Path(pfad)))).run()
+
+
+def waehrungen(ticker_firma: dict[str, str]) -> dict[str, str]:
+    """Ticker → Berichtswährung der neuesten Bewertung der Firma (ohne Bewertung: EUR). Fürs Journal, das auch
+    verkaufte Titel enthält; früher kam die Währung aus einem Optimierungslauf."""
+    vals = find_valuations(load_depot(paths.depot()).get("bewertungen_ordner", ""))
+    out = {}
+    for t, f in ticker_firma.items():
+        dateien = vals.get(f)
+        out[t] = (_lies(dateien[-1]).get("metadata") or {}).get("report_currency", "EUR") if dateien else "EUR"
+    return out
+
+
+def lesart(ok: pd.DataFrame, s: dict) -> str:
+    """Lesart der Kalibrierung: Urteil, typischer Fehler gegen die Modell-Bandbreite, nötige Bandverbreiterung."""
+    text = f"Lesart: {verdict(s)}."
+    if len(ok):
+        half = (ok["p95"] - ok["p5"]) / 2
+        err = (ok["ist_pct"].astype(float) - ok["p50"]).abs()
+        factor = float(np.quantile(err / half.replace(0, np.nan), 0.9))
+        text += (f" Typischer Fehler {num(err.mean(), 1)} pp bei einer Modell-Bandbreite (P5–P95) von "
+                 f"{num((2 * half).mean(), 1)} pp. Für 90 % Abdeckung müssten die Bänder etwa {num(factor, 1)}× "
+                 f"breiter sein (bei n = {len(ok)} nur Tendenz).")
+    return text

@@ -1,0 +1,20 @@
+<h2>Kalibrierung</h2>
+<div class="raster">
+  <div class="karte kennzahl"><span>Prüfpunkte</span><b>{{ s.get("n", 0) }}</b></div>
+  <div class="karte kennzahl"><span>Im P5–P95-Band</span><b>{{ s.get("im_90_band", 0)|pct(0) }}</b><small>ideal 90 %</small></div>
+  <div class="karte kennzahl"><span>Mittlerer Rang</span><b>{{ s.get("mittel", 0)|num(2) }}</b><small>ideal 0,50</small></div>
+</div>
+<p class="hinweis">{{ lesart }}</p>
+{% if intervall %}<h2>Prognose gegen Ist</h2><div class="karte fig" data-fig="{{ intervall }}"></div>{% endif %}
+{% if ok %}
+<div class="karte tabelle"><table>
+  <tr><th>Firma</th><th>Größe</th><th>Zeitraum</th><th class="n">P5 %</th><th class="n">P50 %</th><th class="n">P95 %</th><th class="n">Ist %</th><th class="n">Rang</th><th>Quelle</th><th>Prüfstatus</th></tr>
+  {% for r in ok %}<tr><td>{{ r.firma|kurz }}</td><td>{{ r.feld }}</td><td>{{ r.zeitraum }}</td><td class="n">{{ r.p5|num(1) }}</td><td class="n">{{ r.p50|num(1) }}</td>
+    <td class="n">{{ r.p95|num(1) }}</td><td class="n">{{ r.ist_pct|float|num(1) }}</td><td class="n">{{ r.pit|num(2) }}</td><td class="leise">{{ r.quelle }}</td><td>{{ r.pruefstatus }}</td></tr>{% endfor %}
+</table></div>
+{% endif %}
+{% if bad %}<p class="leise">Nicht auswertbar: {% for f, e in bad %}{{ f }} ({{ e }}){{ "; " if not loop.last }}{% endfor %}</p>{% endif %}
+{% if pit %}
+<h2>Rang-Verteilung</h2><div class="karte fig" data-fig="{{ pit }}"></div>
+<p class="leise">Gleichverteilt = gut kalibriert. Häufung links ⇒ Ist liegt unter dem Modell (zu optimistisch), rechts ⇒ zu pessimistisch, an beiden Rändern ⇒ Bänder zu eng, in der Mitte ⇒ zu breit.</p>
+{% endif %}

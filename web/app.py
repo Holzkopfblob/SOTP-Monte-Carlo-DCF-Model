@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import json
 import os
-from datetime import date
+from datetime import date, timedelta
 from html import escape
 from functools import lru_cache, partial
 from urllib.parse import parse_qsl, quote
@@ -22,7 +22,12 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from application.holdings_service import CASH
-from application.portfolio_service import find_valuations, kurs_trigger, load_depot
+from application.portfolio_service import (
+    find_valuations, journal_auswertung, journal_path, journal_titel, kurs_trigger, kurse_eur_tr, load_depot, load_journal,
+)
+from application.calibration_service import convergence, evaluate, load_realisierungen, missing_actuals
+from domain.calibration import summarize
+from presentation.charts.calibration import interval_chart, pit_histogram
 from domain.base_rates import SEKTOREN
 from domain.ledger import TYPEN
 from infrastructure import paths
@@ -31,7 +36,7 @@ from application.holdings_service import (
     beitrag_je_titel, depot_verlauf, geldgewichtet, gewichte_verlauf, kurse_je_stueck, werte_je_titel,
 )
 from domain.beta import MARKET_TICKER
-from presentation.charts.portfolio import beitrag_chart, ergebnis_chart, gewichte_chart, verlauf_chart
+from presentation.charts.portfolio import beitrag_chart, ergebnis_chart, gewichte_chart, treffer_chart, verlauf_chart
 from application.scenario_service import named_steps_for, walk
 from presentation.charts import histogram_kde, valuation_timeline, waterfall_chart
 from presentation.theme.tokens import CHART_COLORS
@@ -338,3 +343,89 @@ def entwicklung_teil(request: Request):
         "verlauf": verlauf_chart(v).to_json(), "ergebnis": ergebnis_chart(v).to_json(),
         "beitrag": beitrag_chart(beitrag_je_titel(werte, fluss), {p["ticker"]: p["firma"] for p in positionen}).to_json(),
         "gewichte": gewichte_chart(w).to_json() if not w.empty else None})
+
+
+# ── Treffsicherheit: Kalibrierung (Prognose gegen Ist) und Entscheidungsjournal (Lauf gegen ETF) ──────────────────
+def _ordner() -> Path:
+    return Path(load_depot(paths.depot()).get("bewertungen_ordner", ""))
+
+
+@lru_cache(maxsize=4)
+def _evaluate(csv_pfad: str, mtime: float, ordner: str) -> pd.DataFrame:   # mtime nur als Cache-Schlüssel
+    return evaluate(load_realisierungen(csv_pfad), ordner)
+
+
+@lru_cache(maxsize=4)
+def _letzte_kurse(tickers: tuple[str, ...], tag: date) -> dict[str, float]:   # tag nur als Cache-Schlüssel
+    closes = fetch_closes(list(tickers))
+    return {t: float(closes[t].dropna().iloc[-1]) for t in tickers if t in closes and not closes[t].dropna().empty}
+
+
+@app.get("/treffsicherheit", response_class=HTMLResponse)
+def treffsicherheit(request: Request):
+    depot = load_depot(paths.depot())
+    termine = paths.research() / "termine.csv"
+    fehlt = pd.DataFrame()
+    if termine.exists():
+        fehlt = missing_actuals(pd.read_csv(termine, sep=";", dtype=str, keep_default_na=False),
+                                load_realisierungen(_ordner() / "realisierungen.csv"), depot.get("positionen", []),
+                                date.today().isoformat())
+    return templates.TemplateResponse(request, "treffsicherheit.html", {
+        "seite": "treffsicherheit", "fehlt": fehlt.to_dict("records")})
+
+
+@app.get("/treffsicherheit/kalibrierung", response_class=HTMLResponse)
+def kalibrierung(request: Request):
+    csv_pfad = _ordner() / "realisierungen.csv"
+    if not csv_pfad.exists():
+        return HTMLResponse('<p class="hinweis">Noch keine realisierten Werte (realisierungen.csv neben den Bewertungen).</p>')
+    ev = _evaluate(str(csv_pfad), csv_pfad.stat().st_mtime, str(_ordner()))
+    ok, bad = ev[ev["fehler"] == ""].copy(), ev[ev["fehler"] != ""]
+    s = summarize(ok["pit"].tolist())
+    return templates.TemplateResponse(request, "_teile/kalibrierung.html", {
+        "s": s, "lesart": daten.lesart(ok, s), "ok": ok.to_dict("records"),
+        "bad": list(zip(bad["firma"], bad["fehler"])),
+        "intervall": interval_chart(ok).to_json() if len(ok) else None,
+        "pit": pit_histogram(ok["pit"].tolist()).to_json() if len(ok) else None})
+
+
+def _konvergenz(depot: dict) -> dict:
+    tick = {p["firma"]: p["ticker"] for p in depot.get("positionen", [])}
+    register = _ordner() / "annahmen_register.csv"
+    if not register.exists() or not tick:
+        return {"hinweis": "Register oder Depot-Ticker fehlen."}
+    try:
+        px = _letzte_kurse(tuple(sorted(set(tick.values()))), date.today())
+    except Exception as e:   # offline
+        return {"hinweis": f"Kurse nicht abrufbar ({type(e).__name__})."}
+    return {"zeilen": convergence(register, {f: px[t] for f, t in tick.items() if t in px}).to_dict("records")}
+
+
+def _journal(depot_pfad: Path, lauf: str | None) -> dict:
+    j = load_journal(journal_path(depot_pfad))
+    if j.empty:
+        return {}
+    paare = dict(zip(j["ticker"].astype(str), j["firma"].astype(str)))
+    start = (date.fromisoformat(str(j["datum"].min())[:10]) - timedelta(days=7)).isoformat()   # Puffer für Feiertage
+    try:
+        roh, ber = _roh_bereinigt(tuple(sorted(paare)), start, date.today())
+    except Exception as e:   # offline / Yahoo geändert
+        return {"hinweis": f"Journal: Kurse ab {start} nicht abrufbar ({type(e).__name__})."}
+    kurse = kurse_eur_tr(roh, ber, daten.waehrungen(paare))
+    a = journal_auswertung(j, kurse)
+    if a.empty:
+        return {}
+    laeufe = sorted(a["Datum"].astype(str))
+    lauf = lauf if lauf in laeufe else laeufe[0]
+    jt = journal_titel(j, kurse, lauf)
+    return {"erst": a.sort_values("Datum").iloc[0].to_dict(), "laeufe": laeufe, "lauf": lauf,
+            "treffer": treffer_chart(jt).to_json() if not jt.empty else None,
+            "spalten": list(a.columns), "zeilen": a.sort_values("Datum", ascending=False).to_dict("records")}
+
+
+@app.get("/treffsicherheit/kurse", response_class=HTMLResponse)
+def treffsicherheit_kurse(request: Request, lauf: str | None = None):
+    depot = load_depot(paths.depot())
+    return templates.TemplateResponse(request, "_teile/treffsicherheit_kurse.html", {
+        "konv": _konvergenz(depot), "jn": _journal(paths.depot(), lauf),
+        "prozent": {"Ziel-Depot", "Ist-Depot", "ETF", "Auswahl vs. ETF"}})

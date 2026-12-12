@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Treffsicherheit · SOTP Pult{% endblock %}
+{% block inhalt %}
+<div class="kopf">
+  <div>
+    <p class="eyebrow">Treffsicherheit · Prognose gegen Ist</p>
+    <h1>Lag das Modell richtig?</h1>
+    <p class="lede">Jede Bewertung ist eine Wahrscheinlichkeitsaussage. Geprüft wird, ob „90 % sicher“ auch 90 % bedeutet, und ob die Läufe den ETF geschlagen haben.</p>
+  </div>
+</div>
+{% if fehlt %}
+<h2>Ist-Werte fällig · {{ fehlt|length }} Meldung(en) ohne Eintrag</h2>
+<div class="karte tabelle"><table>
+  <tr><th>Ticker</th><th>Termin</th><th>Meldung</th><th>Letzter Ist-Eintrag</th><th>Aktion</th></tr>
+  {% for r in fehlt %}<tr><td>{{ r.ticker }}</td><td>{{ r.datum|tm }}</td><td>{{ r.ereignis }}</td><td>{{ r.letzter_ist|tm if r.letzter_ist }}</td><td class="leise">{{ r.aktion }}</td></tr>{% endfor %}
+</table></div>
+<p class="leise">Termin aus termine.csv ist erreicht, aber realisierungen.csv hat seither keinen Eintrag. Wachstum erst ab 9M, Marge schon nach einem Quartal.</p>
+{% endif %}
+<div id="kalibrierung" hx-get="/treffsicherheit/kalibrierung" hx-trigger="load" hx-swap="innerHTML">
+  <p class="laedt">Bewertungen werden neu simuliert …</p>
+</div>
+<div id="kurse" hx-get="/treffsicherheit/kurse" hx-trigger="load" hx-swap="innerHTML">
+  <p class="laedt">Kurse werden geladen …</p>
+</div>
+{% endblock %}
