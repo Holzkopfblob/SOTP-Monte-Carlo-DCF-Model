@@ -214,3 +214,15 @@ def test_erster_lauf_vergleicht_hysterese_gegen_labor_k(tmp_path, monkeypatch):
     r = lk.live_k_lauf(date(2027, 1, 3), {**GAMMA, "prognose_kanal_aktiv": False}, 0.188, 0.5)
     assert abs(r["k_post"] - 0.143) < 0.02 and r["k_angewandt"] == 0.143
     assert json.loads((tmp_path / LIVE_K_DATEI).read_text())["anwenden"] is True
+
+
+def test_live_k_berechnen_mit_leeren_realisierungen_ohne_spalten():
+    iv = _iv(np.random.default_rng(9), 50, 0.3).assign(firma="F")
+    r = live_k_berechnen(iv, pd.DataFrame(), 0.143, GAMMA, letzter=0.143, sigma5=0.188, e=0.5)
+    assert r["prognose"]["n"] == 0 and np.isfinite(r["k_post"])
+
+
+def test_intervall_mit_k_null_im_journal_faellt_raus(journal, kurse):
+    b = pd.DataFrame({"firma": ["A"], "ticker": ["A"], "stichtag": ["2026-12-07"]})
+    iv = intervalle(b, journal.assign(k=0.0), kurse, date(2027, 1, 29))
+    assert iv.empty

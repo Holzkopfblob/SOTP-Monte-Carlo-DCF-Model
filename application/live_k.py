@@ -55,6 +55,8 @@ def intervalle(bewertungen: pd.DataFrame, journal: pd.DataFrame, kurse: pd.DataF
             h = (e - s).days / 365.25
             y = (np.log(p1[tick] / p0[tick]) - np.log(p1["ETF"] / p0["ETF"])) / h
             z = jf.loc[jf["tag"] == s].iloc[-1]       # Journal speichert k·(m − etf) ⇒ roher Vorsprung = ÷ k
+            if not float(z["k"]) > 0:                  # k = 0 im Depot ⇒ roher Vorsprung nicht rückrechenbar
+                continue
             v = float(z["vorsprung_pa"]) / float(z["k"])
             rows.append([firma, tick, s.date(), e.date(), h, v, float(y), s.strftime("%Y-%m")])
     out = pd.DataFrame(rows, columns=spalten)
@@ -147,6 +149,7 @@ def live_k_berechnen(iv: pd.DataFrame, pits: pd.DataFrame, k_lab: float, gamma: 
                      sigma5: float, e: float, tau: float = 0.10) -> dict:
     """Ein Monatslauf ohne Ein-/Ausgabe: beide Kanäle, Posterior, Hysterese; Sensitivitäten nur zur Anzeige."""
     from application.labor import lad
+    pits = pits.reindex(columns=list(dict.fromkeys([*pits.columns, "firma", "feld", "pit", "fehler"])))
     k_r, var_r, n_r = rendite_kanal(iv, sigma5, e)
     aktiv = bool(gamma.get("prognose_kanal_aktiv"))
     g, se_g = (gamma["gamma"], gamma["se_gamma"]) if aktiv else (0.0, 0.0)
