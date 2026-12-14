@@ -204,3 +204,13 @@ def test_live_k_berechnen_ohne_daten_ist_prior():
     leer = pd.DataFrame(columns=["firma", "v", "y", "h", "startmonat"])
     r = live_k_berechnen(leer, _pits().iloc[0:0], 0.143, GAMMA, letzter=None, sigma5=0.188, e=0.5)
     assert r["k_post"] == pytest.approx(0.143) and r["k_angewandt"] == pytest.approx(0.143)
+
+
+def test_erster_lauf_vergleicht_hysterese_gegen_labor_k(tmp_path, monkeypatch):
+    import application.live_k as lk
+    _daten(tmp_path, monkeypatch)
+    iv = _iv(np.random.default_rng(8), 50, 0.3).assign(firma="F", y=0.0)   # Rendite-Kanal k̂ ≈ 0 ⇒ k_post knapp unter Prior
+    monkeypatch.setattr(lk, "live_daten", lambda heute: (iv, _pits().iloc[0:0]))
+    r = lk.live_k_lauf(date(2027, 1, 3), {**GAMMA, "prognose_kanal_aktiv": False}, 0.188, 0.5)
+    assert abs(r["k_post"] - 0.143) < 0.02 and r["k_angewandt"] == 0.143
+    assert json.loads((tmp_path / LIVE_K_DATEI).read_text())["anwenden"] is True

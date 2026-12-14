@@ -227,7 +227,8 @@ def live_k_lauf(heute: date, gamma: dict, sigma5: float, e: float) -> dict:
         alt = json.loads(f.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         alt = {}
-    r = live_k_berechnen(iv, pits, float(lab["k_vorsprung"]), gamma, alt.get("k_angewandt"), sigma5, e)
+    k_lab = float(lab["k_vorsprung"])                      # erster Lauf: Hysterese gegen das heute angewandte Labor-k
+    r = live_k_berechnen(iv, pits, k_lab, gamma, alt.get("k_angewandt", k_lab), sigma5, e)
     commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True,
                             cwd=Path(__file__).resolve().parents[1]).stdout.strip()
     r.update({"anwenden": bool(alt.get("anwenden", True)), "datum": heute.isoformat(), "commit": commit,
