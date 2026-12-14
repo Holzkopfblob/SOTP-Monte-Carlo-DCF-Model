@@ -160,3 +160,5 @@ Validierungsberichts.
 ## Abweichungs-Log
 | Datum | Änderung | Grund |
 |---|---|---|
+| 2026-12-14 | Rendite: Netto-Gesamtrendite EUR aus `kurse_eur_tr` (Dividenden nach Quellensteuer, ETF thesaurierend) statt Kursrendite | vorhandene, geprüfte Funktion; genauer. Vor jedem Live-Ergebnis festgelegt |
+| 2026-12-14 | Vorsprung v_i und Intervallbeginn aus `depot_journal.csv` (erster Journaltag ≥ Stichtag der Bewertung), nicht aus der JSON zum Stichtagskurs | genau der Vorsprung, auf den k im Depot wirkt; Journal ab 04.12.2026, frühere Zeit geht verloren (ponytail: Rückrechnung per `simulate_valuation`, wenn die Februar-Intervalle gebraucht werden). Vor jedem Live-Ergebnis festgelegt |
