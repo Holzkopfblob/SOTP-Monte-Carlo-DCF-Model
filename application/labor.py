@@ -271,4 +271,13 @@ def labor_parameter() -> dict:
     if not f.exists():
         return {}
     p = json.loads(f.read_text(encoding="utf-8"))
-    return {k: p[k] for k in GRENZEN if k in p}
+    out = {k: p[k] for k in GRENZEN if k in p}
+    try:                                  # Live-k (Spec 2026-12-14): angewandtes k, sonst Labor-k wie bisher
+        from application.live_k import LIVE_K_DATEI
+        lk = json.loads((data_dir() / LIVE_K_DATEI).read_text(encoding="utf-8"))
+        k = float(lk["k_angewandt"])
+        if lk.get("anwenden", True) and GRENZEN["k_vorsprung"][0] <= k <= GRENZEN["k_vorsprung"][1]:
+            out["k_vorsprung"] = k
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return out

@@ -124,3 +124,74 @@ def test_prognose_kanal_aus_wenn_gamma_abgeschaltet():
 
 def test_anwenden_hysterese():
     assert anwenden(0.155, 0.143) == 0.143 and anwenden(0.170, 0.143) == 0.170 and anwenden(0.15, None) == 0.15
+
+
+# ── Task 6: Depot-Anbindung über labor_parameter() ──
+import json  # noqa: E402
+
+from application.labor import PARAMETER_DATEI, labor_parameter  # noqa: E402
+from application.live_k import LIVE_K_DATEI  # noqa: E402
+
+LAB = {"k_vorsprung": 0.143, "sigma_idio_5j": 0.188, "idio_exponent": 0.5}
+
+
+def _daten(tmp_path, monkeypatch, live=None, roh=None):
+    monkeypatch.setenv("SOTP_DATA", str(tmp_path))
+    (tmp_path / PARAMETER_DATEI).write_text(json.dumps(LAB))
+    if live is not None:
+        (tmp_path / LIVE_K_DATEI).write_text(json.dumps(live))
+    if roh is not None:
+        (tmp_path / LIVE_K_DATEI).write_text(roh)
+
+
+def test_labor_parameter_nimmt_live_k(tmp_path, monkeypatch):
+    _daten(tmp_path, monkeypatch, {"k_angewandt": 0.19, "anwenden": True})
+    assert labor_parameter() == {**LAB, "k_vorsprung": 0.19}
+
+
+def test_labor_parameter_ohne_oder_kaputte_datei_wie_bisher(tmp_path, monkeypatch):
+    _daten(tmp_path, monkeypatch)
+    assert labor_parameter() == LAB
+    _daten(tmp_path, monkeypatch, roh="{kaputt")
+    assert labor_parameter() == LAB
+    _daten(tmp_path, monkeypatch, {"k_angewandt": 7.0, "anwenden": True})      # außerhalb GRENZEN
+    assert labor_parameter() == LAB
+
+
+def test_labor_parameter_schalter_aus(tmp_path, monkeypatch):
+    _daten(tmp_path, monkeypatch, {"k_angewandt": 0.19, "anwenden": False})
+    assert labor_parameter() == LAB
+
+
+from application.live_k import live_k_berechnen  # noqa: E402
+
+GAMMA = {"gamma": 0.4, "se_gamma": 0.1, "q_labor": 0.0, "prognose_kanal_aktiv": True, "se_k": 0.03}
+
+
+def _pits():
+    return pd.DataFrame({"firma": ["A", "B"], "feld": ["wachstum", "marge"], "pit": [0.2, 0.4], "fehler": ""})
+
+
+def test_live_k_berechnen_setzt_kanaele_zusammen_und_hysterese():
+    iv = _iv(np.random.default_rng(6), 200, 0.3).assign(firma=[f"F{i % 50}" for i in range(200)])
+    r = live_k_berechnen(iv, _pits(), 0.143, GAMMA, letzter=0.143, sigma5=0.188, e=0.5)
+    kr, vr, _ = rendite_kanal(iv, 0.188, 0.5)
+    pk = prognose_kanal(_pits(), 0.4, 0.1, 0.0)
+    p = posterior(0.143, 0.03, kr, vr, pk["delta"], pk["var"], rho=0.5)
+    assert r["k_post"] == pytest.approx(p["k"]) and r["k_angewandt"] == anwenden(p["k"], 0.143)
+    assert r["rendite"]["n"] == 200 and r["prognose"]["n"] == 2 and r["rho"] == 0.5 and r["tau"] == 0.10
+
+
+def test_sensitivitaet_wirkt_nicht():
+    iv = _iv(np.random.default_rng(7), 200, 0.3).assign(firma="F")
+    r = live_k_berechnen(iv, _pits(), 0.143, GAMMA, letzter=None, sigma5=0.188, e=0.5)
+    s = r["sensitivitaet"]
+    assert set(s) == {"rendite_median", "q_nur_wachstum", "rho_0", "rho_1"}
+    p = posterior(0.143, 0.03, r["rendite"]["k"], r["rendite"]["var"], r["prognose"]["delta"], r["prognose"]["var"])
+    assert r["k_angewandt"] == pytest.approx(p["k"])                    # ohne Sensitivitäten gerechnet
+
+
+def test_live_k_berechnen_ohne_daten_ist_prior():
+    leer = pd.DataFrame(columns=["firma", "v", "y", "h", "startmonat"])
+    r = live_k_berechnen(leer, _pits().iloc[0:0], 0.143, GAMMA, letzter=None, sigma5=0.188, e=0.5)
+    assert r["k_post"] == pytest.approx(0.143) and r["k_angewandt"] == pytest.approx(0.143)

@@ -19,7 +19,8 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from application.labor import PARAMETER_DATEI, kalibriere, plausibel  # noqa: E402
+from application.labor import PARAMETER_DATEI, kalibriere, kalibriere_gamma, plausibel  # noqa: E402
+from application.live_k import live_k_lauf  # noqa: E402
 from infrastructure.sec_xbrl import build_lab_panel, build_panel, data_dir  # noqa: E402
 from scripts.labor_auswertung import faelle_mit_ergebnis  # noqa: E402
 
@@ -70,6 +71,13 @@ def main() -> None:
     zeile = pd.DataFrame([{**p, "jahrgaenge": f"{min(p['jahrgaenge'])}–{max(p['jahrgaenge'])}",
                            "uebernommen": not fehler, "fehler": "; ".join(fehler)}])
     zeile.to_csv(h, mode="a", header=not h.exists(), index=False, sep=";")
+    # Live-k (Spec 2026-12-14): γ aus dem Labor, dann Posterior aus eigenen Bewertungen ⇒ live_k.json
+    g = kalibriere_gamma(faelle_mit_ergebnis(5))
+    lab = json.loads(f.read_text(encoding="utf-8"))
+    r = live_k_lauf(heute, g, lab["sigma_idio_5j"], lab["idio_exponent"])
+    print(f"Live-k: k_post {r['k_post']:.3f} [{r['lo']:.3f}; {r['hi']:.3f}], angewandt {r['k_angewandt']:.3f}, "
+          f"γ {g['gamma']:.3f} ({'aktiv' if g['prognose_kanal_aktiv'] else 'aus'}), "
+          f"n Rendite {r['rendite']['n']}, n Prognose {r['prognose']['n']}", flush=True)
 
 
 if __name__ == "__main__":
