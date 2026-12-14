@@ -27,13 +27,16 @@ def _lies(f: Path) -> dict:
     return json.loads(f.read_text(encoding="utf-8"))
 
 
-def _termine(research: Path) -> list[dict]:
-    """Offene Zeilen aus termine.csv."""
+def _termine(research: Path, heute: date) -> list[dict]:
+    """Offene Zeilen aus termine.csv, nach Datum; vergangene bleiben bis 'erledigt' sichtbar (ueberfaellig)."""
     f = research / "termine.csv"
     if not f.exists():
         return []
     with open(f, encoding="utf-8-sig", newline="") as h:
-        return [r for r in csv.DictReader(h, delimiter=";") if r.get("status") != "erledigt"]
+        offen = [r for r in csv.DictReader(h, delimiter=";") if r.get("status") != "erledigt"]
+    for r in offen:
+        r["ueberfaellig"] = r["datum"] < heute.isoformat()
+    return sorted(offen, key=lambda r: r["datum"])
 
 
 def lagebild(heute: date | None = None) -> dict:
@@ -75,9 +78,9 @@ def lagebild(heute: date | None = None) -> dict:
 
     bis = (heute + timedelta(days=14)).isoformat()
     tick = {q["ticker"]: q["firma"] for q in positions}
-    termine = sorted(({"datum": t["datum"], "ticker": t["ticker"], "firma": tick[t["ticker"]], "ereignis": t["ereignis"]}
-                      for t in _termine(research)
-                      if t["ticker"] in tick and heute.isoformat() <= t["datum"] <= bis), key=lambda t: t["datum"])
+    termine = [{"datum": t["datum"], "ticker": t["ticker"], "firma": tick[t["ticker"]], "ereignis": t["ereignis"],
+                "ueberfaellig": t["ueberfaellig"]}
+               for t in _termine(research, heute) if t["ticker"] in tick and t["datum"] <= bis]
 
     return {"stand": stand, "depotwert": depotwert, "ziel_rendite": ziel_rendite, "cash": cash,
             "zeilen": zeilen, "aufgaben": aufgaben, "termine": termine}
@@ -127,8 +130,7 @@ def firma(ticker: str, heute: date | None = None) -> dict | None:
         with open(reg, encoding="utf-8-sig", newline="") as h:
             annahmen = [r for r in csv.DictReader(h) if r["firma"] == name and r["datei"] == jetzt["datei"]]
 
-    termine = sorted((t for t in _termine(research) if t["ticker"] == ticker and t["datum"] >= heute.isoformat()),
-                     key=lambda t: t["datum"])
+    termine = [t for t in _termine(research, heute) if t["ticker"] == ticker]
     return {"ticker": ticker, "firma": name, "position": pos, "versionen": versionen, "jetzt": jetzt,
             "these": " ".join(_abschnitt(text, "These")), "entscheidungslog": _abschnitt(text, "Entscheidungslog"),
             "annahmen": annahmen, "termine": termine}

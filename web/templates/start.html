@@ -28,7 +28,7 @@
         <span class="zahl leise">{{ a.betrag|eur }}</span></li>
     {% endfor %}
     {% for t in lb.termine %}
-    <li><span class="marker termin">{{ t.datum|tm }}</span>
+    <li><span class="marker {{ 'ueberfaellig' if t.ueberfaellig else 'termin' }}"{% if t.ueberfaellig %} title="überfällig: in termine.csv noch nicht erledigt"{% endif %}>{{ t.datum|tm }}{% if t.ueberfaellig %} · ÜBERFÄLLIG{% endif %}</span>
         <span><a href="/firma/{{ t.ticker }}">{{ t.firma|kurz }}</a> · {{ t.ereignis }}</span><span></span></li>
     {% endfor %}
   </ul>

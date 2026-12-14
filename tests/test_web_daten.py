@@ -20,8 +20,9 @@ def test_lagebild_kennzahlen_und_nur_aktuelle_positionen(vault):
     assert a["potenzial"] == pytest.approx(0.2) and lb["zeilen"][0]["ticker"] == "A"   # sortiert nach max(Ist, Ziel)
 
 
-def test_termine_nur_14_tage_und_offen(vault):
-    assert [t["ticker"] for t in lagebild(heute=HEUTE)["termine"]] == ["A"]
+def test_termine_offen_bis_14_tage_ueberfaellige_bleiben(vault):
+    t = lagebild(heute=HEUTE)["termine"]
+    assert [(x["datum"], x["ueberfaellig"]) for x in t] == [("2026-11-05", True), ("2026-12-15", False)]
 
 
 def test_aufgaben_aus_work_queue(vault):
@@ -43,5 +44,6 @@ def test_firma_daten_versionen_dossier_register(vault):
     assert f["these"].startswith("A verdient") and "Entwurf" not in f["these"]
     assert f["entscheidungslog"] == ["01.11. Bewertung angehoben", "05.11. Q3 geprüft"]
     assert [a["text"] for a in f["annahmen"]] == ["Wachstum"]                  # nur die jüngste Datei
-    assert [t["ereignis"] for t in f["termine"]] == ["HV", "Q4 Zahlen"]        # offen, ab heute, nach Datum
+    assert [(t["ereignis"], t["ueberfaellig"]) for t in f["termine"]] == [
+        ("Q3 Zahlen", True), ("HV", False), ("Q4 Zahlen", False)]                # offen, auch überfällige, nach Datum
     assert firma("ZZZ") is None

@@ -72,6 +72,7 @@ h2 { font-family: var(--mono); font-weight: 500; font-size: .78rem; text-transfo
           border-radius: 4px; justify-self: start; }
 .marker.nach { background: var(--warn-soft); color: var(--warn); }
 .marker.termin { background: var(--accent-soft); color: var(--accent); }
+.marker.ueberfaellig { background: var(--warn-soft); color: var(--neg); }
 
 /* Tabellen */
 table { width: 100%; border-collapse: collapse; background: var(--surface); }

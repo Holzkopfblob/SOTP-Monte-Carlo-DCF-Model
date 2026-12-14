@@ -69,7 +69,7 @@
     {% else %}<p class="leise">Kein Dossier unter Firmen/{{ f.ticker }}.md.</p>{% endif %}
     <h2>Termine</h2>
     {% if f.termine %}<div class="karte" style="padding:0"><table><tbody>
-      {% for t in f.termine %}<tr><td class="n" style="width:90px">{{ t.datum|tm }}</td><td>{{ t.ereignis }}{% if t.aktion %}<br><span class="leise">{{ t.aktion }}</span>{% endif %}</td></tr>{% endfor %}
+      {% for t in f.termine %}<tr><td class="n{{ ' neg' if t.ueberfaellig }}" style="width:90px">{{ t.datum|tm }}{% if t.ueberfaellig %}<br><small>überfällig</small>{% endif %}</td><td>{{ t.ereignis }}{% if t.aktion %}<br><span class="leise">{{ t.aktion }}</span>{% endif %}</td></tr>{% endfor %}
     </tbody></table></div>
     {% else %}<p class="leise">Keine offenen Termine.</p>{% endif %}
   </section>
