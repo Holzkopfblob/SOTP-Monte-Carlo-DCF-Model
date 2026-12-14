@@ -209,7 +209,7 @@ Börsenwerts ⇒ Szenario „nicht-operative Posten = 0“ (Markt-Sicht).
 ──────────────────────────────────────────────────────────────────────────────
 TEIL 5b · SZENARIEN (Pflicht)
 ──────────────────────────────────────────────────────────────────────────────
-  • Standard (Kit: standard_szenarien(n)): WACC ±1 pp inkl. Holding, TV-g −1 pp, Margen −3 pp.
+  • Standard (Kit: standard_szenarien(n)): WACC ±1 pp inkl. Holding, TV-g −1 pp (RONIC gleich: Op „+ronic“ zieht den End-Capex mit), Margen −3 pp.
   • Die ein bis drei größten Strukturfragen der Firma, je mit Satz „warum diese“ (CMD-Ziel voll,
     Kupfer zum Spot, Fusion vollzogen, CAS entfällt, Durchschau statt Kurs …).
   • Je nach Lage: SBC nicht als Aufwand, Markt-Sicht, Fremdwährung ±10 %, Größenzuschlag weg.

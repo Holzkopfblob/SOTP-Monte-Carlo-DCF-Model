@@ -134,7 +134,7 @@ def standard_szenarien(n_seg: int) -> list[tuple[str, list]]:
     return [
         ("WACC −1 pp (inkl. Holding)", shift(["s*_wacc", "bridge_cd"], -1.0)),
         ("WACC +1 pp (inkl. Holding)", shift(["s*_wacc", "bridge_cd"], 1.0)),
-        ("TV-g −1 pp", shift(tvg, -1.0)),
+        ("TV-g −1 pp (RONIC gleich)", [{"muster": p, "op": "+ronic", "wert": -1.0} for p in tvg]),
         ("Margen −3 pp", shift(em, -3.0)),
     ]
 

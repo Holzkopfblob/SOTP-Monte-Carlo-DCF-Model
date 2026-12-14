@@ -49,6 +49,40 @@ class TestApplyOps:
         s, _ = apply_ops(_state(), [{"muster": "seg_0_basrev", "op": "=", "wert": "1200"}])
         assert s["seg_0_basrev"] == 1200.0
 
+    # „+ronic“: TV-g verschieben, End-Capex so mitziehen, dass die Rendite auf neues Kapital bleibt
+    # (wie Check 7: reinvest = cx − da + nwc · g/(100+g), RONIC = g · NOPAT / reinvest; Endwert, sonst Startwert)
+    _RONIC = dict(s0_da_dtype=FEST, s0_da_fixed=5.0, s0_tx_dtype=FEST, s0_tx_fixed=25.0,
+                  s0_nwc_dtype=FEST, s0_nwc_fixed=10.0,
+                  s0_cx_term_dtype=PERT, s0_cx_term_pert_lo=8.0, s0_cx_term_pert_mo=9.0, s0_cx_term_pert_hi=10.0)
+
+    @staticmethod
+    def _ronic(s):
+        g, cx = s["s0_tvg_fixed"], s["s0_cx_term_pert_mo"]
+        return g * (s["s0_em_pert_mo"] - 5.0) * 0.75 / (cx - 5.0 + 10.0 * g / (100 + g))
+
+    def test_ronic_op_keeps_return_on_new_capital(self):
+        st = _state(**self._RONIC)
+        s, _ = apply_ops(st, [{"muster": "s*_tvg", "op": "+ronic", "wert": -1}])
+        assert s["s0_tvg_fixed"] == 1.0
+        assert self._ronic(s) == pytest.approx(self._ronic(st))           # 5,36 % vorher wie nachher
+        assert s["s0_cx_term_pert_mo"] == pytest.approx(5.0 + 4.1961 / 2 - 10.0 / 101, abs=1e-3)   # ≈ 7,00
+        d = s["s0_cx_term_pert_mo"] - 9.0
+        assert (s["s0_cx_term_pert_lo"], s["s0_cx_term_pert_hi"]) == pytest.approx((8.0 + d, 10.0 + d))
+
+    def test_ronic_op_without_capex_term_uses_start_capex(self):
+        over = {k.replace("_term", ""): v for k, v in self._RONIC.items()}
+        s, _ = apply_ops(_state(**over), [{"muster": "s0_tvg", "op": "+ronic", "wert": -1}])
+        assert s["s0_cx_pert_mo"] == pytest.approx(7.0, abs=1e-3)
+
+    def test_ronic_op_undefined_return_moves_only_growth(self):
+        st = _state(**{**self._RONIC, "s0_tvg_fixed": 0.0})                # g ≤ 0 ⇒ RONIC nicht definiert
+        s, _ = apply_ops(st, [{"muster": "s0_tvg", "op": "+ronic", "wert": -1}])
+        assert s["s0_tvg_fixed"] == -1.0 and s["s0_cx_term_pert_mo"] == 9.0
+
+    def test_ronic_op_only_on_growth(self):
+        with pytest.raises(ValueError, match="nur für TV-g"):
+            apply_ops(_state(**self._RONIC), [{"muster": "s0_em", "op": "+ronic", "wert": -1}])
+
     def test_order_violation_raises(self):
         with pytest.raises(ValueError, match="Min ≤ Modus ≤ Max"):
             apply_ops(_state(), [{"muster": "s0_em_pert_lo", "op": "=", "wert": 25}])

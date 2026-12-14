@@ -69,14 +69,52 @@ def _num(v):
         return v
 
 
+def _centre(s: dict, p: str) -> float:
+    if s[f"{p}_dtype"] == DistributionType.UNIFORM.value:
+        return (float(s[f"{p}_uni_lo"]) + float(s[f"{p}_uni_hi"])) / 2.0
+    return float(s[f"{p}{next(x for x in _LOCATION[s[f'{p}_dtype']] if f'{p}{x}' in s)}"])
+
+
+def _ronic_ops(s: dict, pat: str, dg: float) -> list[dict]:
+    """„+ronic“ → „+“-Ops: TV-g um *dg* verschieben und den End-Capex so mitziehen, dass die implizite Rendite auf
+    neues Kapital bleibt (Definition wie Check 7: reinvest = cx − da + nwc · g/(100+g), RONIC = g · NOPAT / reinvest,
+    Endwerte, sonst Startwerte; Zentralwerte). Bei g ≤ 0 oder reinvest ≤ 0 ist RONIC nicht definiert ⇒ nur TV-g.
+    Bei RONIC = WACC (Regel 12a) ist das genau cx_term = D&A + g/WACC · NOPAT − nwc · g/(100+g)."""
+    tvgs = [p for p in _dist_prefixes(s) if fnmatch.fnmatchcase(p, pat)]
+    if not tvgs or not all(re.fullmatch(r"s\d+_tvg", p) for p in tvgs):
+        raise ValueError(f"„+ronic“ gilt nur für TV-g (sN_tvg), nicht für „{pat}“")
+    ops = []
+    for p in tvgs:
+        i = p[1:-4]
+        f = lambda q: f"s{i}_{q}_term" if f"s{i}_{q}_term_dtype" in s else f"s{i}_{q}"  # noqa: E731
+        ops.append({"muster": p, "op": "+", "wert": dg})
+        if not all(f"{f(q)}_dtype" in s for q in ("em", "da", "tx", "cx", "nwc")):
+            continue
+        em, da, tx, cx, nwc = (_centre(s, f(q)) for q in ("em", "da", "tx", "cx", "nwc"))
+        g0, g1 = _centre(s, p), _centre(s, p) + dg
+        reinvest = cx - da + nwc * g0 / (100 + g0)
+        if g0 <= 0 or reinvest <= 0 or (em - da) * (1 - tx / 100) <= 0:
+            continue
+        cx1 = da + reinvest * g1 / g0 - nwc * g1 / (100 + g1)
+        if cx1 < 0:
+            raise ValueError(f"„+ronic“: End-Capex von {f('cx')} würde negativ ({cx1:.2f})")
+        ops.append({"muster": f("cx"), "op": "+", "wert": cx1 - cx})
+    return ops
+
+
 def apply_ops(state: dict, ops: list[dict]) -> tuple[dict, bool]:
-    """Return (changed copy of *state*, noise flag). Raises ValueError on bad ops/results."""
+    """Return (changed copy of *state*, noise flag). Raises ValueError on bad ops/results.
+    Ops: „=“ setzen, „+“ verschieben, „+ronic“ TV-g verschieben bei gleicher Rendite auf neues Kapital."""
     s = copy.deepcopy(state)
     noise = False
     for o in ops:
         pat, op, val = str(o["muster"]).strip(), str(o.get("op", "=")).strip(), _num(o["wert"])
+        if op == "+ronic":
+            s, n = apply_ops(s, _ronic_ops(s, pat, float(val)))
+            noise |= n
+            continue
         if op not in ("=", "+"):
-            raise ValueError(f"Operation „{op}“ unbekannt (erlaubt: = oder +)")
+            raise ValueError(f"Operation „{op}“ unbekannt (erlaubt: =, + oder +ronic)")
         prefixes = [p for p in _dist_prefixes(s) if fnmatch.fnmatchcase(p, pat)]
         keys = [k for k in s if fnmatch.fnmatchcase(k, pat)]
         if not prefixes and not keys and op == "=" and not any(c in pat for c in "*?["):
