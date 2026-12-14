@@ -85,3 +85,40 @@ def rendite_kanal(iv: pd.DataFrame, sigma5: float, e: float) -> tuple[float, flo
     cov = np.linalg.inv(X.T @ (X * w[:, None]))
     beta = cov @ (X.T @ (w * iv["y"].to_numpy(float)))
     return float(beta[0]), float(cov[0, 0]), n
+
+
+def prognose_kanal(pits: pd.DataFrame, gamma: float, se_gamma: float, q_labor: float) -> dict:
+    """q = mittlerer PIT − 0,5 (je Firma erst je Feld, dann über Felder gemittelt); δ_P = γ·(q − q_Labor) mit
+    Var = γ²·Var(q) + (q − q_Labor)²·SE(γ)², Var(q) ≥ 1/(12·n) (Gleichverteilung). Ohne Daten oder γ ⇒ Varianz ∞."""
+    ok = pits[(pits["fehler"].fillna("").astype(str) == "") & pits["pit"].notna()]
+    je_firma = ok.groupby(["firma", "feld"])["pit"].mean().groupby("firma").mean()
+    n = int(len(je_firma))
+    if n == 0 or (gamma == 0 and se_gamma == 0):
+        return {"delta": 0.0, "var": float("inf"), "q": float(je_firma.mean() - .5) if n else float("nan"), "n": n}
+    q = float(je_firma.mean() - .5)
+    var_q = max(float(je_firma.var(ddof=1)) / n if n > 1 else 0.0, 1 / (12 * n))
+    return {"delta": gamma * (q - q_labor), "var": gamma ** 2 * var_q + (q - q_labor) ** 2 * se_gamma ** 2, "q": q, "n": n}
+
+
+def posterior(k_lab: float, se_lab: float, k_r: float, var_r: float, delta_p: float, var_p: float,
+              tau: float = 0.10, rho: float = 0.5) -> dict:
+    """Normal-normal (Spec 2.4): Präzisionen addieren; Kanalvarianzen × (1 + ρ) wegen gemeinsamer Firmen."""
+    f = 1 + rho
+    pr = 1 / (tau ** 2 + se_lab ** 2)
+    b_r = b_p = 0.0
+    if np.isfinite(k_r) and np.isfinite(var_r):
+        pr += 1 / (var_r * f)
+        b_r = (k_r - k_lab) / (var_r * f)
+    if np.isfinite(var_p):
+        pr += 1 / (var_p * f)
+        b_p = delta_p / (var_p * f)
+    se = pr ** -.5
+    k = k_lab + (b_r + b_p) / pr
+    return {"k": float(np.clip(k, 0, 1)), "se": float(se), "lo": float(np.clip(k - 1.645 * se, 0, 1)),
+            "hi": float(np.clip(k + 1.645 * se, 0, 1)), "beitrag_rendite": float(b_r / pr),
+            "beitrag_prognose": float(b_p / pr)}
+
+
+def anwenden(k_post: float, letzter: float | None, schwelle: float = 0.02) -> float:
+    """Hysterese: neues k erst, wenn es sich um mehr als *schwelle* vom zuletzt angewandten unterscheidet."""
+    return k_post if letzter is None or abs(k_post - letzter) > schwelle else letzter

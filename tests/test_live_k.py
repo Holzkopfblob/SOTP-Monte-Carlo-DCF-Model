@@ -75,3 +75,52 @@ def test_rendite_kanal_legt_kleine_monate_zusammen():
     iv.loc[:2, "startmonat"] = "2026-11"                 # 3 Intervalle ⇒ mit dem Nachbarmonat zusammen
     k, var, n = rendite_kanal(iv, 0.188, 0.5)
     assert np.isfinite(k) and n == 40
+
+
+# ── Task 4: Prognose-Kanal, Posterior, Anwenden ──
+from application.live_k import anwenden, posterior, prognose_kanal  # noqa: E402
+
+
+def test_posterior_handrechnung():
+    p = posterior(0.14, 0.03, k_r=0.5, var_r=0.25, delta_p=0.05, var_p=0.01, rho=0.5)
+    pr = 1 / (0.1 ** 2 + 0.03 ** 2) + 1 / (0.25 * 1.5) + 1 / (0.01 * 1.5)
+    d = ((0.5 - 0.14) / (0.25 * 1.5) + 0.05 / (0.01 * 1.5)) / pr
+    assert p["k"] == pytest.approx(0.14 + d) and p["se"] == pytest.approx(pr ** -.5)
+    assert p["lo"] == pytest.approx(0.14 + d - 1.645 * pr ** -.5) and p["hi"] == pytest.approx(0.14 + d + 1.645 * pr ** -.5)
+    assert p["beitrag_rendite"] + p["beitrag_prognose"] == pytest.approx(d)
+
+
+def test_posterior_ohne_daten_ist_prior():
+    p = posterior(0.14, 0.03, float("nan"), float("inf"), 0.0, float("inf"))
+    assert p["k"] == pytest.approx(0.14) and p["se"] == pytest.approx((0.1 ** 2 + 0.03 ** 2) ** .5)
+    assert p["beitrag_rendite"] == 0.0 and p["beitrag_prognose"] == 0.0
+
+
+def test_posterior_kappt_auf_0_1():
+    assert posterior(0.14, 0.0, k_r=5.0, var_r=1e-6, delta_p=0.0, var_p=float("inf"))["k"] == 1.0
+    assert posterior(0.14, 0.0, k_r=-5.0, var_r=1e-6, delta_p=0.0, var_p=float("inf"))["k"] == 0.0
+
+
+def test_prognose_kanal_je_firma_gebuendelt_und_varianz_untergrenze():
+    pits = pd.DataFrame({"firma": ["A", "A", "A", "B"], "feld": ["wachstum", "wachstum", "marge", "marge"],
+                         "pit": [0.1, 0.1, 0.1, 0.3], "fehler": ""})
+    r = prognose_kanal(pits, gamma=0.4, se_gamma=0.1, q_labor=0.02)
+    assert r["q"] == pytest.approx(-0.3) and r["n"] == 2
+    assert r["delta"] == pytest.approx(0.4 * (-0.3 - 0.02))
+    assert r["var"] >= 0.4 ** 2 / (12 * 2) + (-0.32) ** 2 * 0.1 ** 2 - 1e-12
+
+
+def test_prognose_kanal_ohne_realisierungen_inf():
+    r = prognose_kanal(pd.DataFrame({"firma": ["A"], "feld": ["marge"], "pit": [np.nan], "fehler": ["Ist-Wert fehlt"]}),
+                       0.4, 0.1, 0.0)
+    assert r["delta"] == 0.0 and r["var"] == float("inf") and r["n"] == 0
+
+
+def test_prognose_kanal_aus_wenn_gamma_abgeschaltet():
+    pits = pd.DataFrame({"firma": ["A"], "feld": ["wachstum"], "pit": [0.1], "fehler": ""})
+    r = prognose_kanal(pits, 0.0, 0.0, 0.0)
+    assert r["delta"] == 0.0 and r["var"] == float("inf") and r["n"] == 1
+
+
+def test_anwenden_hysterese():
+    assert anwenden(0.155, 0.143) == 0.143 and anwenden(0.170, 0.143) == 0.170 and anwenden(0.15, None) == 0.15
