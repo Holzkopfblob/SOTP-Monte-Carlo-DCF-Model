@@ -1,0 +1,17 @@
+# SOTP-Monte-Carlo-DCF-Model
+
+## Befehle
+- `.venv\Scripts\python.exe -X utf8 -m pytest -q` - ganze Suite (~30 s); Python immer mit `-X utf8`
+- `scripts\start_app.ps1` - Pult (uvicorn ohne Reload, Port 8501): nach Änderungen an `web/app.py` neu starten
+- `scripts/labor_run.py` - setzt in `labor_bewertungen.parquet` fort; für Neuberechnung Datei vorher wegsichern
+
+## Daten
+- Pfade nur über Umgebung: `SOTP_DATA` (`infrastructure.sec_xbrl.data_dir()`), `SOTP_DEPOT`, `SOTP_RESEARCH`, `SOTP_BEWERTUNGEN`; nie Daten ins Repo
+- Test-Fixture `vault` setzt `SOTP_DATA` nicht: Tests, die `labor_parameter()`/`live_k.json` berühren, setzen es selbst
+
+## Fallen
+- `depot_journal.csv`: `vorsprung_pa` ist schon mit k geschrumpft ⇒ roher Vorsprung = `vorsprung_pa / k` der Zeile
+- Journal enthält Wochenendtage ⇒ Kurs = letzter Schluss davor (wie `journal_titel`)
+- `labor_parameter()` liefert k aus `live_k.json`, wenn `k_labor` zum Labor-k passt und `anwenden` true ist
+- Live-k-Regeln (Prognose-Kanal gesperrt über `PROGNOSE_KANAL_FREIGEGEBEN`, τ, Hysterese) nur über das Abweichungs-Log in `docs/superpowers/specs/2026-12-14-live-k-design.md` ändern, datiert und vor dem Blick auf Ergebnisse
+- Skripte mit `sys.path.insert` erzeugen Pyright-Warnungen „unresolved import“: zur Laufzeit ok, nicht beheben
