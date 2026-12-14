@@ -154,7 +154,7 @@ def _daten(tmp_path, monkeypatch, live=None, roh=None):
 
 
 def test_labor_parameter_nimmt_live_k(tmp_path, monkeypatch):
-    _daten(tmp_path, monkeypatch, {"k_angewandt": 0.19, "anwenden": True})
+    _daten(tmp_path, monkeypatch, {"k_angewandt": 0.19, "anwenden": True, "k_labor": 0.143})
     assert labor_parameter() == {**LAB, "k_vorsprung": 0.19}
 
 
@@ -181,7 +181,9 @@ def _pits():
     return pd.DataFrame({"firma": ["A", "B"], "feld": ["wachstum", "marge"], "pit": [0.2, 0.4], "fehler": ""})
 
 
-def test_live_k_berechnen_setzt_kanaele_zusammen_und_hysterese():
+def test_live_k_berechnen_setzt_kanaele_zusammen_und_hysterese(monkeypatch):
+    import application.live_k as lk
+    monkeypatch.setattr(lk, "PROGNOSE_KANAL_FREIGEGEBEN", True)
     iv = _iv(np.random.default_rng(6), 200, 0.3).assign(firma=[f"F{i % 50}" for i in range(200)])
     r = live_k_berechnen(iv, _pits(), 0.143, GAMMA, letzter=0.143, sigma5=0.188, e=0.5)
     kr, vr, _ = rendite_kanal(iv, 0.188, 0.5)
@@ -196,7 +198,8 @@ def test_sensitivitaet_wirkt_nicht():
     r = live_k_berechnen(iv, _pits(), 0.143, GAMMA, letzter=None, sigma5=0.188, e=0.5)
     s = r["sensitivitaet"]
     assert set(s) == {"rendite_median", "q_nur_wachstum", "rho_0", "rho_1"}
-    p = posterior(0.143, 0.03, r["rendite"]["k"], r["rendite"]["var"], r["prognose"]["delta"], r["prognose"]["var"])
+    p = posterior(0.143, 0.03, r["rendite"]["k"], r["rendite"]["var"], r["prognose"]["delta"], r["prognose"]["var"],
+                  rho=r["rho"])
     assert r["k_angewandt"] == pytest.approx(p["k"])                    # ohne Sensitivitäten gerechnet
 
 
@@ -226,3 +229,32 @@ def test_intervall_mit_k_null_im_journal_faellt_raus(journal, kurse):
     b = pd.DataFrame({"firma": ["A"], "ticker": ["A"], "stichtag": ["2026-12-07"]})
     iv = intervalle(b, journal.assign(k=0.0), kurse, date(2027, 1, 29))
     assert iv.empty
+
+
+
+# ── Review 14.12.: Fixes ──
+def test_bewertungen_vor_journalbeginn_ergeben_ein_intervall(journal, kurse):
+    b = pd.DataFrame({"firma": ["A"] * 3, "ticker": ["A"] * 3, "stichtag": ["2026-02-21", "2026-06-30", "2026-11-20"]})
+    iv = intervalle(b, journal, kurse, date(2027, 1, 29))
+    assert len(iv) == 1 and str(iv.start.iloc[0]) == "2026-12-04"
+
+
+def test_veraltete_kurse_werden_uebersprungen_und_h_folgt_den_kursdaten(journal, kurse):
+    b = pd.DataFrame({"firma": ["A"], "ticker": ["A"], "stichtag": ["2026-12-07"]})
+    iv = intervalle(b, journal, kurse.loc[:"2026-12-31"], date(2027, 6, 30))
+    assert iv.empty and iv.attrs["uebersprungen"] == 1
+    iv = intervalle(b, journal, kurse.loc[:"2027-01-28"], date(2027, 1, 29))    # 1 Tag alt ⇒ zählt, h nach Kursdaten
+    assert len(iv) == 1 and iv.h.iloc[0] == pytest.approx(52 / 365.25)
+
+
+def test_prognose_kanal_ohne_freigabe_aus_und_rho_null():
+    iv = _iv(np.random.default_rng(10), 100, 0.3).assign(firma="F")
+    r = live_k_berechnen(iv, _pits(), 0.143, GAMMA, letzter=0.143, sigma5=0.188, e=0.5)
+    assert not r["prognose"]["aktiv"] and r["prognose"]["delta"] == 0.0 and r["rho"] == 0.0
+
+
+def test_labor_parameter_ignoriert_live_k_zu_altem_prior(tmp_path, monkeypatch):
+    _daten(tmp_path, monkeypatch, {"k_angewandt": 0.19, "anwenden": True, "k_labor": 0.150})
+    assert labor_parameter() == LAB
+    _daten(tmp_path, monkeypatch, {"k_angewandt": 0.19, "anwenden": True})          # ohne k_labor ⇒ nicht zuordenbar
+    assert labor_parameter() == LAB

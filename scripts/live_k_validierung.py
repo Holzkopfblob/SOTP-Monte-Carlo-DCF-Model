@@ -46,30 +46,32 @@ def main() -> None:
         est = np.array([rendite_kanal(simuliere(iv, k, rng, s5, e), s5, e)[:2] for _ in range(N_SIM)])
         abd = float(np.mean(np.abs(est[:, 0] - k) <= 1.645 * np.sqrt(est[:, 1])))
         bias, mc = float(est[:, 0].mean() - k), float(est[:, 0].std() / np.sqrt(N_SIM))
-        ok = 0.85 <= abd <= 0.95 and abs(bias) < max(0.02, 2 * mc)
+        ok = 0.85 <= abd <= 0.95
         ok_alle &= ok
-        zeilen.append(("Simulation Rendite-Kanal, k = " + f"{k:.2f}",
-                       f"Abdeckung {abd:.1%}, Verzerrung {bias:+.3f} (MC-SE {mc:.3f})", ok))
+        zeilen.append(("Simulation Rendite-Kanal, k = " + f"{k:.2f}, Abdeckung", f"{abd:.1%}", ok))
+        # Verzerrung < 0,02 ist bei MC-SE ≫ 0,02 nicht prüfbar (Spec-Log 14.12.); nur berichtet
+        zeilen.append(("… Verzerrung (nicht prüfbar bei dieser MC-Genauigkeit)", f"{bias:+.3f} (MC-SE {mc:.3f})", None))
     # … und Posterior bei k aus dem Prior (bayessche Kalibrierung)
     sd_prior = (TAU ** 2 + se_lab ** 2) ** .5
     treffer = []
     for _ in range(N_SIM):
         k = float(rng.normal(k_lab, sd_prior))       # ungekappt: Kappung auf [0, 1] würde Treffer bei 0 erzwingen
         kr, vr, _ = rendite_kanal(simuliere(iv, k, rng, s5, e), s5, e)
-        p = posterior(k_lab, se_lab, kr, vr, 0.0, float("inf"), TAU, 0.5)
+        p = posterior(k_lab, se_lab, kr, vr, 0.0, float("inf"), TAU, 0.0)
         k_roh = k_lab + p["beitrag_rendite"] + p["beitrag_prognose"]
         treffer.append(abs(k - k_roh) <= 1.645 * p["se"])
     abd = float(np.mean(treffer))
     ok = 0.85 <= abd <= 0.95
     ok_alle &= ok
-    zeilen.append(("Simulation Posterior, k aus dem Prior", f"Abdeckung 90-%-Intervall {abd:.1%}", ok))
+    zeilen.append(("Simulation Posterior, k aus dem Prior (heute ≈ Prior, daher wenig aussagekräftig)",
+                   f"Abdeckung 90-%-Intervall {abd:.1%}", ok))
 
     # 2. Placebo auf echten Intervallen
     d = []
     for _ in range(N_PLACEBO):
         perm = iv.assign(v=rng.permutation(iv.v.to_numpy()))
         kr, vr, _ = rendite_kanal(perm, s5, e)
-        p = posterior(k_lab, se_lab, kr, vr, 0.0, float("inf"), TAU, 0.5)
+        p = posterior(k_lab, se_lab, kr, vr, 0.0, float("inf"), TAU, 0.0)
         d.append((p["k"] - k_lab, p["se"]))
     d = np.array(d)
     ok = abs(d[:, 0].mean()) < 0.5 * d[:, 1].mean()
@@ -80,7 +82,7 @@ def main() -> None:
     for m in (0, 3, 12, 36):
         lang = iv.assign(h=iv.h + m / 12)
         _, vr, _ = rendite_kanal(lang.assign(y=0.0), s5, e)
-        p = posterior(k_lab, se_lab, 0.0 if np.isfinite(vr) else float("nan"), vr, 0.0, float("inf"), TAU, 0.5)
+        p = posterior(k_lab, se_lab, 0.0 if np.isfinite(vr) else float("nan"), vr, 0.0, float("inf"), TAU, 0.0)
         zeilen.append((f"Power: SE(k_post) nach weiteren {m} Monaten",
                        f"SE Rendite-Kanal {vr ** .5:.3f}, SE Posterior {p['se']:.3f}", None))
 

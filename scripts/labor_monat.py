@@ -72,11 +72,17 @@ def main() -> None:
                            "uebernommen": not fehler, "fehler": "; ".join(fehler)}])
     zeile.to_csv(h, mode="a", header=not h.exists(), index=False, sep=";")
     # Live-k (Spec 2026-12-14): γ aus dem Labor, dann Posterior aus eigenen Bewertungen ⇒ live_k.json
-    g = kalibriere_gamma(faelle_mit_ergebnis(5))
-    lab = json.loads(f.read_text(encoding="utf-8"))
-    r = live_k_lauf(heute, g, lab["sigma_idio_5j"], lab["idio_exponent"])
+    # γ-Test ist gesperrt (live_k.PROGNOSE_KANAL_FREIGEGEBEN); hier nur SE von k für den Prior.
+    try:
+        g = kalibriere_gamma(faelle_mit_ergebnis(5))
+        lab = json.loads(f.read_text(encoding="utf-8"))
+        r = live_k_lauf(heute, g, lab["sigma_idio_5j"], lab["idio_exponent"])
+    except Exception as e:   # Live-k darf den Labor-Lauf nie kippen; alte live_k.json passt dann nicht mehr zum Prior
+        print(f"Live-k FEHLER ({type(e).__name__}: {e}); Depot nutzt Labor-k, falls der Prior sich geändert hat",
+              flush=True)
+        return
     print(f"Live-k: k_post {r['k_post']:.3f} [{r['lo']:.3f}; {r['hi']:.3f}], angewandt {r['k_angewandt']:.3f}, "
-          f"γ {g['gamma']:.3f} ({'aktiv' if g['prognose_kanal_aktiv'] else 'aus'}), "
+          f"Prognose-Kanal {'aktiv' if r['prognose']['aktiv'] else 'aus'}, "
           f"n Rendite {r['rendite']['n']}, n Prognose {r['prognose']['n']}", flush=True)
 
 

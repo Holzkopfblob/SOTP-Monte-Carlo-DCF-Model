@@ -13,6 +13,9 @@ import pandas as pd
 
 LIVE_K_DATEI = "live_k.json"      # in <SOTP_DATA> neben labor_parameter.json
 MIN_HANDELSTAGE = 5
+MAX_KURSALTER_TAGE = 7          # letzter Kurs älter als eine Woche vor Intervallende ⇒ Intervall verworfen
+# Prognose-Kanal nach H1 und H2 gesperrt (Spec-Log 14.12.2026); Freigabe nur nach neuem, geloggtem Test (Jahrgang 2021)
+PROGNOSE_KANAL_FREIGEGEBEN = False
 MIN_JE_MONAT = 5
 
 
@@ -35,24 +38,23 @@ def intervalle(bewertungen: pd.DataFrame, journal: pd.DataFrame, kurse: pd.DataF
     for firma, g in b.groupby("firma"):
         jf = j[j["firma"] == firma].sort_values("tag")
         tage: pd.Series = jf["tag"]
-        starts = [tage[tage >= s].min() for s in g["stichtag"]]
+        # Bewertungen vor Journalbeginn (oder am selben Wochenende) fallen auf denselben Starttag ⇒ ein Intervall
+        starts = sorted({x for x in (tage[tage >= s].min() for s in g["stichtag"]) if pd.notna(x)})
         tick = g["ticker"].iloc[-1]
         for i, s in enumerate(starts):
-            if pd.isna(s):
-                continue
-            e = next((x for x in starts[i + 1:] if pd.notna(x) and x > s), ende_max)
+            e = starts[i + 1] if i + 1 < len(starts) else ende_max
             if tick not in kurse or "ETF" not in kurse:
                 weg += 1
                 continue
             px = kurse[[tick, "ETF"]].dropna()
             vor, nach = px.loc[:s], px[(px.index > s) & (px.index <= e)]
-            if vor.empty:                                  # Journaltag am Wochenende ⇒ letzter Kurs davor
-                weg += 1
+            if vor.empty or (len(nach) and (e - nach.index[-1]).days > MAX_KURSALTER_TAGE):
+                weg += 1                                   # kein Kurs vor dem Start / Kursreihe veraltet
                 continue
             if len(nach) < MIN_HANDELSTAGE:
                 continue
-            p0, p1 = vor.iloc[-1], nach.iloc[-1]
-            h = (e - s).days / 365.25
+            p0, p1 = vor.iloc[-1], nach.iloc[-1]          # Start am Wochenende ⇒ letzter Kurs davor
+            h = (nach.index[-1] - vor.index[-1]).days / 365.25   # Horizont = tatsächlich abgedeckte Kurszeit
             y = (np.log(p1[tick] / p0[tick]) - np.log(p1["ETF"] / p0["ETF"])) / h
             z = jf.loc[jf["tag"] == s].iloc[-1]       # Journal speichert k·(m − etf) ⇒ roher Vorsprung = ÷ k
             if not float(z["k"]) > 0:                  # k = 0 im Depot ⇒ roher Vorsprung nicht rückrechenbar
@@ -136,7 +138,8 @@ def _rho(iv: pd.DataFrame, pits: pd.DataFrame, k_r: float) -> float:
     Unter 20 gemeinsamen Firmen fest 0,5 (Spec 2.4), sonst ρ̂ auf [0, 1] gekappt."""
     if iv.empty or pits.empty or not np.isfinite(k_r):
         return 0.5
-    res = (iv["y"] - k_r * iv["v"] - iv.groupby("startmonat")["y"].transform("mean")).groupby(iv["firma"]).mean()
+    gruppe = _monatsgruppen(iv["startmonat"])
+    res = (iv["y"] - k_r * iv["v"] - iv["y"].groupby(gruppe).transform("mean")).groupby(iv["firma"]).mean()
     ok = pits[(pits["fehler"].fillna("").astype(str) == "") & pits["pit"].notna()]
     q = ok.groupby("firma")["pit"].mean() - .5
     gemeinsam = res.index.intersection(q.index)
@@ -151,10 +154,11 @@ def live_k_berechnen(iv: pd.DataFrame, pits: pd.DataFrame, k_lab: float, gamma: 
     from application.labor import lad
     pits = pits.reindex(columns=list(dict.fromkeys([*pits.columns, "firma", "feld", "pit", "fehler"])))
     k_r, var_r, n_r = rendite_kanal(iv, sigma5, e)
-    aktiv = bool(gamma.get("prognose_kanal_aktiv"))
+    aktiv = bool(gamma.get("prognose_kanal_aktiv")) and PROGNOSE_KANAL_FREIGEGEBEN
     g, se_g = (gamma["gamma"], gamma["se_gamma"]) if aktiv else (0.0, 0.0)
     pk = prognose_kanal(pits, g, se_g, gamma["q_labor"])
-    rho = _rho(iv, pits, k_r)
+    # ρ nur, wenn beide Kanäle beitragen (Doppelzählung über gemeinsame Firmen), sonst 0
+    rho = _rho(iv, pits, k_r) if np.isfinite(var_r) and np.isfinite(pk["var"]) else 0.0
     se_lab = float(gamma["se_k"])
     p = posterior(k_lab, se_lab, k_r, var_r, pk["delta"], pk["var"], tau, rho)
     pw = prognose_kanal(pits[pits["feld"] == "wachstum"], g, se_g, gamma["q_labor"])

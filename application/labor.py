@@ -277,7 +277,8 @@ def labor_parameter() -> dict:
         from application.live_k import LIVE_K_DATEI
         lk = json.loads((data_dir() / LIVE_K_DATEI).read_text(encoding="utf-8"))
         k = float(lk["k_angewandt"])
-        if lk.get("anwenden", True) and GRENZEN["k_vorsprung"][0] <= k <= GRENZEN["k_vorsprung"][1]:
+        passt = abs(float(lk["k_labor"]) - float(out.get("k_vorsprung", np.nan))) < 1e-9   # zum aktuellen Prior?
+        if lk.get("anwenden", True) and passt and GRENZEN["k_vorsprung"][0] <= k <= GRENZEN["k_vorsprung"][1]:
             out["k_vorsprung"] = k
     except (OSError, ValueError, KeyError, TypeError):
         pass
