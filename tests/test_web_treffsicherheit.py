@@ -48,3 +48,20 @@ def test_lesart():
     ok = pd.DataFrame({"p5": [0.0, 0.0], "p50": [5.0, 5.0], "p95": [10.0, 10.0], "ist_pct": [20.0, -10.0]})
     text = daten.lesart(ok, {"n": 2})
     assert "breiter" in text and "zu wenige Prüfpunkte" in text and "**" not in text
+
+
+def test_treffsicherheit_zeigt_live_k(vault, tmp_path, monkeypatch):
+    import json
+    d = tmp_path / "daten"
+    d.mkdir()
+    monkeypatch.setenv("SOTP_DATA", str(d))
+    html = TestClient(app).get("/treffsicherheit").text
+    assert "noch kein Live-k-Lauf" in html
+    (d / "live_k.json").write_text(json.dumps({
+        "k_post": 0.151, "se": 0.08, "lo": 0.02, "hi": 0.28, "k_angewandt": 0.143, "k_labor": 0.143, "tau": 0.1,
+        "rho": 0.5, "anwenden": True, "datum": "2027-01-03", "commit": "abc1234",
+        "rendite": {"k": 0.9, "var": 1.21, "n": 131, "beitrag": 0.004, "h_mittel": 0.1},
+        "prognose": {"delta": 0.012, "var": 0.01, "q": -0.04, "n": 13, "aktiv": True, "beitrag": 0.004}}))
+    html = TestClient(app).get("/treffsicherheit").text
+    assert "Modellvertrauen k" in html and "0,151" in html and "[0,020; 0,280]" in html
+    assert "angewandt 0,143" in html and "131 Intervalle" in html and "13 Firmen" in html and "abc1234" in html

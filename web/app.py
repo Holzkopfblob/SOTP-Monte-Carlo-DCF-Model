@@ -371,7 +371,19 @@ def treffsicherheit(request: Request):
                                 load_realisierungen(_ordner() / "realisierungen.csv"), depot.get("positionen", []),
                                 date.today().isoformat())
     return templates.TemplateResponse(request, "treffsicherheit.html", {
-        "seite": "treffsicherheit", "fehlt": fehlt.to_dict("records")})
+        "seite": "treffsicherheit", "fehlt": fehlt.to_dict("records"), "live_k": _live_k()})
+
+
+def _live_k() -> dict | None:
+    """live_k.json (Spec 2026-12-14) für den Block „Modellvertrauen k“; fehlt oder kaputt ⇒ None."""
+    import json
+
+    from application.live_k import LIVE_K_DATEI
+    from infrastructure.sec_xbrl import data_dir
+    try:
+        return json.loads((data_dir() / LIVE_K_DATEI).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
 
 
 @app.get("/treffsicherheit/kalibrierung", response_class=HTMLResponse)

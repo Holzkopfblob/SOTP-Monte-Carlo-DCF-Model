@@ -16,6 +16,17 @@
 </table></div>
 <p class="leise">Termin aus termine.csv ist erreicht, aber realisierungen.csv hat seither keinen Eintrag. Wachstum erst ab 9M, Marge schon nach einem Quartal.</p>
 {% endif %}
+{% macro z(x) %}{{ "%.3f"|format(x)|replace(".", ",") }}{% endmacro %}
+<h2>Modellvertrauen k</h2>
+{% if live_k %}{% set r, p = live_k.rendite, live_k.prognose %}
+<div class="karte tabelle"><table>
+  <tr><th>Modellvertrauen k</th><td><strong>{{ z(live_k.k_post) }}</strong></td><td>[{{ z(live_k.lo) }}; {{ z(live_k.hi) }}]</td><td>angewandt {{ z(live_k.k_angewandt) }}{% if not live_k.anwenden %} (Schalter aus: nur Anzeige){% endif %}</td></tr>
+  <tr><td>Labor (Prior)</td><td>{{ z(live_k.k_labor) }}</td><td>τ {{ z(live_k.tau) }}</td><td></td></tr>
+  <tr><td>Prognose-Kanal</td><td>{{ "%+.3f"|format(p.beitrag)|replace(".", ",") }}</td><td>{% if p.aktiv %}q {{ "%+.3f"|format(p.q)|replace(".", ",") if p.q == p.q }}{% else %}aus (γ in der Prüfung nicht bestätigt){% endif %}</td><td>{{ p.n }} Firmen</td></tr>
+  <tr><td>Rendite-Kanal</td><td>{{ "%+.3f"|format(r.beitrag)|replace(".", ",") }}</td><td>{% if r.var < 1e300 %}k̂ {{ z(r.k) }} ± {{ z(r.var ** 0.5) }}{% else %}noch nicht schätzbar{% endif %}</td><td>{{ r.n }} Intervalle</td></tr>
+</table></div>
+<p class="leise">Lauf {{ live_k.datum|tm }} · Code {{ live_k.commit }} · ρ {{ z(live_k.rho) }}. Ins Depot geht k erst bei einer Änderung über 0,02 (Spec 2026-12-14).</p>
+{% else %}<p class="leise">Bisher noch kein Live-k-Lauf; er startet mit dem Labor am 3. des Monats.</p>{% endif %}
 <div id="kalibrierung" hx-get="/treffsicherheit/kalibrierung" hx-trigger="load" hx-swap="innerHTML">
   <p class="laedt">Bewertungen werden neu simuliert …</p>
 </div>
