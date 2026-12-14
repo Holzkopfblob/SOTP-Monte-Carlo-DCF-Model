@@ -13,7 +13,7 @@ TAGE = pd.bdate_range("2026-12-04", "2027-01-29")
 @pytest.fixture
 def journal():
     return pd.DataFrame({"datum": [d.date().isoformat() for d in TAGE], "firma": "A", "ticker": "A",
-                         "vorsprung_pa": 0.05})
+                         "vorsprung_pa": 0.05, "k": 0.143})
 
 
 @pytest.fixture
@@ -28,15 +28,15 @@ def test_intervalle_folgen_aufeinander_und_letzte_des_tages_zaehlt(journal, kurs
     assert list(iv.start.astype(str)) == ["2026-12-07", "2026-12-14"]      # 05.12. Sa ⇒ erster Journaltag
     assert list(iv.ende.astype(str)) == ["2026-12-14", "2027-01-29"]
     r0 = iv.iloc[0]                                                         # 5 Handelstage, Log-Überrendite 0,001/Tag
-    assert r0.v == 0.05 and r0.y == pytest.approx(0.005 / r0.h) and r0.h == pytest.approx(7 / 365.25)
+    assert r0.v == pytest.approx(0.05 / 0.143) and r0.y == pytest.approx(0.005 / r0.h) and r0.h == pytest.approx(7 / 365.25)
     assert list(iv.startmonat) == ["2026-12", "2026-12"]
 
 
 def test_intervall_mit_journal_am_wochenende_nimmt_letzten_kurs(journal, kurse):
-    j = pd.concat([pd.DataFrame({"datum": ["2026-12-06"], "firma": "A", "ticker": "A", "vorsprung_pa": 0.07}), journal])
+    j = pd.concat([pd.DataFrame({"datum": ["2026-12-06"], "firma": "A", "ticker": "A", "vorsprung_pa": 0.07, "k": 0.2}), journal])
     b = pd.DataFrame({"firma": ["A"], "ticker": ["A"], "stichtag": ["2026-12-05"]})
     iv = intervalle(b, j, kurse, date(2026, 12, 18))
-    assert len(iv) == 1 and str(iv.start.iloc[0]) == "2026-12-06" and iv.v.iloc[0] == 0.07
+    assert len(iv) == 1 and str(iv.start.iloc[0]) == "2026-12-06" and iv.v.iloc[0] == pytest.approx(0.35)
     r = iv.iloc[0]                                     # Kurs vom Fr 04.12. bis Fr 18.12.: 10 Handelstage
     assert r.y == pytest.approx(0.010 / r.h)
 

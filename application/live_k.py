@@ -23,7 +23,7 @@ def sigma_x(h: np.ndarray, sigma5: float, e: float) -> np.ndarray:
 
 def intervalle(bewertungen: pd.DataFrame, journal: pd.DataFrame, kurse: pd.DataFrame, heute: date) -> pd.DataFrame:
     """Je Firma aufeinanderfolgende Intervalle: Beginn = erster Journaltag ≥ Stichtag, Ende = Beginn der nächsten
-    Bewertung oder *heute*. v = Vorsprung p. a. laut Journal am Beginn, y = annualisierte Log-Überrendite (Netto-TR
+    Bewertung oder *heute*. v = roher Vorsprung p. a. am Beginn (Journal-Vorsprung ÷ dort angewandtes k), y = annualisierte Log-Überrendite (Netto-TR
     in EUR, *kurse* aus kurse_eur_tr mit Spalte „ETF“). Unter MIN_HANDELSTAGE fällt ein Intervall weg; Titel ohne Kurs
     zählen in attrs["uebersprungen"]."""
     spalten = ["firma", "ticker", "start", "ende", "h", "v", "y", "startmonat"]
@@ -54,7 +54,8 @@ def intervalle(bewertungen: pd.DataFrame, journal: pd.DataFrame, kurse: pd.DataF
             p0, p1 = vor.iloc[-1], nach.iloc[-1]
             h = (e - s).days / 365.25
             y = (np.log(p1[tick] / p0[tick]) - np.log(p1["ETF"] / p0["ETF"])) / h
-            v = float(jf.loc[jf["tag"] == s, "vorsprung_pa"].iloc[-1])
+            z = jf.loc[jf["tag"] == s].iloc[-1]       # Journal speichert k·(m − etf) ⇒ roher Vorsprung = ÷ k
+            v = float(z["vorsprung_pa"]) / float(z["k"])
             rows.append([firma, tick, s.date(), e.date(), h, v, float(y), s.strftime("%Y-%m")])
     out = pd.DataFrame(rows, columns=spalten)
     out.attrs["uebersprungen"] = weg
