@@ -60,8 +60,13 @@ class TestApplyOps:
         g, cx = s["s0_tvg_fixed"], s["s0_cx_term_pert_mo"]
         return g * (s["s0_em_pert_mo"] - 5.0) * 0.75 / (cx - 5.0 + 10.0 * g / (100 + g))
 
+    def test_ronic_op_below_wacc_uses_wacc_rest_is_permanent_capex(self):
+        # RONIC 5,36 % < WACC 8 % ⇒ Wachstumsanteil zu WACC (Regel 12a), übriger Netto-Capex bleibt (z. B. Frequenzen)
+        s, _ = apply_ops(_state(**self._RONIC), [{"muster": "s0_tvg", "op": "+ronic", "wert": -1}])
+        assert s["s0_cx_term_pert_mo"] == pytest.approx(9.0 - 11.25 / 8.0 - 10.0 * (1 / 101 - 2 / 102))   # ≈ 7,69
+
     def test_ronic_op_keeps_return_on_new_capital(self):
-        st = _state(**self._RONIC)
+        st = _state(**self._RONIC, s0_wacc_n_mu=4.0)                       # RONIC 5,36 % > WACC 4 %
         s, _ = apply_ops(st, [{"muster": "s*_tvg", "op": "+ronic", "wert": -1}])
         assert s["s0_tvg_fixed"] == 1.0
         assert self._ronic(s) == pytest.approx(self._ronic(st))           # 5,36 % vorher wie nachher
@@ -70,7 +75,7 @@ class TestApplyOps:
         assert (s["s0_cx_term_pert_lo"], s["s0_cx_term_pert_hi"]) == pytest.approx((8.0 + d, 10.0 + d))
 
     def test_ronic_op_without_capex_term_uses_start_capex(self):
-        over = {k.replace("_term", ""): v for k, v in self._RONIC.items()}
+        over = {k.replace("_term", ""): v for k, v in self._RONIC.items()} | {"s0_wacc_n_mu": 4.0}
         s, _ = apply_ops(_state(**over), [{"muster": "s0_tvg", "op": "+ronic", "wert": -1}])
         assert s["s0_cx_pert_mo"] == pytest.approx(7.0, abs=1e-3)
 

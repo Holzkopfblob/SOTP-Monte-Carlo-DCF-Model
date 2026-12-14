@@ -76,10 +76,12 @@ def _centre(s: dict, p: str) -> float:
 
 
 def _ronic_ops(s: dict, pat: str, dg: float) -> list[dict]:
-    """„+ronic“ → „+“-Ops: TV-g um *dg* verschieben und den End-Capex so mitziehen, dass die implizite Rendite auf
-    neues Kapital bleibt (Definition wie Check 7: reinvest = cx − da + nwc · g/(100+g), RONIC = g · NOPAT / reinvest,
-    Endwerte, sonst Startwerte; Zentralwerte). Bei g ≤ 0 oder reinvest ≤ 0 ist RONIC nicht definiert ⇒ nur TV-g.
-    Bei RONIC = WACC (Regel 12a) ist das genau cx_term = D&A + g/WACC · NOPAT − nwc · g/(100+g)."""
+    """„+ronic“ → „+“-Ops: TV-g um *dg* verschieben und den End-Capex so mitziehen, dass die Rendite auf neues Kapital
+    bleibt (Definition wie Check 7: reinvest = cx − da + nwc · g/(100+g), RONIC = g · NOPAT / reinvest, Endwerte,
+    sonst Startwerte; Zentralwerte). Wachstum verdient mindestens den WACC: Δcx = Δg · NOPAT / max(RONIC, WACC) −
+    nwc · Δ(g/(100+g)). Bei RONIC < WACC gilt der übrige Netto-Capex als Dauer-Capex (z. B. Frequenzen) und bleibt;
+    sonst würde weniger Wachstum ihn freisetzen und Wert schaffen. Bei RONIC = WACC ist das Regel 12a. Bei g ≤ 0 oder
+    reinvest ≤ 0 ist RONIC nicht definiert ⇒ nur TV-g."""
     tvgs = [p for p in _dist_prefixes(s) if fnmatch.fnmatchcase(p, pat)]
     if not tvgs or not all(re.fullmatch(r"s\d+_tvg", p) for p in tvgs):
         raise ValueError(f"„+ronic“ gilt nur für TV-g (sN_tvg), nicht für „{pat}“")
@@ -88,14 +90,14 @@ def _ronic_ops(s: dict, pat: str, dg: float) -> list[dict]:
         i = p[1:-4]
         f = lambda q: f"s{i}_{q}_term" if f"s{i}_{q}_term_dtype" in s else f"s{i}_{q}"  # noqa: E731
         ops.append({"muster": p, "op": "+", "wert": dg})
-        if not all(f"{f(q)}_dtype" in s for q in ("em", "da", "tx", "cx", "nwc")):
+        if not all(f"{f(q)}_dtype" in s for q in ("em", "da", "tx", "cx", "nwc", "wacc")):
             continue
-        em, da, tx, cx, nwc = (_centre(s, f(q)) for q in ("em", "da", "tx", "cx", "nwc"))
+        em, da, tx, cx, nwc, wacc = (_centre(s, f(q)) for q in ("em", "da", "tx", "cx", "nwc", "wacc"))
         g0, g1 = _centre(s, p), _centre(s, p) + dg
-        reinvest = cx - da + nwc * g0 / (100 + g0)
-        if g0 <= 0 or reinvest <= 0 or (em - da) * (1 - tx / 100) <= 0:
+        nopat, reinvest = (em - da) * (1 - tx / 100), cx - da + nwc * g0 / (100 + g0)
+        if g0 <= 0 or reinvest <= 0 or nopat <= 0:
             continue
-        cx1 = da + reinvest * g1 / g0 - nwc * g1 / (100 + g1)
+        cx1 = cx + dg * nopat / max(g0 * nopat / reinvest, wacc) - nwc * (g1 / (100 + g1) - g0 / (100 + g0))
         if cx1 < 0:
             raise ValueError(f"„+ronic“: End-Capex von {f('cx')} würde negativ ({cx1:.2f})")
         ops.append({"muster": f("cx"), "op": "+", "wert": cx1 - cx})
