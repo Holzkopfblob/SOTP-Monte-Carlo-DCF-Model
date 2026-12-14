@@ -44,13 +44,16 @@ def intervalle(bewertungen: pd.DataFrame, journal: pd.DataFrame, kurse: pd.DataF
             if tick not in kurse or "ETF" not in kurse:
                 weg += 1
                 continue
-            k = kurse.loc[s:e, [tick, "ETF"]].dropna()
-            if k.empty or k.index[0] != s or len(k) - 1 < MIN_HANDELSTAGE:
-                if k.empty or k.index[0] != s:
-                    weg += 1
+            px = kurse[[tick, "ETF"]].dropna()
+            vor, nach = px.loc[:s], px[(px.index > s) & (px.index <= e)]
+            if vor.empty:                                  # Journaltag am Wochenende ⇒ letzter Kurs davor
+                weg += 1
                 continue
+            if len(nach) < MIN_HANDELSTAGE:
+                continue
+            p0, p1 = vor.iloc[-1], nach.iloc[-1]
             h = (e - s).days / 365.25
-            y = (np.log(k[tick].iloc[-1] / k[tick].iloc[0]) - np.log(k["ETF"].iloc[-1] / k["ETF"].iloc[0])) / h
+            y = (np.log(p1[tick] / p0[tick]) - np.log(p1["ETF"] / p0["ETF"])) / h
             v = float(jf.loc[jf["tag"] == s, "vorsprung_pa"].iloc[-1])
             rows.append([firma, tick, s.date(), e.date(), h, v, float(y), s.strftime("%Y-%m")])
     out = pd.DataFrame(rows, columns=spalten)
@@ -168,11 +171,10 @@ def live_k_berechnen(iv: pd.DataFrame, pits: pd.DataFrame, k_lab: float, gamma: 
             "sensitivitaet": sens}
 
 
-def live_k_lauf(heute: date, gamma: dict, sigma5: float, e: float) -> dict:
-    """Monatslauf (labor_monat.py): Daten laden, live_k_berechnen, <SOTP_DATA>/live_k.json und Historie schreiben.
-    *gamma* aus labor.kalibriere_gamma. Der Schalter „anwenden“ bleibt, wie er in der alten Datei stand."""
+def live_daten(heute: date) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Echte Eingänge beider Kanäle: Intervalle (Depot-Titel × gespeicherte Bewertungen × Journal × Netto-TR-Kurse)
+    und PITs der Realisierungen (calibration_service.evaluate)."""
     import json
-    import subprocess
     from datetime import timedelta
     from pathlib import Path
 
@@ -182,7 +184,6 @@ def live_k_lauf(heute: date, gamma: dict, sigma5: float, e: float) -> dict:
     )
     from infrastructure import paths
     from infrastructure.market_data import fetch_roh_bereinigt
-    from infrastructure.sec_xbrl import data_dir
 
     depot = load_depot(paths.depot())
     ordner = Path(depot.get("bewertungen_ordner", ""))
@@ -204,6 +205,21 @@ def live_k_lauf(heute: date, gamma: dict, sigma5: float, e: float) -> dict:
     pits = evaluate(load_realisierungen(ordner / "realisierungen.csv"), ordner)
     if "fehler" not in pits:
         pits = pits.assign(fehler="", pit=np.nan)
+    if "pit" not in pits:
+        pits = pits.assign(pit=np.nan)
+    return iv, pits
+
+
+def live_k_lauf(heute: date, gamma: dict, sigma5: float, e: float) -> dict:
+    """Monatslauf (labor_monat.py): live_daten, live_k_berechnen, <SOTP_DATA>/live_k.json und Historie schreiben.
+    *gamma* aus labor.kalibriere_gamma. Der Schalter „anwenden“ bleibt, wie er in der alten Datei stand."""
+    import json
+    import subprocess
+    from pathlib import Path
+
+    from infrastructure.sec_xbrl import data_dir
+
+    iv, pits = live_daten(heute)
     lab = json.loads((data_dir() / "labor_parameter.json").read_text(encoding="utf-8"))
     f = data_dir() / LIVE_K_DATEI
     try:

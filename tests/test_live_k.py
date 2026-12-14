@@ -32,6 +32,15 @@ def test_intervalle_folgen_aufeinander_und_letzte_des_tages_zaehlt(journal, kurs
     assert list(iv.startmonat) == ["2026-12", "2026-12"]
 
 
+def test_intervall_mit_journal_am_wochenende_nimmt_letzten_kurs(journal, kurse):
+    j = pd.concat([pd.DataFrame({"datum": ["2026-12-06"], "firma": "A", "ticker": "A", "vorsprung_pa": 0.07}), journal])
+    b = pd.DataFrame({"firma": ["A"], "ticker": ["A"], "stichtag": ["2026-12-05"]})
+    iv = intervalle(b, j, kurse, date(2026, 12, 18))
+    assert len(iv) == 1 and str(iv.start.iloc[0]) == "2026-12-06" and iv.v.iloc[0] == 0.07
+    r = iv.iloc[0]                                     # Kurs vom Fr 04.12. bis Fr 18.12.: 10 Handelstage
+    assert r.y == pytest.approx(0.010 / r.h)
+
+
 def test_intervall_unter_5_handelstagen_faellt_raus(journal, kurse):
     b = pd.DataFrame({"firma": ["A"], "ticker": ["A"], "stichtag": ["2027-01-27"]})
     assert intervalle(b, journal, kurse, date(2027, 1, 29)).empty
