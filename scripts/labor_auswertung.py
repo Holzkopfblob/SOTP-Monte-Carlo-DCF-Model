@@ -50,6 +50,8 @@ def faelle_mit_ergebnis(h: int = H) -> pd.DataFrame:
     if "g1_q" in d:                                  # Live-k: Rang des Ist-Jahr-1-Wachstums (ältere Läufe ohne g1_q)
         d["pit1"] = [pit_aus_quantilen(g, q) if np.isfinite(g) and isinstance(q, (list, np.ndarray)) else np.nan
                      for g, q in zip(d.umsatz_g1, d.g1_q)]
+    d["pit5"] = [pit_aus_quantilen(g, q) if np.isfinite(g) and isinstance(q, (list, np.ndarray)) else np.nan
+                 for g, q in zip(d.umsatz_cagr5, d.cagr5_q)]          # H2: Rang der 5-J.-Umsatz-CAGR
     return d
 
 

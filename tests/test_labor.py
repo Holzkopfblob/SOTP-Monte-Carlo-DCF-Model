@@ -111,3 +111,11 @@ def test_ergebnisse_jahr1_wachstum():
     panel, lab = _daten()
     o = ergebnisse(panel, lab, 2015, h=5).set_index("cik")
     assert o.loc[1, "umsatz_g1"] == pytest.approx(0.05)              # FY 2014 → FY 2015
+
+
+def test_kalibriere_gamma_waehlt_spalte_und_niveau():
+    d = _gamma_daten(1, 0.40).rename(columns={"pit1": "pit5"})
+    g = kalibriere_gamma(d, n_boot=100, pit_spalte="pit5", niveau=0.95)
+    assert g["prognose_kanal_aktiv"] and g["niveau"] == 0.95 and g["pit_spalte"] == "pit5"
+    g90 = kalibriere_gamma(d, n_boot=100, pit_spalte="pit5", niveau=0.90)
+    assert g["gamma_pruef_hi"] - g["gamma_pruef_lo"] > g90["gamma_pruef_hi"] - g90["gamma_pruef_lo"]

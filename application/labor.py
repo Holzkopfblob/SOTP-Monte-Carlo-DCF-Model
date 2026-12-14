@@ -222,11 +222,12 @@ def pit_aus_quantilen(ist: float, q, stufen=CAGR_Q) -> float:
 
 
 def kalibriere_gamma(d5: pd.DataFrame, lern=(2014, 2017), pruef=(2018, 2020), n_boot: int = 500,
-                     seed: int = 0) -> dict:
+                     seed: int = 0, pit_spalte: str = "pit1", niveau: float = 0.90) -> dict:
     """Live-k (Spec 2026-12-14, 2.3): Median-Regression ueber = a + k·v + γ·v·(PIT₁ − 0,5) mit nach cik geklumptem
     Bootstrap. γ muss sich auf den Prüf-Jahrgängen bestätigen (gleiches Vorzeichen wie auf den Lern-Jahrgängen,
     90-%-Intervall ohne 0), sonst ist der Prognose-Kanal aus (γ = 0). Geschätzt wird γ dann auf allen Jahrgängen."""
-    d = d5[(d5.am_rand <= 0.05) & d5.ueber_vorsichtig.notna() & d5.pit1.notna()]
+    d = d5[(d5.am_rand <= 0.05) & d5.ueber_vorsichtig.notna() & d5[pit_spalte].notna()]
+    d = d.assign(pit1=d[pit_spalte])     # H2 (Spec-Log 14.12.): pit5, Prüf-Intervall 95 % (Bonferroni)
     lo, hi = d.vorsprung.quantile([.01, .99])
     d = d.assign(v=d.vorsprung.clip(lo, hi))
     rng = np.random.default_rng(seed)
@@ -247,14 +248,14 @@ def kalibriere_gamma(d5: pd.DataFrame, lern=(2014, 2017), pruef=(2018, 2020), n_
     lern_d, pruef_d = d[d.t.between(*lern)], d[d.t.between(*pruef)]
     g_lern = fit(lern_d)[2]
     bp = boot(pruef_d)
-    p_lo, p_hi = np.percentile(bp[:, 2], [5, 95])
+    p_lo, p_hi = np.percentile(bp[:, 2], [50 * (1 - niveau), 50 * (1 + niveau)])
     aktiv = bool(np.sign(fit(pruef_d)[2]) == np.sign(g_lern) and (p_lo > 0 or p_hi < 0))
     b, ba = fit(d), boot(d)
     return {"k": float(b[1]), "se_k": float(ba[:, 1].std(ddof=1)),
             "gamma": float(b[2]) if aktiv else 0.0, "se_gamma": float(ba[:, 2].std(ddof=1)) if aktiv else 0.0,
             "gamma_lern": float(g_lern), "gamma_pruef": float(fit(pruef_d)[2]), "gamma_pruef_lo": float(p_lo),
             "gamma_pruef_hi": float(p_hi), "q_labor": float(d.pit1.mean() - .5), "prognose_kanal_aktiv": aktiv,
-            "n": int(len(d))}
+            "n": int(len(d)), "pit_spalte": pit_spalte, "niveau": niveau}
 
 
 def plausibel(p: dict) -> list[str]:
