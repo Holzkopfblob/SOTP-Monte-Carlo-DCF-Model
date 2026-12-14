@@ -109,7 +109,9 @@ def bewerte(fall: pd.Series, ob: pd.DataFrame, t: int, rf: float, n_sim: int = 2
             **{f"re_p{q}": float(np.percentile(r_e, q)) for q in (5, 25, 50, 75, 95)},
             "vorsprung": float(np.median(r_e) - etf), "wert_kurs_p50": float(np.median(wert) / preis),
             "am_rand": float(np.mean(r >= R_MAX - 1e-6)),
-            "cagr5_q": np.percentile(cagr5, CAGR_Q).round(5).tolist()}
+            "cagr5_q": np.percentile(cagr5, CAGR_Q).round(5).tolist(),
+            # Live-k (Plan 2026-12-14): Jahr-1-Wachstum, Rang des Ist-Werts ⇒ Brücke γ von Prognosegüte zu k
+            "g1_q": np.percentile(det.revenue[:, 0] / det.base_revenue - 1, CAGR_Q).round(5).tolist()}
 
 
 RF_LAUFZEIT = 10   # Jahre; Fälle mit anderer (oder fehlender) Laufzeit rechnet auf_zins_umrechnen um
@@ -154,10 +156,12 @@ def ergebnisse(panel: pd.DataFrame, lab: pd.DataFrame, t: int, h: int = 5) -> pd
         jahre = [y for y in range(t + 1, t + h + 1) if y in pf.columns and np.isfinite(pf.at[cik, y])]
         ende = max(jahre) if jahre else t
         aus = sum(pay.at[cik, y] for y in range(t, ende) if cik in pay.index and y in pay.columns)
-        rv0, rvh = (rev.at[cik, y] if cik in rev.index and y in rev.columns else np.nan for y in (t - 1, t - 1 + h))
+        rv0, rv1, rvh = (rev.at[cik, y] if cik in rev.index and y in rev.columns else np.nan
+                         for y in (t - 1, t, t - 1 + h))
         out.append({"cik": int(cik), "t": t, "float_t": pf.at[cik, t], "float_ende": pf.at[cik, ende],
                     "ende_jahr": ende, "abgang": ende < t + h, "ausschuettung": aus,
-                    "umsatz_cagr5": (rvh / rv0) ** (1 / h) - 1 if rv0 and rv0 > 0 and rvh and rvh > 0 else np.nan})
+                    "umsatz_cagr5": (rvh / rv0) ** (1 / h) - 1 if rv0 and rv0 > 0 and rvh and rvh > 0 else np.nan,
+                    "umsatz_g1": rv1 / rv0 - 1 if rv0 and rv0 > 0 and rv1 and rv1 > 0 else np.nan})
     o = pd.DataFrame(out)
     o["tsr_roh"] = (o.float_ende + o.ausschuettung) / o.float_t - 1
     return o
@@ -187,7 +191,7 @@ def sigma_fuer(d: pd.DataFrame, bias: float, ziel: float = 0.90) -> float:
 
 
 def lad(x: np.ndarray, y: np.ndarray, it: int = 100) -> np.ndarray:
-    """Median-Regression y = a + k·x (IRLS); Rückgabe [a, k]."""
+    """Median-Regression y = a + k·x (IRLS); Rückgabe [a, k]. *x* darf mehrspaltig sein ⇒ [a, k₁, k₂, …]."""
     X = np.column_stack([np.ones(len(x)), x])
     b = np.linalg.lstsq(X, y, rcond=None)[0]
     for _ in range(it):
@@ -209,6 +213,48 @@ def kalibriere(d3: pd.DataFrame, d5: pd.DataFrame) -> dict:
     a = float(np.log(s[3] / s[5]) / np.log(5 / 3))
     return {"k_vorsprung": round(k, 3), "sigma_idio_5j": round(s[5], 3), "idio_exponent": round(a, 2),
             "n_faelle_5j": int(len(d5)), "jahrgaenge": sorted(int(t) for t in d5.t.unique())}
+
+
+def pit_aus_quantilen(ist: float, q, stufen=CAGR_Q) -> float:
+    """Rang des Ist-Werts in einer Verteilung, die nur als Quantile *q* (zu *stufen* in %) gespeichert ist; linear
+    interpoliert, außerhalb des ersten/letzten Quantils 0,025 / 0,975."""
+    return float(np.interp(ist, np.asarray(q, float), np.asarray(stufen, float) / 100, left=.025, right=.975))
+
+
+def kalibriere_gamma(d5: pd.DataFrame, lern=(2014, 2017), pruef=(2018, 2020), n_boot: int = 500,
+                     seed: int = 0) -> dict:
+    """Live-k (Spec 2026-12-14, 2.3): Median-Regression ueber = a + k·v + γ·v·(PIT₁ − 0,5) mit nach cik geklumptem
+    Bootstrap. γ muss sich auf den Prüf-Jahrgängen bestätigen (gleiches Vorzeichen wie auf den Lern-Jahrgängen,
+    90-%-Intervall ohne 0), sonst ist der Prognose-Kanal aus (γ = 0). Geschätzt wird γ dann auf allen Jahrgängen."""
+    d = d5[(d5.am_rand <= 0.05) & d5.ueber_vorsichtig.notna() & d5.pit1.notna()]
+    lo, hi = d.vorsprung.quantile([.01, .99])
+    d = d.assign(v=d.vorsprung.clip(lo, hi))
+    rng = np.random.default_rng(seed)
+
+    def fit(x: pd.DataFrame) -> np.ndarray:
+        v = x.v.to_numpy()
+        return lad(np.column_stack([v, v * (x.pit1.to_numpy() - .5)]), x.ueber_vorsichtig.to_numpy())
+
+    def boot(x: pd.DataFrame) -> np.ndarray:
+        g = x.groupby("cik").indices
+        ids = np.array(list(g))
+        out = []
+        for _ in range(n_boot):
+            idx = np.concatenate([g[c] for c in rng.choice(ids, len(ids))])
+            out.append(fit(x.iloc[idx]))
+        return np.array(out)
+
+    lern_d, pruef_d = d[d.t.between(*lern)], d[d.t.between(*pruef)]
+    g_lern = fit(lern_d)[2]
+    bp = boot(pruef_d)
+    p_lo, p_hi = np.percentile(bp[:, 2], [5, 95])
+    aktiv = bool(np.sign(fit(pruef_d)[2]) == np.sign(g_lern) and (p_lo > 0 or p_hi < 0))
+    b, ba = fit(d), boot(d)
+    return {"k": float(b[1]), "se_k": float(ba[:, 1].std(ddof=1)),
+            "gamma": float(b[2]) if aktiv else 0.0, "se_gamma": float(ba[:, 2].std(ddof=1)) if aktiv else 0.0,
+            "gamma_lern": float(g_lern), "gamma_pruef": float(fit(pruef_d)[2]), "gamma_pruef_lo": float(p_lo),
+            "gamma_pruef_hi": float(p_hi), "q_labor": float(d.pit1.mean() - .5), "prognose_kanal_aktiv": aktiv,
+            "n": int(len(d))}
 
 
 def plausibel(p: dict) -> list[str]:

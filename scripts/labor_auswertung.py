@@ -12,7 +12,7 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from application.labor import CAGR_Q, ergebnisse  # noqa: E402
+from application.labor import CAGR_Q, ergebnisse, pit_aus_quantilen  # noqa: E402
 from infrastructure.sec_xbrl import abgang_grund, build_lab_panel, data_dir  # noqa: E402
 
 H = 5
@@ -47,6 +47,9 @@ def faelle_mit_ergebnis(h: int = H) -> pd.DataFrame:
         d[f"tsr_pa_{v}"] = np.maximum(1 + tsr, 0) ** (1 / h) - 1
         d[f"ueber_{v}"] = d[f"tsr_pa_{v}"] - d.index_pa
     d["d_e"] = d.nettoschulden / d.public_float
+    if "g1_q" in d:                                  # Live-k: Rang des Ist-Jahr-1-Wachstums (ältere Läufe ohne g1_q)
+        d["pit1"] = [pit_aus_quantilen(g, q) if np.isfinite(g) and isinstance(q, (list, np.ndarray)) else np.nan
+                     for g, q in zip(d.umsatz_g1, d.g1_q)]
     return d
 
 
@@ -112,5 +115,5 @@ def bericht(d: pd.DataFrame) -> None:
 
 if __name__ == "__main__":
     d = faelle_mit_ergebnis()
-    d.drop(columns=["cagr5_q"]).to_parquet(data_dir() / "labor_faelle.parquet")
+    d.drop(columns=["cagr5_q", "g1_q"], errors="ignore").to_parquet(data_dir() / "labor_faelle.parquet")
     bericht(d)

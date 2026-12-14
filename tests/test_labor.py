@@ -73,3 +73,41 @@ def test_auf_zins_umrechnen_exakt_und_nettokasse():
     assert x.loc[0, "vorsprung"] == pytest.approx(x.loc[0, "re_p50"] - (0.03 + ERP_JAHRESENDE[2014] / 100 - ETF_TER))
     assert np.isnan(x.loc[0, "wert_kurs_p50"]) and (x["rf_laufzeit"] == 10).all()
     assert auf_zins_umrechnen(x, {2015: 0.05}).equals(x)                    # schon 10 J. ⇒ unverändert
+
+
+# ── Live-k: Jahr-1-Rang und γ (Plan 2026-12-14-live-k, Task 2) ──
+from application.labor import kalibriere_gamma, pit_aus_quantilen  # noqa: E402
+
+
+def test_pit_aus_quantilen_interpoliert_und_kappt():
+    q = [x / 100 for x in range(5, 100, 5)]          # Quantile = Stufen ⇒ PIT = Wert
+    assert pit_aus_quantilen(0.50, q) == pytest.approx(0.50)
+    assert pit_aus_quantilen(0.125, q) == pytest.approx(0.125)
+    assert pit_aus_quantilen(-1.0, q) == 0.025 and pit_aus_quantilen(9.0, q) == 0.975
+
+
+def _gamma_daten(seed: int, gamma: float, n: int = 4000) -> pd.DataFrame:
+    rng = np.random.default_rng(seed)
+    v = rng.normal(0, .05, n)
+    pit1 = rng.uniform(0, 1, n)
+    y = 0.14 * v + gamma * v * (pit1 - .5) + rng.normal(0, .02, n)
+    return pd.DataFrame({"vorsprung": v, "ueber_vorsichtig": y, "pit1": pit1, "t": rng.integers(2014, 2021, n),
+                         "cik": np.arange(n), "am_rand": 0.0})
+
+
+def test_kalibriere_gamma_findet_bekanntes_gamma():
+    g = kalibriere_gamma(_gamma_daten(1, 0.40), n_boot=100)
+    assert g["k"] == pytest.approx(0.14, abs=.02) and g["gamma"] == pytest.approx(0.40, abs=.1)
+    assert g["prognose_kanal_aktiv"] and g["se_gamma"] > 0 and g["se_k"] > 0
+    assert g["q_labor"] == pytest.approx(0.0, abs=.02)
+
+
+def test_kalibriere_gamma_schaltet_ab_ohne_effekt_in_pruefung():
+    g = kalibriere_gamma(_gamma_daten(2, 0.0), n_boot=100)
+    assert not g["prognose_kanal_aktiv"] and g["gamma"] == 0.0 and g["se_gamma"] == 0.0
+
+
+def test_ergebnisse_jahr1_wachstum():
+    panel, lab = _daten()
+    o = ergebnisse(panel, lab, 2015, h=5).set_index("cik")
+    assert o.loc[1, "umsatz_g1"] == pytest.approx(0.05)              # FY 2014 → FY 2015
