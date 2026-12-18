@@ -1,4 +1,5 @@
 import pandas as pd
+import pytest
 
 from application.holdings_service import kurssprung, work_queue
 
@@ -19,3 +20,11 @@ def test_work_queue_nimmt_sprung_auf(tmp_path):
     q = work_queue(table, [{"firma": "A AG", "ticker": "A"}], {"A AG": "2026-12-01"}, 1000.0, research=tmp_path,
                    spruenge={"A": "Kurs −12 % in 5 Tagen"})
     assert q["Grund"].tolist() == ["Kurs −12 % in 5 Tagen"]
+
+
+def test_margenpuffer():
+    from web.daten import margenpuffer
+    assert margenpuffer(10.06, -7.69, 2.52 / 10.06) == pytest.approx(1.27, abs=0.01)   # Stellantis 18.12.
+    assert margenpuffer(240.39, 176.93, 163.40 / 240.39) == pytest.approx(3.64, abs=0.01)
+    assert margenpuffer(100.0, 70.0, 1.1) == pytest.approx(-1.0)                        # Kurs über Wert
+    assert margenpuffer(100.0, 99.0, 0.5) is None                                       # Margen fast ohne Wirkung

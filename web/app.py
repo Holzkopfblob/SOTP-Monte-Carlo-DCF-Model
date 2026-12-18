@@ -185,10 +185,12 @@ def _orders_sicht(erg: dict) -> dict:
     umsetzung = t["Umsetzung"] if "Umsetzung" in t else pd.Series("Order", index=t.index)
     o = t[(t["Firma"] != CASH) & (t["Order €"].abs() > 0.5) & (umsetzung != "Sparplan")]
     sparplaene = t[umsetzung == "Sparplan"]
-    return {"verkaeufe": o[o["Order €"] < 0].sort_values("Order €").to_dict("records"),
+    titel = t[t["Firma"] != CASH].sort_values("Ziel-Gewicht", ascending=False).to_dict("records")
+    return {"puffer": daten.puffer_je_firma(load_depot(paths.depot()), titel),
+            "verkaeufe": o[o["Order €"] < 0].sort_values("Order €").to_dict("records"),
             "kaeufe": o[o["Order €"] > 0].sort_values("Order €", ascending=False).to_dict("records"),
             "sparplaene": sparplaene.to_dict("records"),
-            "titel": t[t["Firma"] != CASH].sort_values("Ziel-Gewicht", ascending=False).to_dict("records"),
+            "titel": titel,
             "cash": t[t["Firma"] == CASH].to_dict("records")[:1],
             "alarme": erg.get("alarme"), "alarme_fehler": erg.get("alarme_fehler"),   # None = rechnet noch (lauf_job)
             "hinweise": erg["res"].warnings, "kurse_zeit": erg["kurse_zeit"], "journal_fehler": erg.get("journal_fehler")}

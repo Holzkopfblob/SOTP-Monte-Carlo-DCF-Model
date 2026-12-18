@@ -1,12 +1,14 @@
 {% extends "base.html" %}
 {% block title %}Orders · SOTP Pult{% endblock %}
-{% macro ticket(r, kauf) %}
+{% macro puffer(x) %}{{ "unter −15" if x < -15 else "über 15" if x > 15 else x|num(1) }}{% endmacro %}
+{% macro ticket(r, kauf, p=none) %}
 <div class="ticket">
   <span class="seite {{ 'kauf' if kauf else 'verkauf' }}">{{ 'KAUF' if kauf else 'VERKAUF' }}</span>
   <span class="name">{{ r["Firma"]|kurz }}</span>
   <span class="betrag">{{ (r["Order €"] if kauf else -r["Order €"])|eur }}</span>
   <span class="meta">Kurs <b>{{ r["Kurs €"]|num(2) }} €</b> · Gewicht {{ r["Ist-Gewicht"]|pct }} → <b>{{ r["Ziel-Gewicht"]|pct }}</b>
-    {% if r.get("Wert P50 €") %} · P50 {{ r["Wert P50 €"]|num(2) }} €{% endif %}</span>
+    {% if r.get("Wert P50 €") %} · P50 {{ r["Wert P50 €"]|num(2) }} €{% endif %}
+    {% if p is not none %} · Margenpuffer <b>{{ puffer(p) }} pp</b>{% endif %}</span>
 </div>
 {% endmacro %}
 {% block inhalt %}
@@ -26,9 +28,9 @@
 {% if o.journal_fehler %}<p class="hinweis fehler">Journal nicht geschrieben ({{ o.journal_fehler }}). Orders unten gelten trotzdem; Datei schließen und neu rechnen.</p>{% endif %}
 <div class="zwei">
   <section><h2>Verkaufen · {{ (o.verkaeufe|sum(attribute="Order €") * -1)|eur }}</h2>
-    {% for r in o.verkaeufe %}{{ ticket(r, False) }}{% else %}<p class="leise">–</p>{% endfor %}</section>
+    {% for r in o.verkaeufe %}{{ ticket(r, False, o.puffer.get(r["Firma"])) }}{% else %}<p class="leise">–</p>{% endfor %}</section>
   <section><h2>Kaufen · {{ (o.kaeufe|sum(attribute="Order €"))|eur }}</h2>
-    {% for r in o.kaeufe %}{{ ticket(r, True) }}{% else %}<p class="leise">–</p>{% endfor %}</section>
+    {% for r in o.kaeufe %}{{ ticket(r, True, o.puffer.get(r["Firma"])) }}{% else %}<p class="leise">–</p>{% endfor %}</section>
 </div>
 {% if o.cash %}<p class="leise">Cash {{ o.cash[0]["Ist-Gewicht"]|pct }} → {{ o.cash[0]["Ziel-Gewicht"]|pct }}.</p>{% endif %}
 
@@ -51,9 +53,10 @@
 {% endif %}
 
 <h2>Je Titel</h2>
-<div class="karte" style="padding:0; overflow-x:auto"><table><thead><tr><th>Firma</th><th class="n">Kurs €</th><th class="n">Ist</th><th class="n">Ziel</th><th class="n">Order €</th></tr></thead><tbody>
+<div class="karte" style="padding:0; overflow-x:auto"><table><thead><tr><th>Firma</th><th class="n">Kurs €</th><th class="n">Ist</th><th class="n">Ziel</th><th class="n">Order €</th><th class="n" title="Um so viele Punkte dürfen alle Margen tiefer liegen, bis der Wert beim Kurs ist (Näherung)">Margenpuffer pp</th></tr></thead><tbody>
 {% for r in o.titel %}<tr><td>{{ r["Firma"]|kurz }}</td><td class="n">{{ r["Kurs €"]|num(2) }}</td><td class="n">{{ r["Ist-Gewicht"]|pct }}</td>
-  <td class="n"><b>{{ r["Ziel-Gewicht"]|pct }}</b></td><td class="n">{{ r["Order €"]|num(0, True) if r["Order €"]|abs > 0.5 else "" }}</td></tr>{% endfor %}
+  <td class="n"><b>{{ r["Ziel-Gewicht"]|pct }}</b></td><td class="n">{{ r["Order €"]|num(0, True) if r["Order €"]|abs > 0.5 else "" }}</td>
+  <td class="n">{{ puffer(o.puffer[r["Firma"]]) if r["Firma"] in o.puffer else "–" }}</td></tr>{% endfor %}
 </tbody></table></div>
 
 {% if o.hinweise %}<h2>Hinweise</h2><ul class="leise">{% for h in o.hinweise %}<li>{{ h }}</li>{% endfor %}</ul>{% endif %}

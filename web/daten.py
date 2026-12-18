@@ -40,6 +40,35 @@ def _termine(research: Path, heute: date) -> list[dict]:
     return sorted(offen, key=lambda r: r["datum"])
 
 
+def margenpuffer(p50: float, p50_minus3: float, kurs_zu_p50: float) -> float | None:
+    """Um wie viele Prozentpunkte alle Margen tiefer liegen dürfen, bis der Wert beim Kurs ist (linear aus dem
+    gespeicherten Szenario „Margen −3 pp“; None, wenn −3 pp den Wert um weniger als 5 % senken, z. B. Holdings)."""
+    if not p50 or (p50 - p50_minus3) / p50 < 0.05:
+        return None
+    return 3 * (1 - kurs_zu_p50) / (1 - p50_minus3 / p50)
+
+
+def puffer_je_firma(depot: dict, titel: list[dict]) -> dict[str, float]:
+    """Firma → Margenpuffer in pp aus der jüngsten Bewertung und Kurs/P50 des Laufs (währungsfrei)."""
+    vals = find_valuations(depot.get("bewertungen_ordner", ""))
+    out = {}
+    for r in titel:
+        files = vals.get(r["Firma"])
+        if not files or not r.get("Wert P50 €"):
+            continue
+        cfg = _lies(files[-1])
+        erg = cfg.get("ergebnis") or {}
+        # „… (Margen −3 pp)“ senkt nur das erste Segment ⇒ zählt nur bei Ein-Segment-Firmen
+        ein_segment = len((cfg.get("ui_state") or {}).get("segments") or []) == 1
+        m3 = next((z["p50"] for z in (erg.get("szenarien") or {}).get("zeilen", [])
+                   if z["name"] == "Margen −3 pp" or (ein_segment and z["name"].endswith("(Margen −3 pp)"))), None)
+        if m3 is not None:
+            x = margenpuffer(erg["preis_je_aktie"]["p50"], m3, r["Kurs €"] / r["Wert P50 €"])
+            if x is not None:
+                out[r["Firma"]] = x
+    return out
+
+
 def lagebild(heute: date | None = None, closes: pd.DataFrame | None = None) -> dict:
     """Startseite: letzter Journal-Lauf je aktueller Position, Kennzahlen, Aufgaben (work_queue), Termine 14 Tage."""
     heute = heute or date.today()
