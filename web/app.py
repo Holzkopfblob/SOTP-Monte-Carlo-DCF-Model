@@ -72,12 +72,26 @@ templates.env.globals["v"] = int(max(f.stat().st_mtime for f in (Path(__file__).
 
 @app.get("/", response_class=HTMLResponse)
 def start(request: Request):
-    return templates.TemplateResponse(request, "start.html", {"seite": "start", "lb": daten.lagebild()})
+    return templates.TemplateResponse(request, "start.html", {"seite": "start", "lb": daten.lagebild(closes=_sprungkurse())})
+
+
+@lru_cache(maxsize=4)
+def _closes(tickers: tuple[str, ...], tag: date) -> pd.DataFrame:   # tag nur als Cache-Schlüssel
+    return fetch_closes(list(tickers), years=1)
+
+
+def _sprungkurse() -> pd.DataFrame | None:
+    """Kurse für die Kurssprung-Prüfung; None ohne Netz (die Startseite sagt das dann)."""
+    tickers = tuple(sorted(q["ticker"] for q in load_depot(paths.depot()).get("positionen") or []))
+    try:
+        return _closes(tickers, date.today())
+    except Exception:  # Netz/Yahoo
+        return None
 
 
 @lru_cache(maxsize=4)
 def _verlaeufe(tickers: tuple[str, ...], tag: date) -> dict[str, list[float]]:   # tag nur als Cache-Schlüssel
-    kurse = fetch_closes(list(tickers), years=1)
+    kurse = _closes(tickers, tag)
     return {t: kurse[t].dropna().tail(90).tolist() for t in tickers if t in kurse}
 
 

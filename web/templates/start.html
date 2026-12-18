@@ -12,13 +12,14 @@
 {% if lb.stand %}
 <div class="raster">
   <div class="karte kennzahl"><span>Depotwert</span><b>{{ lb.depotwert|eur }}</b><small>Kurse vom {{ lb.stand|tm }}</small></div>
-  <div class="karte kennzahl"><span>Ziel-Rendite p. a.</span><b>{{ lb.ziel_rendite|pct }}</b><small>Median, Zielgewichte</small></div>
+  <div class="karte kennzahl"><span>Ziel-Rendite p. a.</span><b>{{ lb.ziel_rendite|pct }}</b><small>Titel-Renditen nach Zielgewicht gewichtet, Cash mit 0 %</small></div>
   <div class="karte kennzahl"><span>Cash</span><b>{{ lb.cash|eur }}</b><small>{{ (lb.cash / lb.depotwert)|pct if lb.depotwert else "–" }} des Depots</small></div>
   <div class="karte kennzahl"><span>Titel</span><b>{{ lb.zeilen|length }}</b><small>mit Bewertung im Lauf</small></div>
 </div>
 {% endif %}
 
 <h2>Heute zu tun</h2>
+{% if not lb.spruenge_geprueft %}<p class="leise">Kurssprünge nicht geprüft (keine Kurse abrufbar).</p>{% endif %}
 <section class="karte streifen">
   {% if lb.aufgaben or lb.termine %}
   <ul>

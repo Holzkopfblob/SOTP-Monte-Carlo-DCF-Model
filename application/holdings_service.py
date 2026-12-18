@@ -41,12 +41,23 @@ QUARTAL_TAGE = 91    # eine spätere Periode endet frühestens ein Quartal nach 
 ALT_TAGE = 270       # Halbjahresberichter: 30.06. → Jahreszahlen im März ≈ 260 Tage
 
 
+def kurssprung(reihe: pd.Series, stichtag: str) -> str:
+    """Grund zum Nachziehen aus dem Kurs: > 10 % in 5 Handelstagen oder > 20 % seit der Bewertung, sonst ""."""
+    r = reihe.dropna()
+    if len(r) > 5 and abs(x := r.iloc[-1] / r.iloc[-6] - 1) > 0.10:
+        return f"Kurs {x * 100:+.0f} % in 5 Tagen".replace("-", "−")
+    alt = r[:stichtag] if stichtag else r[:0]
+    if len(alt) and abs(x := r.iloc[-1] / alt.iloc[-1] - 1) > 0.20:
+        return f"Kurs {x * 100:+.0f} % seit Bewertung {stichtag[8:10]}.{stichtag[5:7]}.".replace("-", "−")
+    return ""
+
+
 def work_queue(table: pd.DataFrame, positions: list[dict], datenstand: dict[str, str], total: float,
-               research: Path = RESEARCH, today: date | None = None) -> pd.DataFrame:
+               research: Path = RESEARCH, today: date | None = None, spruenge: dict[str, str] | None = None) -> pd.DataFrame:
     """Bewertungen, die nachgezogen werden sollten, nach Euro-Wirkung: nur Titel mit max(Ist, Ziel) > 0.
     datenstand: Firma → Bilanzstichtag der Bewertung (ISO), nicht das Rechendatum (Massen-Neubewertungen setzen es neu).
     Gruppe 1: offene Meldung (Quartal/GJ) ≤ heute, die mehr als 91 Tage nach dem Datenstand liegt, also eine spätere
-    Periode betrifft; Gruppe 2: Datenstand > 270 Tage alt oder unbekannt.
+    Periode betrifft; Gruppe 2: Kurssprung (spruenge: Ticker → Grund). Gruppe 3: Datenstand > 270 Tage alt oder unbekannt.
     ponytail: Ziel-0-Titel mit überholter Bewertung (verpasster Kauf) fehlen bewusst; aufnehmen, wenn ein solcher Titel
     nach einem Update Gewicht bekommt. Jahresberichte > 91 Tage nach GJ-Ende würden fälschlich auftauchen ⇒ „erledigt“."""
     today = today or date.today()
@@ -72,11 +83,15 @@ def work_queue(table: pd.DataFrame, positions: list[dict], datenstand: dict[str,
             stand = None
         grenze = (stand + timedelta(days=QUARTAL_TAGE)).isoformat() if stand else "9999"
         neu = sorted((m for m in meldungen.get(pos["ticker"], []) if m["datum"] > grenze), key=lambda m: m["datum"])
+        sprung = (spruenge or {}).get(pos["ticker"], "")
         if neu:
             m = neu[-1]
             gruppe, grund, aktion = 1, f"Meldung {m['datum'][8:10]}.{m['datum'][5:7]}. {m['ereignis']}", m["aktion"]
+            grund += f"; {sprung}" if sprung else ""
+        elif sprung:
+            gruppe, grund, aktion = 2, sprung, ""
         elif stand is None or (today - stand).days > ALT_TAGE:
-            gruppe, aktion = 2, ""
+            gruppe, aktion = 3, ""
             grund = "Datenstand unbekannt" if stand is None else f"Datenstand {(today - stand).days} Tage alt"
         else:
             continue

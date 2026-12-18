@@ -1,9 +1,15 @@
 """Pult (web/): Routen gegen ein Test-Vault (Fixtures in conftest.py)."""
 from __future__ import annotations
 
+import pytest
 from fastapi.testclient import TestClient
 
 from web.app import app
+
+
+@pytest.fixture(autouse=True)
+def _ohne_netz(monkeypatch):
+    monkeypatch.setattr("web.app._sprungkurse", lambda: None)
 
 
 def test_static_und_plotly_ausgeliefert():

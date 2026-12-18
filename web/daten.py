@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from application.holdings_service import work_queue
+from application.holdings_service import kurssprung, work_queue
 from domain.calibration import verdict
 from presentation.charts.portfolio import CASH, group_treemaps
 from presentation.format import num
@@ -40,7 +40,7 @@ def _termine(research: Path, heute: date) -> list[dict]:
     return sorted(offen, key=lambda r: r["datum"])
 
 
-def lagebild(heute: date | None = None) -> dict:
+def lagebild(heute: date | None = None, closes: pd.DataFrame | None = None) -> dict:
     """Startseite: letzter Journal-Lauf je aktueller Position, Kennzahlen, Aufgaben (work_queue), Termine 14 Tage."""
     heute = heute or date.today()
     depot_pfad = paths.depot()
@@ -66,6 +66,7 @@ def lagebild(heute: date | None = None) -> dict:
 
     aufgaben: list[dict] = []
     if stand:
+        spruenge = {}
         table = pd.DataFrame({"Firma": [z["firma"] for z in zeilen], "Ist-Gewicht": [z["ist_w"] for z in zeilen],
                               "Ziel-Gewicht": [z["ziel_w"] for z in zeilen]})
         vals = find_valuations(depot.get("bewertungen_ordner", ""))
@@ -73,7 +74,10 @@ def lagebild(heute: date | None = None) -> dict:
         for firma, files in vals.items():
             meta = _lies(files[-1]).get("metadata") or {}
             datenstand[firma] = meta.get("bilanzstichtag") or meta.get("stichtag", "")
-        wq = work_queue(table, positions, datenstand, depotwert, research=research, today=heute)
+            t = je_firma.get(firma, {}).get("ticker")
+            if closes is not None and t in closes:
+                spruenge[t] = kurssprung(closes[t], meta.get("stichtag", ""))
+        wq = work_queue(table, positions, datenstand, depotwert, research=research, today=heute, spruenge=spruenge)
         aufgaben = [{"ticker": je_firma[r["Firma"]]["ticker"], "firma": r["Firma"], "grund": r["Grund"],
                      "betrag": float(r["Betrag €"]), "aktion": r["Aktion"]} for r in wq.to_dict("records")]
 
@@ -92,7 +96,8 @@ def lagebild(heute: date | None = None) -> dict:
         rechtecke = group_treemaps(pd.DataFrame(zl)).to_json()
 
     return {"rechtecke": rechtecke, "stand": stand, "depotwert": depotwert, "ziel_rendite": ziel_rendite, "cash": cash,
-            "zeilen": zeilen, "aufgaben": aufgaben, "termine": termine}
+            "zeilen": zeilen, "aufgaben": aufgaben, "termine": termine,
+            "spruenge_geprueft": closes is not None}
 
 
 def _abschnitt(text: str, titel: str) -> list[str]:
