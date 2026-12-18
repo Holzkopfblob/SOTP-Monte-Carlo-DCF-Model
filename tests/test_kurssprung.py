@@ -28,3 +28,9 @@ def test_margenpuffer():
     assert margenpuffer(240.39, 176.93, 163.40 / 240.39) == pytest.approx(3.64, abs=0.01)
     assert margenpuffer(100.0, 70.0, 1.1) == pytest.approx(-1.0)                        # Kurs über Wert
     assert margenpuffer(100.0, 99.0, 0.5) is None                                       # Margen fast ohne Wirkung
+
+
+def test_sturz_vor_der_bewertung_zaehlt_nicht():
+    r = _reihe(100, 100, 100, 100, 100, 88)                    # 01.12.–08.12.
+    assert kurssprung(r, "2026-12-08") == ""                   # nach dem Sturz neu bewertet
+    assert kurssprung(_reihe(100, 100, 100, 100, 100, 88, 77), "2026-12-08") == "Kurs −12 % seit Bewertung 08.12."

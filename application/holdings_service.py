@@ -42,13 +42,22 @@ ALT_TAGE = 270       # Halbjahresberichter: 30.06. → Jahreszahlen im März ≈
 
 
 def kurssprung(reihe: pd.Series, stichtag: str) -> str:
-    """Grund zum Nachziehen aus dem Kurs: > 10 % in 5 Handelstagen oder > 20 % seit der Bewertung, sonst ""."""
+    """Grund zum Nachziehen aus dem Kurs: > 10 % in 5 Handelstagen oder > 20 % seit der Bewertung, sonst "".
+    Bewegungen vor der letzten Bewertung zählen nicht."""
     r = reihe.dropna()
-    if len(r) > 5 and abs(x := r.iloc[-1] / r.iloc[-6] - 1) > 0.10:
-        return f"Kurs {x * 100:+.0f} % in 5 Tagen".replace("-", "−")
     alt = r[:stichtag] if stichtag else r[:0]
-    if len(alt) and abs(x := r.iloc[-1] / alt.iloc[-1] - 1) > 0.20:
-        return f"Kurs {x * 100:+.0f} % seit Bewertung {stichtag[8:10]}.{stichtag[5:7]}.".replace("-", "−")
+    seit = f"seit Bewertung {stichtag[8:10]}.{stichtag[5:7]}."
+    fenster = []                                   # (Referenzkurs, Schwelle, Text)
+    if len(r) > 5:
+        if len(alt) and alt.index[-1] > r.index[-6]:
+            fenster.append((alt.iloc[-1], 0.10, seit))
+        else:
+            fenster.append((r.iloc[-6], 0.10, "in 5 Tagen"))
+    if len(alt):
+        fenster.append((alt.iloc[-1], 0.20, seit))
+    for ref, schwelle, text in fenster:
+        if abs(x := r.iloc[-1] / ref - 1) > schwelle:
+            return f"Kurs {x * 100:+.0f} %".replace("-", "−") + f" {text}"
     return ""
 
 
