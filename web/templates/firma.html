@@ -79,7 +79,7 @@
       <thead><tr><th>Bereich</th><th>Feld</th><th>Verteilung</th><th class="n">lo</th><th class="n">Mitte</th><th class="n">hi</th><th>Begründung</th></tr></thead>
       <tbody>{% for a in f.annahmen %}
         <tr><td>{{ a.bereich }}</td><td><code>{{ a.feld }}</code></td><td>{{ a.verteilung }}</td>
-            <td class="n">{{ a.lo }}</td><td class="n">{{ a.mode }}</td><td class="n">{{ a.hi }}</td><td>{{ a.text }}</td></tr>
+            <td class="n" data-sort="{{ a.lo }}">{{ a.lo }}</td><td class="n" data-sort="{{ a.mode }}">{{ a.mode }}</td><td class="n" data-sort="{{ a.hi }}">{{ a.hi }}</td><td>{{ a.text }}</td></tr>
       {% endfor %}</tbody></table></div>
     {% else %}<p class="leise">Keine Annahmen im Register für diese Version.</p>{% endif %}
   </section>

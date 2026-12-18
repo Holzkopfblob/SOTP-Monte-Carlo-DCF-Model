@@ -5,6 +5,9 @@
 - `scripts\start_app.ps1` - Pult (uvicorn ohne Reload, Port 8501): nach Änderungen an `web/app.py` neu starten
 - `scripts/labor_run.py` - setzt in `labor_bewertungen.parquet` fort; für Neuberechnung Datei vorher wegsichern
 
+## Bewerten
+- Vor jeder Erst- oder Neubewertung `prompts/sotp_research_prompt.md` lesen und Teil 7 (7a neu, 7b Quartals-Update) Punkt für Punkt abarbeiten; Ausgelassenes nennen
+
 ## Daten
 - Pfade nur über Umgebung: `SOTP_DATA` (`infrastructure.sec_xbrl.data_dir()`), `SOTP_DEPOT`, `SOTP_RESEARCH`, `SOTP_BEWERTUNGEN`; nie Daten ins Repo
 - Test-Fixture `vault` setzt `SOTP_DATA` nicht: Tests, die `labor_parameter()`/`live_k.json` berühren, setzen es selbst

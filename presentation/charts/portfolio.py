@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 
-from presentation.format import num, short_name
+from presentation.format import num, pct, short_name
 
 from presentation.charts.common import COLORS, TEMPLATE, hex_to_rgba
 from presentation.theme.tokens import GRID, INK_MUTED, LINE, PLOTLY_FONT
@@ -54,6 +54,34 @@ def _group_color(name: str, others: list[str]) -> str:
         return GROUP_COLORS[name]
     return EXTRA_COLORS[others.index(name) % len(EXTRA_COLORS)]
 
+
+
+def group_treemaps(t: pd.DataFrame) -> go.Figure:
+    """Zwei Rechtecke (Ist | Ziel), Fläche = Gewicht: Gruppen, darin die Titel. Farbe folgt der Gruppe, Cash grau.
+    *t*: Firma, Gruppe, Ist-Gewicht, Ziel-Gewicht; Cash als Zeile mit Firma = CASH."""
+    d = t.copy()
+    d["Gruppe"] = np.where(d["Firma"] == CASH, CASH, d["Gruppe"].replace("", np.nan).fillna("Ohne Gruppe"))
+    others = sorted(x for x in d["Gruppe"].unique() if x not in GROUP_COLORS and x != CASH)
+    fig = go.Figure()
+    for i, (col, label) in enumerate((("Ist-Gewicht", "Ist"), ("Ziel-Gewicht", "Ziel"))):
+        s = d[d[col] > 1e-4]
+        g = s.groupby("Gruppe")[col].sum()
+        blatt = s[s["Gruppe"] != CASH]          # Cash ist ein einzelnes Rechteck ohne Untertitel
+        ids = [*g.index, *(f"{x}/{f}" for x, f in zip(blatt["Gruppe"], blatt["Firma"]))]
+        namen = [*("Cash" if x == CASH else x for x in g.index), *(short_name(f) for f in blatt["Firma"])]
+        eltern = [""] * len(g) + list(blatt["Gruppe"])
+        werte = [*g.astype(float), *blatt[col].astype(float)]
+        farben = [_group_color(x, others) for x in [*g.index, *blatt["Gruppe"]]]
+        x0 = 0.0 if i == 0 else 0.51
+        fig.add_treemap(ids=ids, labels=namen, parents=eltern, values=werte, branchvalues="total", name=label,
+                        marker=dict(colors=farben, line=dict(color="white", width=1)),
+                        text=[pct(v, 1) for v in werte], textinfo="label+text", tiling=dict(pad=1),
+                        hovertemplate=label + " · %{label}<br>%{text} vom Depot<extra></extra>",
+                        pathbar=dict(visible=False), domain=dict(x=[x0, x0 + 0.49], y=[0, 1]))
+        fig.add_annotation(text=f"<b>{label}</b> · {len(blatt)} Titel", x=x0, y=1.0, xref="paper", yref="paper",
+                           showarrow=False, xanchor="left", yanchor="bottom")
+    _layout(fig, 520)
+    return fig
 
 
 ETF_FARBE = COLORS["neutral"]   # Messlatte: grau gestrichelt, das Depot bleibt die eine Akzentfarbe

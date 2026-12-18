@@ -60,7 +60,7 @@
   </tr>
   {% else %}
   <tr>
-    <td>{{ t.datum|tm }}{{ t.datum[2:4] if t.datum }}</td><td>{{ t.ticker }}</td><td>{{ t.typ }}</td>
+    <td data-sort="{{ t.datum }}">{{ t.datum|tm }}{{ t.datum[2:4] if t.datum }}</td><td>{{ t.ticker }}</td><td>{{ t.typ }}</td>
     <td class="n">{{ t.stueck|num(6) if t.stueck is not none }}</td><td class="n">{{ t.kurs_eur|num(4) if t.kurs_eur is not none }}</td>
     <td class="n">{{ t.betrag_eur|num(2) if t.betrag_eur is not none }}</td><td class="n">{{ t.steuer_eur|num(2) if t.steuer_eur is not none }}</td>
     <td class="leise">{{ t.notiz }}</td>

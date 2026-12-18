@@ -1,6 +1,7 @@
 """web/daten.py gegen das Test-Vault aus conftest.py."""
 from __future__ import annotations
 
+import json
 from datetime import date
 
 import pytest
@@ -18,6 +19,12 @@ def test_lagebild_kennzahlen_und_nur_aktuelle_positionen(vault):
     assert lb["ziel_rendite"] == pytest.approx(0.05 * 0.12 + 0.01 * 0.08)
     a = next(z for z in lb["zeilen"] if z["ticker"] == "A")
     assert a["potenzial"] == pytest.approx(0.2) and lb["zeilen"][0]["ticker"] == "A"   # sortiert nach max(Ist, Ziel)
+
+
+def test_lagebild_rechtecke_ist_und_ziel(vault):
+    fig = json.loads(lagebild(heute=HEUTE)["rechtecke"])
+    assert [t["name"] for t in fig["data"]] == ["Ist", "Ziel"]
+    assert "Cash" in fig["data"][0]["labels"] and len(fig["data"][0]["labels"]) > 1
 
 
 def test_termine_offen_bis_14_tage_ueberfaellige_bleiben(vault):

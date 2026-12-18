@@ -66,6 +66,8 @@ def sid(ticker: str) -> str:
 
 
 templates.env.filters.update(tm=tm, sid=sid)
+# Neuer Dateistand ⇒ neue Adresse, sonst behält der Browser das alte Skript/CSS
+templates.env.globals["v"] = int(max(f.stat().st_mtime for f in (Path(__file__).parent / "static").iterdir()))
 
 
 @app.get("/", response_class=HTMLResponse)

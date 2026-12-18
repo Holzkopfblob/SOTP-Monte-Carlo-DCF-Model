@@ -16,6 +16,7 @@ import pandas as pd
 
 from application.holdings_service import work_queue
 from domain.calibration import verdict
+from presentation.charts.portfolio import CASH, group_treemaps
 from presentation.format import num
 from application.portfolio_service import find_valuations, journal_path, load_depot, load_journal
 from infrastructure import paths
@@ -82,7 +83,15 @@ def lagebild(heute: date | None = None) -> dict:
                 "ueberfaellig": t["ueberfaellig"]}
                for t in _termine(research, heute) if t["ticker"] in tick and t["datum"] <= bis]
 
-    return {"stand": stand, "depotwert": depotwert, "ziel_rendite": ziel_rendite, "cash": cash,
+    rechtecke = None
+    if stand:   # Gruppe wie im Optimierer: eigene Gruppe, sonst Branche; Cash = Rest zu 100 %
+        zl = [{"Firma": z["firma"], "Gruppe": je_firma[z["firma"]].get("gruppe") or je_firma[z["firma"]].get("sektor"),
+               "Ist-Gewicht": z["ist_w"], "Ziel-Gewicht": z["ziel_w"]} for z in zeilen]
+        zl.append({"Firma": CASH, "Gruppe": CASH, "Ist-Gewicht": max(0.0, 1 - sum(z["ist_w"] for z in zeilen)),
+                   "Ziel-Gewicht": max(0.0, 1 - sum(z["ziel_w"] for z in zeilen))})
+        rechtecke = group_treemaps(pd.DataFrame(zl)).to_json()
+
+    return {"rechtecke": rechtecke, "stand": stand, "depotwert": depotwert, "ziel_rendite": ziel_rendite, "cash": cash,
             "zeilen": zeilen, "aufgaben": aufgaben, "termine": termine}
 
 

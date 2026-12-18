@@ -12,7 +12,7 @@
 <h2>Ist-Werte fällig · {{ fehlt|length }} Meldung(en) ohne Eintrag</h2>
 <div class="karte tabelle"><table>
   <tr><th>Ticker</th><th>Termin</th><th>Meldung</th><th>Letzter Ist-Eintrag</th><th>Aktion</th></tr>
-  {% for r in fehlt %}<tr><td>{{ r.ticker }}</td><td>{{ r.datum|tm }}</td><td>{{ r.ereignis }}</td><td>{{ r.letzter_ist|tm if r.letzter_ist }}</td><td class="leise">{{ r.aktion }}</td></tr>{% endfor %}
+  {% for r in fehlt %}<tr><td>{{ r.ticker }}</td><td data-sort="{{ r.datum }}">{{ r.datum|tm }}</td><td>{{ r.ereignis }}</td><td data-sort="{{ r.letzter_ist or '' }}">{{ r.letzter_ist|tm if r.letzter_ist }}</td><td class="leise">{{ r.aktion }}</td></tr>{% endfor %}
 </table></div>
 <p class="leise">Termin aus termine.csv ist erreicht, aber realisierungen.csv hat seither keinen Eintrag. Wachstum erst ab 9M, Marge schon nach einem Quartal.</p>
 {% endif %}

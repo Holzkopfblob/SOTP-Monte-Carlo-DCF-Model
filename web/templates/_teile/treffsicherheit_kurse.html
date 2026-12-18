@@ -3,7 +3,7 @@
 {% elif konv.zeilen %}
 <div class="karte tabelle"><table>
   <tr><th>Firma</th><th>Stichtag</th><th class="n">Kurs damals</th><th class="n">Wert P50</th><th class="n">Kurs heute</th><th class="n">Lücke damals</th><th class="n">Lücke heute</th><th class="n">Geschlossen</th></tr>
-  {% for r in konv.zeilen %}<tr><td>{{ r.firma|kurz }}</td><td>{{ r.datum|tm }}</td><td class="n">{{ r.kurs|num(2) }}</td><td class="n">{{ r.p50|num(2) }}</td><td class="n">{{ r.kurs_heute|num(2) }}</td>
+  {% for r in konv.zeilen %}<tr><td>{{ r.firma|kurz }}</td><td data-sort="{{ r.datum }}">{{ r.datum|tm }}</td><td class="n">{{ r.kurs|num(2) }}</td><td class="n">{{ r.p50|num(2) }}</td><td class="n">{{ r.kurs_heute|num(2) }}</td>
     <td class="n">{{ r.luecke_damals|num(2) }}</td><td class="n">{{ r.luecke_heute|num(2) }}</td><td class="n">{{ r.geschlossen|pct(0) }}</td></tr>{% endfor %}
 </table></div>
 <p class="leise">Lücke = ln(Wert P50 / Kurs). „Geschlossen“ = Anteil der damaligen Lücke, den der Kurs seither aufgeholt hat (negativ = größer geworden). Kurse in Bewertungswährung; aussagekräftig erst nach Monaten.</p>

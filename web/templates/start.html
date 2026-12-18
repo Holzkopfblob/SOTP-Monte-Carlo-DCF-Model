@@ -39,6 +39,7 @@
 
 <h2>Bestand</h2>
 {% if lb.stand %}
+<div class="karte fig" data-fig="{{ lb.rechtecke }}"></div>
 <div class="karte" style="padding:0; overflow-x:auto">
 <table>
   <thead><tr><th>Firma</th><th class="n">Kurs €</th><th class="n">Fairer Wert P50</th><th class="n">Potenzial</th>
@@ -51,7 +52,7 @@
     <td class="n">{{ z.p50|num(2) }}</td>
     <td class="n {{ 'pos' if (z.potenzial or 0) > 0 else 'neg' }}">{{ z.potenzial|pct(1, True) }}</td>
     <td class="n">{{ z.rendite_pa|pct }}</td>
-    <td class="n">{{ z.ist_w|pct }} → <b>{{ z.ziel_w|pct }}</b></td>
+    <td class="n" data-sort="{{ z.ziel_w }}">{{ z.ist_w|pct }} → <b>{{ z.ziel_w|pct }}</b></td>
     <td id="spark-{{ z.ticker|sid }}"></td>
   </tr>
   {% endfor %}

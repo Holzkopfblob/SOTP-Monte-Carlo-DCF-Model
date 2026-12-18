@@ -54,7 +54,15 @@ DE_LISTING = {"GOOGL": "ABEA.DE", "VZ": "BAC.DE", "CHKP": "CPW.F", "NVDA": "NVD.
               "DHR": "DAP.DE", "CVS": "CVS.DE", "AZN": "ZEG.F", "NVO": "NOV.DE",
               "CRM": "FOO.DE",  # geprüft 03.12.2026: Xetra 177,76 € vs. 192,37 $ / 1,09 (+0,7 %)
               # je Aktie (Verhältnis unten), geprüft 02.12.2026 gegen ADR/FX/Verhältnis (±1,5 %); BHP ohne deutsches Listing
-              "SHEL": "R6C0.DE", "BP": "BPE5.DE"}
+              "SHEL": "R6C0.DE", "BP": "BPE5.DE",
+              "MU": "MTE.DE",  # geprüft 18.12.2026: Xetra 730,90 € vs. 801,79 $ / 1,076 (−1,9 %)
+              # geprüft 18.12.2026: Median 10 Tage je Platz gegen US-Schluss/EURUSD < ±3 %; TSFA = ADR (Verhältnis 1).
+              # LUMN wird dünn gehandelt (Einzeltage bis 12 % daneben).
+              "AAPL": "APC.DE", "AMD": "AMD.DE", "CL": "CPA.DE", "CMCSA": "CTP2.DE", "CSCO": "CIS.DE", "DIS": "WDP.DE",
+              "INTC": "INL.DE", "KHC": "KHNZ.DE", "KO": "CCC3.DE", "LUMN": "CYTH.F", "MDLZ": "KTF.DE", "MRVL": "9MW.DE",
+              "ORCL": "ORC.DE", "PEP": "PEP.DE", "PM": "4I1.DE", "QCOM": "QCI.DE", "TSLA": "TL0.DE", "TSM": "TSFA.F",
+              "TXN": "TII.DE", "SPCX": "SPX.DE",
+              }
 
 # Aktien je ADR (Nutzerentscheid 02.12.2026): Bewertung und Ticker laufen je ADR, TR handelt die Aktie. Kurse bleiben hier
 # in ADR-Einheiten (Register, Kalibrierung); portfolio_service.je_aktie rechnet Kurs UND Bewertung für das Depot um.

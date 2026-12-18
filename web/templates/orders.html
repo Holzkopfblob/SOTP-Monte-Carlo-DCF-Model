@@ -35,7 +35,7 @@
 {% if o.sparplaene %}
 <h2>Sparpläne</h2>
 <div class="karte" style="padding:0"><table><thead><tr><th>Firma</th><th class="n">€ / Monat</th><th class="n">Ist → Ziel</th></tr></thead><tbody>
-{% for r in o.sparplaene %}<tr><td>{{ r["Firma"]|kurz }}</td><td class="n">{{ r.get("Sparplan €/Monat")|eur }}</td><td class="n">{{ r["Ist-Gewicht"]|pct }} → {{ r["Ziel-Gewicht"]|pct }}</td></tr>{% endfor %}
+{% for r in o.sparplaene %}<tr><td>{{ r["Firma"]|kurz }}</td><td class="n">{{ r.get("Sparplan €/Monat")|eur }}</td><td class="n" data-sort="{{ r["Ziel-Gewicht"] }}">{{ r["Ist-Gewicht"]|pct }} → {{ r["Ziel-Gewicht"]|pct }}</td></tr>{% endfor %}
 </tbody></table></div>
 {% endif %}
 

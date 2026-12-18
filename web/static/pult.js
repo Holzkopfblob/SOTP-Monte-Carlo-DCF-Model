@@ -36,6 +36,39 @@
   }
   const alle = (root_ = document) => root_.querySelectorAll("[data-fig]").forEach(plot);
 
+  // Alle Tabellen mit Kopfzeile sortieren: Klick auf die Spalte = auf, ab, ursprüngliche Reihenfolge. Delegiert,
+  // damit auch per htmx nachgeladene Tabellen gehen. data-sort überschreibt den sichtbaren Text.
+  const wert = (tr, i) => {
+    const td = tr.cells[i];
+    if (!td) return "";
+    const feld = td.querySelector("input:not([type=hidden]),select");
+    const roh = (td.dataset.sort ?? (feld ? feld.value : td.textContent)).trim();
+    if (roh === "" || roh === "–") return "";
+    if (td.dataset.sort !== undefined) return isNaN(Number(roh)) ? roh : Number(roh);
+    const z = roh.replace(/[\s€%+]/g, "").replace("−", "-");            // deutsche Zahlen: 1.297,80 · +30,8 %
+    return /^-?(\d{1,3}(\.\d{3})+|\d+)(,\d+)?$/.test(z) ? Number(z.replace(/\./g, "").replace(",", ".")) : roh;
+  };
+  document.addEventListener("click", (e) => {
+    const th = e.target.closest("th");
+    const kopf = th && th.parentElement, tabelle = th && th.closest("table");
+    if (!tabelle || kopf !== tabelle.rows[0] || [...kopf.cells].some((c) => c.tagName !== "TH") || !th.textContent.trim()) return;
+    const zeilen = [...tabelle.rows].slice(1).filter((tr) => tr.cells.length === kopf.cells.length);
+    zeilen.forEach((tr, i) => { if (tr.dataset.nr === undefined) tr.dataset.nr = i; });
+    const vorher = th.getAttribute("aria-sort");
+    const neu = vorher === "ascending" ? "descending" : vorher === "descending" ? null : "ascending";
+    [...kopf.cells].forEach((c) => c.removeAttribute("aria-sort"));
+    if (neu) th.setAttribute("aria-sort", neu);
+    const i = th.cellIndex, r = neu === "descending" ? -1 : 1;
+    zeilen.sort((a, b) => {
+      if (!neu) return a.dataset.nr - b.dataset.nr;
+      const x = wert(a, i), y = wert(b, i);
+      if (x === "" || y === "") return (x === "") - (y === "");              // Leeres immer unten
+      return r * (typeof x === "number" && typeof y === "number" ? x - y
+        : String(x).localeCompare(String(y), "de", { numeric: true }));
+    });
+    zeilen.forEach((tr) => tr.parentElement.appendChild(tr));
+  });
+
   window.pultTheme = function () {
     const jetzt = root.dataset.theme || (dunkel() ? "dark" : "light");
     root.dataset.theme = jetzt === "dark" ? "light" : "dark";
