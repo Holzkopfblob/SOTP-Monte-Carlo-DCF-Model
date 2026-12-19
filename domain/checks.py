@@ -103,6 +103,27 @@ def roic_is_artifact(seg) -> bool:
     return g <= 0.0 or reinvest <= 0.0
 
 
+MIN_N_BRANCHE = 30              # Check 13: fewer comparable firms in the sector → only INFO
+
+
+def branch_check(segments, sektor: str | None, bench: dict[str, np.ndarray]) -> list[Check]:
+    """Check 13: year-1 capital per unit of revenue growth vs. the sector's P25 (SEC panel, lower bound)."""
+    out = []
+    ref = bench.get(sektor) if sektor else None
+    for seg in segments:
+        name = f"Kapitalbedarf vs. Branche · {seg.name}"
+        if ref is None or len(ref) < MIN_N_BRANCHE:
+            why = "kein Sektor" if not sektor else f"Branche {sektor}: zu wenige Vergleichswerte (n < {MIN_N_BRANCHE})"
+            out.append(Check("13", name, INFO, why))
+            continue
+        c1 = float(_year1_params(seg)["cpr"][0])
+        p25, p50 = np.percentile(ref, [25, 50])
+        detail = (f"{sektor}: c_1 {c1:.2f} vs. Branche P25 {p25:.2f} / P50 {p50:.2f} (n {len(ref)}). "
+                  "Panel ohne NWC und Zukäufe: Untergrenze des Kapitalbedarfs")
+        out.append(Check("13", name, WARN if c1 < p25 else OK, detail))
+    return out
+
+
 def _terminal(seg, base, term):
     return _rep(term) if term is not None else _rep(base)
 

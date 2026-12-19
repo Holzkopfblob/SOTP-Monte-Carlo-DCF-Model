@@ -25,7 +25,7 @@ from application.scenario_service import (
     apply_ops, named_steps_for, preset_patterns, reverse_dcf, run_scenarios, walk,
 )
 from domain.beta import MARKET_TICKER, blume, ols_2f, shrink_to_zero, term_factor
-from domain.checks import result_checks
+from domain.checks import INFO, Check, branch_check, result_checks
 from domain.models import DEFAULT_INTRA_PARAM_CORR
 from infrastructure.config_io import apply_config, build_simulation_config, parse_config_text, summarize_results
 from infrastructure import paths
@@ -249,6 +249,13 @@ def evaluate(cfg: dict, kurs: float, *, old: dict | None = None, rdcf: list[tupl
     for ch in result_checks(sc, r, cfg["metadata"], ist_fcff=cfg["metadata"].get("ist_fcff_jahr1")):
         if ch.status != "ok" and "✅" not in str(ch.status):
             out(f"  {ch.status} C{ch.id} {ch.name}: {ch.detail}")
+    try:
+        from application.reinvest_benchmark import benchmark
+        c13 = branch_check(sc.segments, cfg["metadata"].get("sektor"), benchmark())
+    except Exception as e:  # Panel fehlt oder unlesbar: Check 13 entfällt, Bewertung läuft weiter
+        c13 = [Check("13", "Kapitalbedarf vs. Branche", INFO, f"Panel nicht verfügbar ({type(e).__name__})")]
+    for ch in c13:
+        out(f"  {ch.status} C{ch.id} {ch.name}: {ch.detail}")
     if "irr" in cfg["ergebnis"]:
         i = cfg["ergebnis"]["irr"]
         out(f"  IRR P5/P50/P95 {i['p5']:.1%} / {i['p50']:.1%} / {i['p95']:.1%}")
