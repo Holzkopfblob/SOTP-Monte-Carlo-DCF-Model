@@ -164,3 +164,12 @@ def test_irr_ohne_mindestkasse_schluessel():
     vorher = equity_at(r, x)
     r.bridge_samples.pop("mindestkasse")
     assert np.array_equal(equity_at(r, x), vorher)
+
+
+def test_ev_inputs_zaehlt_mindestkasse_wie_vorher_zu_den_schulden():
+    # EV/EBITDA-Faktor ist auf der alten Definition kalibriert: Migration darf ihn nicht verschieben
+    from application.portfolio_service import ev_inputs
+    seg = SegmentConfig(name="A", base_revenue=1000.0, forecast_years=5, wacc=WACC)
+    alt = SimulationConfig(segments=[seg], corporate_bridge=CorporateBridgeConfig(net_debt=1800.0))
+    neu = SimulationConfig(segments=[seg], corporate_bridge=CorporateBridgeConfig(net_debt=800.0, minimum_cash=1000.0))
+    assert ev_inputs(neu)["schulden"] == pytest.approx(ev_inputs(alt)["schulden"])

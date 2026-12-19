@@ -51,8 +51,8 @@ def main() -> None:
     d = pd.DataFrame(rows).sort_values("delta_r_e", key=abs, ascending=False)
     ZIEL.mkdir(parents=True, exist_ok=True)
     d.to_csv(ZIEL / "vergleich.csv", index=False)
-    zeilen = [f"| {r.firma} | {r.d_e_vorher:.2f} → {r.d_e_nachher:.2f} | {r.r_e_vorher:.1%} → {r.r_e_nachher:.1%} | "
-              f"{r.delta_r_e:+.1%} |" for r in d.itertuples()]
+    zeilen = [f"| {r['firma']} | {r['d_e_vorher']:.2f} → {r['d_e_nachher']:.2f} | {r['r_e_vorher']:.1%} → "
+              f"{r['r_e_nachher']:.1%} | {r['delta_r_e']:+.1%} |" for r in d.to_dict("records")]
     md = ["# Mindestkasse aus dem Hebel: Vergleich je Depot-Titel", "",
           "Kurs zum Bewertungsstichtag; roher Vorsprung im Journal ist noch der alte (vor dem nächsten Depotlauf).", "",
           "| Titel | D/E | EK-Rendite | Δ |", "|---|---|---|---|", *zeilen]

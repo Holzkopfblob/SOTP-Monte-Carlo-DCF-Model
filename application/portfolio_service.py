@@ -85,7 +85,8 @@ def ev_inputs(sim_cfg) -> dict:
     segs = sim_cfg.segments
     return {
         "ebitda": sum(sg.base_revenue * sg.ebitda_margin.representative_value() * sg.ownership_share for sg in segs),
-        "schulden": sim_cfg.corporate_bridge.net_debt
+        # Mindestkasse (bridge_mk) zählt hier wie vor der Migration mit: die Steigung ist auf dieser Definition geschätzt
+        "schulden": sim_cfg.corporate_bridge.net_debt + sim_cfg.corporate_bridge.minimum_cash
                     + sum(sg.subsidiary_net_debt.representative_value() * sg.ownership_share for sg in segs),
         "aktien": sim_cfg.corporate_bridge.shares_outstanding,
     }
