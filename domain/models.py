@@ -210,6 +210,7 @@ class CorporateBridgeConfig:
     pension_liabilities:     float = 0.0     # Mio. (unfunded pension obligations)
     non_operating_assets:    float = 0.0     # Mio. (excess cash, real estate, investments)
     associate_investments:   float = 0.0     # Mio. (equity-method investments)
+    minimum_cash:            float = 0.0     # Mio. (gebundene Mindestkasse: mindert den Wert, kein Hebel)
 
     # Stochastic overrides (None = use scalar above)
     stochastic_corporate_costs: DistributionConfig | None = None
@@ -220,6 +221,7 @@ class CorporateBridgeConfig:
     stochastic_pension_liabilities:   DistributionConfig | None = None
     stochastic_non_operating_assets:  DistributionConfig | None = None
     stochastic_associate_investments: DistributionConfig | None = None
+    stochastic_minimum_cash:          DistributionConfig | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -298,6 +300,7 @@ class SimulationResults:
     base_pension_liabilities:   float = 0.0
     base_non_operating_assets:  float = 0.0
     base_associate_investments: float = 0.0
+    base_minimum_cash:          float = 0.0
     # Outside shareholders' part of subsidiary equity: Σ (1 − q) · (EV − ND_sub)
     base_subsidiary_minorities: float = 0.0
     segment_ownership: dict[str, float] = field(default_factory=dict)

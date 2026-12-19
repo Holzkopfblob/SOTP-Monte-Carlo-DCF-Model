@@ -65,7 +65,7 @@ def equity_at(results, r: np.ndarray) -> np.ndarray:
     else:
         stream = bridge_stream_at(np.maximum(no, 0.0) + b["beteiligungen"], r0, r)
     holding = compute_corporate_costs_pv(b["holdingkosten"], r, b["holding_g"], b["mid_year"])
-    return (ev - holding - b["nettoschulden"] - b["minderheiten"]
+    return (ev - holding - b["nettoschulden"] - b.get("mindestkasse", 0.0) - b["minderheiten"]
             - b["pensionen"] + np.minimum(no, 0.0) + stream)
 
 
@@ -106,7 +106,8 @@ RAND_MAX_ANTEIL = 0.05   # mehr Samples am Rand ⇒ Bridge > Börsenwert, IRR ni
 def debt_like(results) -> float:
     """Median der Posten, die zum Fremdkapitalzins laufen (Nettoschulden, Pensionen; negativ = Nettokasse), für D/E.
     Minderheiten, Beteiligungen und nicht-operatives Vermögen wachsen mit dem Geschäft (Rendite ≈ r̄) und hebeln
-    nicht: aus r̄·EV = r_E·E + k_d·D + r̄·M folgt r_E = r̄ + (r̄ − k_d)·D/E nur mit D ohne M."""
+    nicht: aus r̄·EV = r_E·E + k_d·D + r̄·M folgt r_E = r̄ + (r̄ − k_d)·D/E nur mit D ohne M.
+    Mindestkasse (bridge_mk) fehlt bewusst: gebundene Kasse mindert den Wert, ist aber kein Kredit zum k_d."""
     b = results.bridge_samples
     return float(np.median(b["nettoschulden"] + b["pensionen"]))
 

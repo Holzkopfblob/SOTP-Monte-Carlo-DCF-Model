@@ -400,3 +400,17 @@ class TestResultSnapshot:
         assert "ergebnis" not in collect_config(apply_config(cfg, {}))
 
 
+
+
+def test_bridge_mk_roundtrip_und_altdatei_null():
+    from infrastructure.config_io import BRIDGE_PREFIXES, bridge_dists_from_state, corporate_bridge_from_dists
+    assert "bridge_mk" in BRIDGE_PREFIXES
+    mit = {"setup_ext_bridge": True, "bridge_mk_dtype": "Fest (Deterministisch)", "bridge_mk_fixed": 500.0}
+    assert corporate_bridge_from_dists(bridge_dists_from_state(mit)).minimum_cash == 500.0
+    alt = {"setup_ext_bridge": True}
+    assert corporate_bridge_from_dists(bridge_dists_from_state(alt)).minimum_cash == 0.0
+
+
+def test_szenario_erkennt_bridge_mk():
+    from application.scenario_service import _is_model_key
+    assert _is_model_key("bridge_mk_fixed") and _is_model_key("bridge_mk_pert_mo")

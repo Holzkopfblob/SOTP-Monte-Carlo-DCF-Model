@@ -121,3 +121,46 @@ def test_bridge_assets_are_streams_so_rich_bridge_still_gives_finite_irr():
     price = 0.5 * 5000.0 / float(np.median(r.bridge_samples["aktien"]))                 # Börsenwert < Beteiligungen
     irr = implied_irr(r, price)
     assert np.mean(irr >= R_MAX - 1e-6) < 0.05 and np.all(irr > r0)
+
+
+def _mk_results(nd, mk=None, nd_pert=None, mk_pert=None):
+    seg = SegmentConfig(name="A", base_revenue=1000.0, forecast_years=5, wacc=WACC,
+                        ebitda_margin=D(T.NORMAL, mean=0.30, std=0.03),
+                        terminal_growth_rate=D(T.PERT, low=0.01, mode=0.02, high=0.03))
+    bridge = CorporateBridgeConfig(net_debt=nd, shares_outstanding=50.0, stochastic_net_debt=nd_pert,
+                                   minimum_cash=mk or 0.0, stochastic_minimum_cash=mk_pert)
+    return MonteCarloEngine(SimulationConfig(n_simulations=3000, random_seed=3, segments=[seg],
+                                             corporate_bridge=bridge)).run()
+
+
+def test_mindestkasse_fest_senkt_eigenkapital_um_genau_x():
+    ohne, mit = _mk_results(800.0), _mk_results(800.0, mk=1000.0)
+    assert np.allclose(ohne.equity_values - mit.equity_values, 1000.0)
+    assert np.all(mit.bridge_samples["mindestkasse"] == 1000.0)
+    assert mit.base_minimum_cash == pytest.approx(1000.0)
+
+
+def test_mindestkasse_gleich_aufgeschlagenen_nettoschulden_aber_ohne_hebel():
+    from domain.irr import debt_like
+    a, b = _mk_results(1800.0), _mk_results(800.0, mk=1000.0)
+    assert np.array_equal(a.price_per_share, b.price_per_share)
+    assert debt_like(a) - debt_like(b) == pytest.approx(1000.0)
+    r = np.full(len(a.price_per_share), 0.08)
+    assert np.allclose(equity_at(a, r), equity_at(b, r))
+
+
+def test_mindestkasse_stochastisch_verschiebt_zufallsfolge_nicht():
+    p = D(T.PERT, low=600.0, mode=800.0, high=1100.0)
+    a = _mk_results(800.0, nd_pert=p)
+    b = _mk_results(800.0, nd_pert=p, mk=1000.0, mk_pert=D(T.PERT, low=500.0, mode=1000.0, high=1500.0))
+    assert np.array_equal(a.bridge_samples["nettoschulden"], b.bridge_samples["nettoschulden"])
+    assert np.array_equal(a.segment_evs["A"], b.segment_evs["A"])
+    assert "Bridge | Mindestkasse" in b.input_samples
+
+
+def test_irr_ohne_mindestkasse_schluessel():
+    r = _mk_results(800.0)
+    x = np.full(len(r.price_per_share), 0.08)
+    vorher = equity_at(r, x)
+    r.bridge_samples.pop("mindestkasse")
+    assert np.array_equal(equity_at(r, x), vorher)

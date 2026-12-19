@@ -34,6 +34,7 @@ _BRIDGE_FIELD_TO_PREFIX = {
     "pension_liabilities": "bridge_pn",
     "non_operating_assets": "bridge_no",
     "associate_investments": "bridge_as",
+    "minimum_cash": "bridge_mk",
 }
 BRIDGE_PREFIXES: list[str] = list(_BRIDGE_FIELD_TO_PREFIX.values())
 
@@ -540,7 +541,7 @@ def bridge_dists_from_state(state: dict) -> dict:
             "bridge_nd": (500.0, False), "bridge_sh": (100.0, False)}
     out = {p: dist_config_from_state(state, p, d, pct) for p, (d, pct) in core.items()}
     ext = bool(state.get("setup_ext_bridge", False))
-    for p in ("bridge_mi", "bridge_pn", "bridge_no", "bridge_as"):
+    for p in ("bridge_mi", "bridge_pn", "bridge_no", "bridge_as", "bridge_mk"):
         out[p] = dist_config_from_state(state, p, 0.0) if ext else None
     return out
 
@@ -563,6 +564,7 @@ _BRIDGE_STOCHASTIC_FIELD = {
     "pension_liabilities": "stochastic_pension_liabilities",
     "non_operating_assets": "stochastic_non_operating_assets",
     "associate_investments": "stochastic_associate_investments",
+    "minimum_cash": "stochastic_minimum_cash",
 }
 _BRIDGE_FALLBACK = {"bridge_cc": 50.0, "bridge_cd": 0.09, "bridge_nd": 500.0, "bridge_sh": 100.0}
 

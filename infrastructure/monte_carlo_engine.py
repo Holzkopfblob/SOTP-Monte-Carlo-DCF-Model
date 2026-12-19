@@ -96,6 +96,7 @@ class MonteCarloEngine:
             base_pension_liabilities=bridge_bases["base_pension_liabilities"],
             base_non_operating_assets=bridge_bases["base_non_operating_assets"],
             base_associate_investments=bridge_bases["base_associate_investments"],
+            base_minimum_cash=bridge_bases["base_minimum_cash"],
             base_subsidiary_minorities=bridge_bases["base_subsidiary_minorities"],
             segment_ownership=bridge_bases["segment_ownership"],
             price_per_share=price_per_share,
@@ -270,6 +271,9 @@ class MonteCarloEngine:
             outside_nd += (1.0 - share[k]) * nd
             outside_equity += (1.0 - share[k]) * (ev - nd)
 
+        # Mindestkasse zuletzt ziehen: ein neues Feld verschiebt die Zufallsfolge der übrigen Posten nicht
+        mk_arr = self._sample_bridge_param(bridge.stochastic_minimum_cash, bridge.minimum_cash, n)
+
         # Track stochastic bridge inputs for sensitivity
         if bridge.stochastic_corporate_costs is not None:
             input_samples["Bridge | Holdingkosten"] = corp_costs_arr
@@ -287,6 +291,8 @@ class MonteCarloEngine:
             input_samples["Bridge | Nicht-operative Assets"] = non_op_arr
         if bridge.stochastic_associate_investments is not None:
             input_samples["Bridge | Beteiligungen"] = associates_arr
+        if bridge.stochastic_minimum_cash is not None:
+            input_samples["Bridge | Mindestkasse"] = mk_arr
 
         # holding costs grow with the business: revenue-weighted TV-g of the segments
         holding_g = np.average([d.tv_g if d.tv_g is not None else np.zeros(n)
@@ -296,7 +302,7 @@ class MonteCarloEngine:
                                              self.config.mid_year_convention)
 
         equity_values = (
-            total_ev - pv_corp - (net_debt_arr - outside_nd) - minority_arr - pension_arr
+            total_ev - pv_corp - (net_debt_arr - outside_nd) - mk_arr - minority_arr - pension_arr
             + non_op_arr + associates_arr
         )
         price_per_share = equity_values / shares_arr
@@ -304,6 +310,7 @@ class MonteCarloEngine:
             "holdingkosten": np.broadcast_to(corp_costs_arr, (n,)),
             "nettoschulden": net_debt_arr - outside_nd, "minderheiten": minority_arr, "pensionen": pension_arr,
             "nicht_operativ": non_op_arr, "beteiligungen": associates_arr, "aktien": shares_arr,
+            "mindestkasse": np.broadcast_to(mk_arr, (n,)),
             "diskont_holding": np.broadcast_to(corp_disc_arr, (n,)),
             "holding_g": holding_g, "mid_year": self.config.mid_year_convention,
         }
@@ -319,6 +326,7 @@ class MonteCarloEngine:
             "base_pension_liabilities": float(np.mean(pension_arr)),
             "base_non_operating_assets": float(np.mean(non_op_arr)),
             "base_associate_investments": float(np.mean(associates_arr)),
+            "base_minimum_cash": float(np.mean(mk_arr)),
             "base_subsidiary_minorities": float(np.mean(outside_equity)),
             "segment_ownership": share,
         }
