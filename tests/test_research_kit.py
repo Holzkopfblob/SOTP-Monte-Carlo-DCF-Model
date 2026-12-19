@@ -106,3 +106,11 @@ def test_segment_alt_unveraendert_und_szenario_kapitalbedarf():
     assert len(standard_szenarien(1)) == 4
     n = standard_szenarien(1, cpr=True)
     assert n[-1] == ("Kapitalbedarf +25 %", [{"muster": "s*_cpr", "op": "*", "wert": 1.25}])
+
+
+def test_segment_dcx_t_schreibt_endwert():
+    s = segment(*_seg_args(), None, None, None, None, (FEST, 8), (FEST, 2), cpr=(FEST, 0.8), ronic=(FEST, 12),
+                dcx=(FEST, 1.0), dcx_t=(FEST, 0.5))
+    assert s["s0_dcx_term_dtype"] == FEST and s["s0_dcx_term_fixed"] == 0.5
+    assert "s0_dcx_term_dtype" not in segment(*_seg_args(), None, None, None, None, (FEST, 8), (FEST, 2),
+                                             cpr=(FEST, 0.8), ronic=(FEST, 12))

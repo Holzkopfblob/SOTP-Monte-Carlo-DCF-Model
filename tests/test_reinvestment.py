@@ -98,3 +98,23 @@ def test_lognormal_wird_fest():
     ln = DistributionConfig(dist_type=DistributionType.LOGNORMAL, ln_mu=math.log(0.08), ln_sigma=0.1)
     r = translate_legacy(**(B | {"cx": ln}))
     assert r.capital_per_revenue.dist_type == DistributionType.FIXED and "verteilung_fest" in r.flags
+
+
+@pytest.mark.parametrize("rg,tvg,cx", [(0.012, 0.012, 0.30), (0.0, 0.0, 0.08)])
+def test_jahr1_gleich_bei_kappung_und_kleinem_wachstum(rg, tvg, cx):
+    z = B | {"revenue_growth": F(rg), "terminal_growth": F(tvg), "cx": F(cx)}
+    r = translate_legacy(**z)
+    k = math.exp(-0.5)
+    g1 = tvg + (rg - tvg) * k
+    c_t = terminal_capital_per_revenue(r.ronic_terminal.fixed_value, tvg, 0.22, 0.04, 0.25)
+    c1 = min(max(c_t + (r.capital_per_revenue.representative_value() - c_t) * k, 0.0), C_MAX)
+    d_t = r.maintenance_capex_pct_terminal.fixed_value
+    d1 = d_t + (r.maintenance_capex_pct.fixed_value - d_t) * k
+    cx1 = 0.06 + (cx - 0.06) * k
+    assert c1 * g1 / (1 + g1) + d1 == pytest.approx((cx1 - 0.04) + 0.10 * g1 / (1 + g1))
+
+
+def test_ungekappt_d_bleibt_konstant():
+    r = translate_legacy(**B)
+    assert r.maintenance_capex_pct.fixed_value == pytest.approx(r.maintenance_capex_pct_terminal.fixed_value)
+    assert r.flags == ()

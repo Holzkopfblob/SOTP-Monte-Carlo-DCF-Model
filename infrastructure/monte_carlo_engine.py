@@ -388,7 +388,7 @@ class MonteCarloEngine:
     # fade targets; popped before samples are used as inputs/sensitivities.
     _TERMINALS_KEY = "__terminals__"
 
-    _FADE_KEYS = ["ebitda_margin", "da_pct_revenue", "tax_rate"]
+    _FADE_KEYS = ["ebitda_margin", "da_pct_revenue", "tax_rate", "maintenance_capex_pct"]
 
     def _build_segment_output(
         self,
@@ -406,6 +406,7 @@ class MonteCarloEngine:
             "ebitda_margin":         seg.ebitda_margin_terminal,
             "da_pct_revenue":        seg.da_pct_revenue_terminal,
             "tax_rate":              seg.tax_rate_terminal,
+            "maintenance_capex_pct": seg.maintenance_capex_pct_terminal,
         }
 
         s: dict[str, np.ndarray] = {}
@@ -439,7 +440,7 @@ class MonteCarloEngine:
             ).sample(n, self.rng)
             s["Exit-Multiple"] = np.maximum(s["Exit-Multiple"], 0.1)
 
-        # Reinvestition: c fadet (mit RONIC) auf c_T = (1+g)·NOPAT/RONIC; d konstant.
+        # Reinvestition: c fadet (mit RONIC) auf c_T = (1+g)·NOPAT/RONIC; d fadet wie em/da/tx (nicht gekappt).
         # c ist ein Fade-Startwert und darf außerhalb [0, C_MAX] liegen (Jahr 1 trifft sonst
         # nicht), also wird erst der Jahrespfad gekappt, nicht die Startwerte.
         c0 = raw["capital_per_revenue"]
@@ -460,8 +461,7 @@ class MonteCarloEngine:
         else:
             c_path = c0
         s[self._LABEL_MAP["capital_per_revenue"]] = np.clip(c_path, 0.0, C_MAX)
-        s[self._LABEL_MAP["maintenance_capex_pct"]] = raw["maintenance_capex_pct"]
-        terminals["maintenance_capex_pct"] = raw["maintenance_capex_pct"]
+        terminals.setdefault("maintenance_capex_pct", raw["maintenance_capex_pct"])
 
         return s
 

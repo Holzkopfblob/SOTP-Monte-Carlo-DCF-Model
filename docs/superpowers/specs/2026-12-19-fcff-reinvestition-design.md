@@ -51,7 +51,7 @@ FCFF_t      = NOPAT_t − Reinv_t
 - `c_T = (1 + g_TV) · NOPAT-Marge_T / RONIC` je Sample (der Faktor 1 + g, weil ΔUmsatz_{T+1} = g/(1+g) · Umsatz_{T+1};
   nur so ergibt sich exakt `NOPAT · (1 − g/RONIC)`, Korrektur 19.12. beim Planen) (NOPAT-Marge aus End-EBITDA, End-D&A, End-Steuer). Eingabe ist RONIC,
   nicht c_T: Die Telko-Regel (RONIC = WACC) wird so eine Eingabe statt einer Capex-Formel.
-- `d` = Dauer-Capex netto über D&A in % vom Umsatz (Frequenzen, Erhaltungsüberhang, Flottenerneuerung), konstant,
+- `d` = Dauer-Capex netto über D&A in % vom Umsatz (Frequenzen, Erhaltungsüberhang, Flottenerneuerung); d fadet wie alle Treiber; Übersetzung: d_1 nimmt den Jahr-1-Rest auf (Ruling 6, 19.12.),
   darf negativ sein (Capex < D&A, Check 7 warnt dann wie bisher).
 - Schrumpft der Umsatz, wird Kapital frei (Reinv < 0). **Meine Wahl**, symmetrisch wie bei Damodaran; Ausnahme ist
   `d`, das bleibt.

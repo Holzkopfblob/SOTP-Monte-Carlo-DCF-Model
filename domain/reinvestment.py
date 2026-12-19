@@ -29,7 +29,8 @@ class Reinvestment:
     # Fade-Startwert; Grenzen [0, C_MAX] gelten für die Jahreswerte, die Engine kappt den Pfad.
     capital_per_revenue: DistributionConfig
     ronic_terminal: DistributionConfig | None
-    maintenance_capex_pct: DistributionConfig
+    maintenance_capex_pct: DistributionConfig   # Fade-Startwert (ohne Endwert: konstant)
+    maintenance_capex_pct_terminal: DistributionConfig | None
     flags: tuple[str, ...]
 
 
@@ -107,6 +108,10 @@ def translate_legacy(*, cx, cx_term, nwc, nwc_term, em, em_term, da, da_term,
             c1, fest = min(max(c1, 0.0), C_MAX), True
             flags.append("c1_gekappt")
     c_start = c_t + (c1 - c_t) / k
+    # d fadet wie alle Treiber und nimmt den Rest der alten Jahr-1-Nettoinvestition auf (Ruling 6)
+    r_1 = (cx1 - da1) + nwc1 * g1 / (1 + g1)
+    d1 = r_1 - c1 * g1 / (1 + g1)
+    d_start = d + (d1 - d) / k
 
     if fest or cx.dist_type == DistributionType.FIXED:
         c = _fixed(c_start)
@@ -116,4 +121,6 @@ def translate_legacy(*, cx, cx_term, nwc, nwc_term, em, em_term, da, da_term,
         if c.dist_type == DistributionType.FIXED:
             flags.append("verteilung_fest")
 
-    return Reinvestment(c, _fixed(ronic) if fade else None, _fixed(d), tuple(flags))
+    if fade:
+        return Reinvestment(c, _fixed(ronic), _fixed(d_start), _fixed(d), tuple(flags))
+    return Reinvestment(c, None, _fixed(d1), None, tuple(flags))

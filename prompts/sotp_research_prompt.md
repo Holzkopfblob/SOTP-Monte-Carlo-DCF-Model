@@ -52,7 +52,7 @@ Je Segment und Jahr t = 1 … T (Fade-Modell, Parameter-Fade an):
   FCFF   = NOPAT − Reinv       (Brutto-Capex = D&A + Reinv; schrumpft der Umsatz, wird Kapital frei, d bleibt)
   c_T    = (1 + g_TV) · NOPAT-Marge_T / RONIC     (je Ziehung; RONIC ist die Eingabe, nicht c_T)
   Endwert = FCFF_{T+1} / (WACC − g_TV) mit FCFF_{T+1} = NOPAT·(1 − g/RONIC) − d·Umsatz, ENDWERTE (Marge, D&A, Steuer)
-  Kürzel: s{i}_cpr = c als VERHÄLTNIS (0,8 = 0,80 je Euro Mehrumsatz, keine %), s{i}_ronic in %, s{i}_dcx = d in %.
+  Kürzel: s{i}_cpr = c als VERHÄLTNIS (0,8 = 0,80 je Euro Mehrumsatz, keine %), s{i}_ronic in %, s{i}_dcx = d in % (Fade-Start), optional s{i}_dcx_term = Endwert von d in % (nur mit Parameter-Fade).
   c ist ein Fade-START (Jahr 1 wie bei allen Treibern), die Engine begrenzt c je Jahr auf [0, 3]; RONIC gilt nur mit
   Parameter-Fade und ist eine absolute Rendite (folgt nicht dem gezogenen WACC).
   Diskontierung Mid-Year, auch für den Gordon-Endwert (nicht Exit-Multiple); WACC je Segment ohne Fade.
@@ -252,7 +252,7 @@ TEIL 6 · PARAMETER JE SEGMENT (Kurzreferenz)
 | Steuer            | s{i}_tx, _tx_term | PERT            | effektive Quote ± 2–3 pp                             |
 | Kapitalbedarf c   | s{i}_cpr    | PERT (±25 %)          | Verhältnis je Euro Mehrumsatz, Fade-Start, R-05      |
 | RONIC (in %)      | s{i}_ronic  | fest                  | R-05a; wirkt nur mit Parameter-Fade                  |
-| Dauer-Capex d (%) | s{i}_dcx    | fest (Standard 0)     | R-05b                                                |
+| Dauer-Capex d (%) | s{i}_dcx, _dcx_term | fest (Standard 0) | R-05b; Endwert nur mit Parameter-Fade        |
 | WACC              | s{i}_wacc   | Normal (μ, σ 0,6)     | Kit wacc()                                           |
 | Endwachstum       | s{i}_tvg    | PERT                  | R-11                                                 |
 Korrelation zwischen Segmenten: gleicher Kunde/Endmarkt 0,5–0,7, verschieden 0,2–0,4.
@@ -414,7 +414,7 @@ WEG B – Antwort im Chat, in dieser Reihenfolge:
   Segmentfelder: seg_i_name, seg_i_basrev, seg_i_fyrs, seg_i_growth_mode = "Fade-Modell (g konvergiert zum
     Terminal-Wachstum)", seg_i_fade_speed, seg_i_param_fade = true, seg_i_tv_method = "Gordon Growth Model
     (Ewige Rente)", seg_i_intra_corr = false; optional seg_i_anteil + s{i}_snd (R-26).
-  Präfixe: s{i}_rg, _em, _em_term, _da, _da_term, _tx, _tx_term, _cpr, _ronic, _dcx, _wacc, _tvg
+  Präfixe: s{i}_rg, _em, _em_term, _da, _da_term, _tx, _tx_term, _cpr, _ronic, _dcx, _dcx_term, _wacc, _tvg
     (alte Kürzel _cx, _cx_term, _nwc, _nwc_term werden beim Laden übersetzt, für neue Analysen nicht mehr schreiben;
     cpr als Verhältnis, ronic und dcx in %);
     bridge_cc, _cd, _nd, _sh, _mi, _pn, _no, _as.

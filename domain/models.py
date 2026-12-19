@@ -141,6 +141,8 @@ class SegmentConfig:
     tax_rate_terminal:              DistributionConfig | None = None
     # RONIC im Endwert: c fadet auf c_T = (1+g)·NOPAT/RONIC (None = c bleibt konstant)
     ronic_terminal:                 DistributionConfig | None = None
+    # Dauer-Capex d fadet wie die anderen Treiber (None = konstant)
+    maintenance_capex_pct_terminal: DistributionConfig | None = None
 
     # ── Phase 4: Intra-segment parameter correlation ──────────────────
     # Optional 7×7 correlation matrix for the value drivers within this

@@ -60,7 +60,7 @@ def d(p: str, kind: str, *v) -> dict:
 
 
 def segment(i, name, rev, yrs, lam, rg, em, em_t, da, da_t, tx, tx_t, cx, cx_t, nwc, nwc_t, wacc_, tvg, *,
-            cpr=None, ronic=None, dcx=None) -> dict:
+            cpr=None, ronic=None, dcx=None, dcx_t=None) -> dict:
     """Ein Segment im Fade-Modell mit Parameter-Fade und Gordon-Endwert; Parameter als (kind, *werte).
     Neue Reinvestition: cpr (c als Verhältnis), ronic (%), dcx (d, %; Standard fest 0) statt cx/nwc (dann None)."""
     if cpr is not None and any(v is not None for v in (cx, cx_t, nwc, nwc_t)):
@@ -70,6 +70,8 @@ def segment(i, name, rev, yrs, lam, rg, em, em_t, da, da_t, tx, tx_t, cx, cx_t, 
          f"seg_{i}_tv_method": GORDON, f"seg_{i}_intra_corr": True}
     reinv = ([("cpr", cpr), ("ronic", ronic), ("dcx", dcx or (FEST, 0.0))] if cpr is not None else
              [("cx", cx), ("cx_term", cx_t), ("nwc", nwc), ("nwc_term", nwc_t)])
+    if dcx_t is not None:
+        reinv.append(("dcx_term", dcx_t))
     for p, v in [("rg", rg), ("em", em), ("em_term", em_t), ("da", da), ("da_term", da_t),
                  ("tx", tx), ("tx_term", tx_t), *reinv, ("wacc", wacc_), ("tvg", tvg)]:
         if v is not None:

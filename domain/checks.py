@@ -74,7 +74,11 @@ def _year1_params(seg) -> dict[str, np.ndarray]:
     if c_t is not None and seg.revenue_growth_mode == RevenueGrowthMode.FADE:
         c = build_fade_curve(c, np.array([c_t]), seg.forecast_years, seg.fade_speed)
     out["cpr"] = np.clip(c, 0.0, C_MAX)
-    out["dcx"] = np.array([_rep(seg.maintenance_capex_pct)])
+    d = np.array([_rep(seg.maintenance_capex_pct)])
+    if seg.maintenance_capex_pct_terminal is not None and seg.revenue_growth_mode == RevenueGrowthMode.FADE:
+        d = build_fade_curve(d, np.array([_rep(seg.maintenance_capex_pct_terminal)]),
+                             seg.forecast_years, seg.fade_speed)
+    out["dcx"] = d
     return out
 
 
@@ -99,7 +103,8 @@ def roic_is_artifact(seg) -> bool:
     """
     g = _rep(seg.revenue_growth)
     c1 = float(np.atleast_2d(_year1_params(seg)["cpr"])[0, 0])
-    reinvest = c1 * g / (1.0 + g) + _rep(seg.maintenance_capex_pct)
+    d1 = float(np.atleast_2d(_year1_params(seg)["dcx"])[0, 0])
+    reinvest = c1 * g / (1.0 + g) + d1
     return g <= 0.0 or reinvest <= 0.0
 
 
@@ -146,7 +151,7 @@ def config_checks(segments) -> list[Check]:
                              f"Warnung unter {MIN_WACC_TVG_SPREAD * 100:.0f} pp)"))
         name = f"Capex > D&A im Endwert · {seg.name}"
         da = _terminal(seg, seg.da_pct_revenue, seg.da_pct_revenue_terminal)
-        d = _rep(seg.maintenance_capex_pct)
+        d = _terminal(seg, seg.maintenance_capex_pct, seg.maintenance_capex_pct_terminal)
         g_long = _terminal_g(seg)
         nopat = ((_terminal(seg, seg.ebitda_margin, seg.ebitda_margin_terminal) - da)
                  * (1.0 - _terminal(seg, seg.tax_rate, seg.tax_rate_terminal)))

@@ -40,7 +40,7 @@ BRIDGE_PREFIXES: list[str] = list(_BRIDGE_FIELD_TO_PREFIX.values())
 DIST_PARAMS: list[str] = [
     "rg", "em", "da", "tx", "cx", "nwc", "wacc", "tvg", "evm",
     # FCFF-B: Kapital je Mehrumsatz, RONIC im Endwert, Dauer-Capex (ersetzen cx/nwc in neuen Bewertungen)
-    "cpr", "ronic", "dcx",
+    "cpr", "ronic", "dcx", "dcx_term",
     # Punkt 4: net debt of a partly owned subsidiary (Mio., not %)
     "snd",
     # Phase 3: terminal distribution params for parameter fade
@@ -463,10 +463,12 @@ def segment_config_from_state(state: dict, i: int):
     # Terminal targets only exist when fade AND parameter fade are on.
     param_fade = is_fade and bool(state.get(f"seg_{i}_param_fade", False))
     legacy = f"s{i}_cpr_dtype" not in state
-    terms = dict.fromkeys(["em", "da", "tx", "cx", "nwc"])
+    terms = dict.fromkeys(["em", "da", "tx", "cx", "nwc", "dcx"])
     if param_fade:
         for p, dflt in [("em", 18.0), ("da", 3.0), ("tx", 25.0)] + ([("cx", 4.0), ("nwc", 8.0)] if legacy else []):
             terms[p] = dist(f"{p}_term", dflt)
+        if not legacy and f"s{i}_dcx_term_dtype" in state:
+            terms["dcx"] = dist("dcx_term", 0.0)
 
     tv_method = TerminalValueMethod(
         state.get(f"seg_{i}_tv_method", TerminalValueMethod.GORDON_GROWTH.value))
@@ -496,6 +498,7 @@ def segment_config_from_state(state: dict, i: int):
             terminal_growth=tv_growth, wacc=rv(dist("wacc", 9.0)), fade_speed=fade_speed,
             growth_fade=is_fade, gordon=tv_method == TerminalValueMethod.GORDON_GROWTH)
         cpr, ronic, dcx = re.capital_per_revenue, re.ronic_terminal, re.maintenance_capex_pct
+        terms["dcx"] = re.maintenance_capex_pct_terminal
     else:
         cpr, dcx = dist("cpr", 0.5, pct=False), dist("dcx", 0.0)
         ronic = dist("ronic", 10.0) if param_fade else None
@@ -511,6 +514,7 @@ def segment_config_from_state(state: dict, i: int):
         capital_per_revenue=cpr,
         maintenance_capex_pct=dcx,
         ronic_terminal=ronic,
+        maintenance_capex_pct_terminal=terms["dcx"],
         wacc=dist("wacc", 9.0),
         terminal_method=tv_method,
         terminal_growth_rate=tv_growth,

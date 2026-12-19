@@ -132,3 +132,29 @@ def test_check7_negatives_d_warnt():
 def test_check7_ohne_ronic_c_null_ok_hinweis():
     cs = [c for c in config_checks([_check_seg(None, cpr=0.0)]) if c.id == "7"]
     assert cs[0].status == OK and "kein Wachstumskapital" in cs[0].detail
+
+
+@pytest.mark.parametrize("rg,tvg", [(1.2, 1.1), (0.0, 0.0)])
+def test_jahr1_fcff_gleich_bei_kappung_und_kleinem_wachstum(rg, tvg):
+    state = _state(_seg(rg=rg, tvg=tvg, cx=30.0, cx_t=6.0))
+    seg = segment_config_from_state(state, 0)
+    k = math.exp(-0.5)
+    g1 = tvg / 100 + (rg - tvg) / 100 * k
+    rev1 = 1000 * (1 + g1)
+    em1, cx1 = 0.22 + (0.20 - 0.22) * k, 0.06 + 0.24 * k
+    alt = (em1 - 0.04) * rev1 * 0.75 + 0.04 * rev1 - cx1 * rev1 - 0.10 * (rev1 - 1000)
+    assert year1_fcff(seg) == pytest.approx(alt, rel=1e-9)
+    res = MonteCarloEngine(simulation_config_from_state(state), diagnostics=False).run()
+    cf = next(iter(res.segment_cashflows.values()))
+    assert float(np.asarray(cf.fcff)[0, 0]) == pytest.approx(year1_fcff(seg), rel=1e-9)
+
+
+def test_neuer_state_dcx_term_nur_mit_parameter_fade():
+    s = segment(0, "N", 1000, 5, 0.5, (FEST, 5), (FEST, 20), (FEST, 20), (FEST, 4), (FEST, 4), (FEST, 25), (FEST, 25),
+                None, None, None, None, (FEST, 8), (FEST, 2), cpr=(FEST, 0.8), ronic=(FEST, 12),
+                dcx=(FEST, 1.0), dcx_t=(FEST, 0.0))
+    assert s["s0_dcx_term_fixed"] == 0.0
+    seg = segment_config_from_state(s, 0)
+    assert seg.maintenance_capex_pct_terminal.fixed_value == 0.0
+    s["seg_0_param_fade"] = False
+    assert segment_config_from_state(s, 0).maintenance_capex_pct_terminal is None
