@@ -1,9 +1,11 @@
-# SOTP Monte-Carlo DCF – Research-Prompt (v4, Stand 30.11.2026)
+# SOTP Monte-Carlo DCF – Research-Prompt (v5, Stand 19.12.2026)
 
 > **Anleitung.** `[UNTERNEHMEN]` ersetzen. Zwei Wege, gleiche Regeln:
 > - **Weg A (Standard): Claude Code im Repo.** Ergebnis ist ein Skript `Documents/<TICKER>-SOTP-<JJJJ-MM>/build_and_run.py`
 >   mit `application/research_kit.py`. Das Kit baut das JSON, rechnet wie die App und schreibt Register, Depot und CSVs.
 > - **Weg B: Chat ohne Repo** (Web-Zugriff nötig). Ergebnis ist ein JSON-Block für „📋 Research-Ergebnis einfügen“ (Teil 8).
+>
+> **Neu in v5 (19.12.2026):** Reinvestition folgt dem Umsatzzuwachs (c, RONIC, d statt Capex-/NWC-Quoten), Endwert über RONIC, neuer Check 13 (Hinweis), Szenario „Kapitalbedarf +25 %“.
 >
 > v4 ersetzt v3 (16.11.). Neu: Regelwerk aus ~45 Bewertungen (Teil 4), feste Check-Reihenfolge mit den App-Nummern
 > (Teil 5), Abschluss als Pflicht (Teil 7). Gestrichen: Lehrbuchtexte zu Verteilungen, Sampling und Intra-Copula
@@ -42,11 +44,17 @@ TEIL 2 · DAS MODELL IN KÜRZE (was mit deinen Zahlen passiert)
 ══════════════════════════════════════════════════════════════════════════════
 
 Je Segment und Jahr t = 1 … T (Fade-Modell, Parameter-Fade an):
-  p(t)   = p_end + (p_start − p_end) · e^(−λ·t)     für Wachstum, EBITDA-Marge, D&A, Steuer, Capex, NWC
+  p(t)   = p_end + (p_start − p_end) · e^(−λ·t)     für Wachstum, EBITDA-Marge, D&A, Steuer, Kapitalbedarf c
   Umsatz = Umsatz_{t−1} · (1 + g_t)
   EBIT   = Umsatz · (EBITDA% − D&A%);   Steuer = max(EBIT, 0) · t, abzüglich Verlustvortrag aus früheren Prognosejahren
-  FCFF   = EBIT − Steuer + D&A − Capex − (Umsatz_t − Umsatz_{t−1}) · NWC%      ← NWC% der UMSATZÄNDERUNG
-  Endwert = FCFF_{T+1} / (WACC − g_TV), FCFF_{T+1} mit den ENDWERTEN (Marge, D&A, Capex, NWC, Steuer)
+  NOPAT  = EBIT − Steuer
+  Reinv  = c · (Umsatz_t − Umsatz_{t−1}) + d · Umsatz_t      ← c je Euro MEHRUMSATZ, d Dauer-Capex in % vom Umsatz
+  FCFF   = NOPAT − Reinv       (Brutto-Capex = D&A + Reinv; schrumpft der Umsatz, wird Kapital frei, d bleibt)
+  c_T    = (1 + g_TV) · NOPAT-Marge_T / RONIC     (je Ziehung; RONIC ist die Eingabe, nicht c_T)
+  Endwert = FCFF_{T+1} / (WACC − g_TV) mit FCFF_{T+1} = NOPAT·(1 − g/RONIC) − d·Umsatz, ENDWERTE (Marge, D&A, Steuer)
+  Kürzel: s{i}_cpr = c als VERHÄLTNIS (0,8 = 0,80 je Euro Mehrumsatz, keine %), s{i}_ronic in %, s{i}_dcx = d in %.
+  c ist ein Fade-START (Jahr 1 wie bei allen Treibern), die Engine begrenzt c je Jahr auf [0, 3]; RONIC gilt nur mit
+  Parameter-Fade und ist eine absolute Rendite (folgt nicht dem gezogenen WACC).
   Diskontierung Mid-Year, auch für den Gordon-Endwert (nicht Exit-Multiple); WACC je Segment ohne Fade.
 
   ⚠ Der eingegebene Wert ist der Fade-START, nicht Jahr 1: Jahr 1 = p_end + (p_start − p_end)·e^(−λ).
@@ -107,8 +115,19 @@ R-03 Jahr 1          J1 aus dem Firmenausblick fürs nächste Jahr, sonst Q-Tren
                      (Annahme). Ausblick des laufenden Jahres nur zur Plausibilisierung von LTM/C11.
 R-04 Endmargen       Mit Firmenziel (CMD): Untergrenze des Ziels bzw. Ziel −1 pp (ENR, GEV, RHM, MTX, HAG).
                      Ohne Ziel: Niveau der letzten 3 Jahre ohne Sonderlasten (RTX, LMT, GE).
-R-05 End-D&A/Capex   End-D&A = 0,8–1,0 × End-Capex (C7/C10), Capex-Ende = Quote vor einer
-                     Investitionsphase (GOOGL/AMZN: Capex-Fade, AWS 105 → 25 %).
+R-05 Kapitalbedarf c  (ersetzt alte R-05/R-10) c = Σ(Capex − D&A + ΔNWC) / Σ ΔUmsatz aus 3–5 Jahren Historie;
+                     Zukäufe als Capex mitzählen, wenn das Wachstum aus ihnen stammt. Start-c = Mittel, Band
+                     ±25 % relativ (PERT). Anzahlungen/Vertragsverbindlichkeiten (Triebwerke, Rüstung mit
+                     Vorauszahlung) senken c; c ≥ 0, Float-Vorteil nicht über negatives c abbilden;
+                     einmalige Anzahlungswellen als Schuld in nd/no (GEV). Investitionsphase: c-Start hoch,
+                     fadet auf das Dauerniveau (GOOGL/AMZN). Gegenprobe Check 13 (nur Hinweis, siehe Teil 5).
+                     End-D&A bleibt Eingabe (Steuerschild), nahe am Erhaltungs-Capex.
+R-05a RONIC          Standard 1,5–3 × WACC je nach Burggraben, Wahl begründen. Telko und regulierte
+                     Netze/Konzessionen: RONIC = WACC. Check 7 warnt bei RONIC < WACC.
+R-05b Dauer-Capex d  In d (% Umsatz, fest): Frequenzen als Dauer-Capex (US-Mobilfunk 2 %, AT&T 1,5 %, Europa/
+                     Afrika 1 %); Erhaltungsüberhang über D&A; Miet-/Leasingflotte (Erneuerung ≈ D&A·(1+g) −
+                     D&A); Pharma-BD/Einlizenzierung (Grundsatzfrage offen, bis dahin in d). Weniger Wachstum
+                     darf diesen Capex nicht freisetzen. d < 0 bei g > 0 warnt (Check 7).
 R-06 Konzernkosten   Enthält das Segment-OP zugeteilte Konzernkosten, auch Corporate-D&A/-Capex nach
                      Umsatz auf Segmente verteilen (MDT, GE). Sonst Corporate als bridge_cc.
 R-07 Einmaleffekte   Aus LTM heraus und benennen (RTX IEEPA-Erstattung, META Rechtsrückstellung,
@@ -118,11 +137,9 @@ R-08 SBC             Aufwand in der Marge; nur wenn das Segment-OP SBC ausklamme
 R-09 Steuer          Effektive Quote mit Band; Steuergutschriften als negativer Satz nur bei Versorgern
                      mit PTC/ITC (NEE). Vorübergehende Steuereffekte im FCF (latente Steuern, F&E-Sofort-
                      abzug US 2025) nicht in die Marge, nur in der C11-Überleitung.
-R-10 NWC             Anzahlungen/Vertragsverbindlichkeiten finanzieren mit ⇒ NWC 0–10 % (Triebwerke,
-                     Rüstung mit Vorauszahlung); Float-Geschäft negativ (BKNG). Einmalige
-                     Anzahlungswellen als Schuld in nd/no, nicht als Dauerzufluss (GEV 5–16 Mrd.).
+R-10 (entfallen)     NWC steckt in c, siehe R-05.
 R-11 Endwachstum     tvg 1,5–3 %, < WACC − 3 pp. Endliche Konzessionen NIE über negatives tvg: Barwert
-                     bis Laufzeitende in bridge_no (DG Autoroutes).
+                     bis Laufzeitende in bridge_no (DG Autoroutes). Konzession/Netz im Gordon-Segment: RONIC = WACC (R-05a).
 R-12 Rohstoffe       J1 zum Terminpreis, Endwert-Marge zum Mittelpreis (Mittel aus Spot und 5-J.-
                      Schnitt; Cu 4,75 $/lb, Au 3.000, Mo 22), Band = Preiszyklus; Margen aus Stückkosten
                      (by-product), Minderheiten-Minen quotal (FCX, BHP).
@@ -192,14 +209,19 @@ TEIL 5 · CHECKS (Reihenfolge; Nummern wie in der App, A = automatisch)
 | 3  | WACC-Plausibilität            | Branche, Rating, Zinsniveau passen                  | Beta/Spread begründen                  |
 | 4A | TV-g ≪ WACC                   | g < WACC − 3 pp                                     | g senken                               |
 | 5A | TV/EV                         | < 60 % (75 % Warnung)                               | T verlängern, Endwerte prüfen          |
-| 6A | ROIC vs. WACC                 | ROIC > WACC oder Artefakt benannt (NWC < 0, g ≤ 0)  | Endmarge/Capex prüfen                  |
-| 7A | Capex > D&A im Endwert        | End-D&A ≤ End-Capex bei g > 0                       | End-D&A = 0,9 × End-Capex (R-05)       |
+| 6A | ROIC vs. WACC                 | ROIC > WACC oder Artefakt benannt (c = 0, g ≤ 0)    | Endmarge/c/RONIC prüfen                |
+| 7A | RONIC und Dauer-Capex         | RONIC ≥ WACC; RONIC ≤ 3 × WACC (bei Brutto-End-Capex ≥ 8 %); d ≥ 0 bei g > 0 | RONIC/d begründen (R-05a/b)   |
 | 8  | Korrelationen                 | gleicher Endmarkt ⇒ höher; Matrix konsistent        | anpassen                               |
 | 9A | Fair Value vs. Kurs           | Lücke ≤ 50 %                                        | Reverse DCF + Annahmen gegen Evidenz   |
 | 10 | Steady State                  | End-FCFF-Marge plausibel gegen Historie/Peers       | Endwerte prüfen                        |
 | 11A| Jahr-1-FCFF vs. Ist           | Modell-FCFF J1 ≈ FCF-Ausblick (+ Zinsen n. St.)     | Überleitung zeigen, > 25 % ⇒ Parameter |
 | 12A| Basisraten                    | Modell-Median in P10–P90 der Branche                | Evidenz nennen (Auftragsbestand …)     |
+| 13 | Kapitalbedarf vs. Branche     | c Jahr 1 ≥ P25 der Branche (SEC-Panel), einseitig   | nur Hinweis, c gegen Historie prüfen   |
 
+C13 ist ein Hinweis, keine Gegenprobe: Das Panel kennt kein NWC und keine Zukäufe, die Panel-D&A enthält Abschreibung
+auf Akquisitionen. Deshalb ist P25 in 12 von 13 Sektoren ≤ 0 und der Check meist INFO „nicht aussagekräftig“;
+informativ ist derzeit nur Versorger. Er ersetzt die Herleitung aus der Firmenhistorie (R-05) nicht, bis das Panel um
+NWC/Zukäufe erweitert ist. Im Bericht nennen (Status, Branche, P25/P50, n).
 C11-Überleitung, typische Posten: Zinsen (FCF ist nach Zinsen, FCFF davor), SBC, Minderheiten, Kunden-
 anzahlungen, latente Steuern, CAS-Pensionserstattung (US-Rüstung), Segment-FCF vor Steuern (SIE).
 C9 bei großer Lücke: Reverse DCF WACC und Endmargen. Findet er keine Lösung, ist auch das ein Befund
@@ -209,11 +231,11 @@ Börsenwerts ⇒ Szenario „nicht-operative Posten = 0“ (Markt-Sicht).
 ──────────────────────────────────────────────────────────────────────────────
 TEIL 5b · SZENARIEN (Pflicht)
 ──────────────────────────────────────────────────────────────────────────────
-  • Standard (Kit: standard_szenarien(n)): WACC ±1 pp inkl. Holding, TV-g −1 pp (RONIC gleich: Op „+ronic“ zieht den End-Capex mit), Margen −3 pp.
+  • Standard (Kit: standard_szenarien(n)): WACC ±1 pp inkl. Holding, TV-g −1 pp (RONIC gleich: mit den neuen Kürzeln ein reiner TV-g-Shift, bei alten Kürzeln zieht „+ronic“ den End-Capex mit), Margen −3 pp, Kapitalbedarf +25 % (Op „*“ auf s*_cpr; nur bei neuen Kürzeln: standard_szenarien(n, cpr=True), sonst trifft das Muster nichts).
   • Die ein bis drei größten Strukturfragen der Firma, je mit Satz „warum diese“ (CMD-Ziel voll,
     Kupfer zum Spot, Fusion vollzogen, CAS entfällt, Durchschau statt Kurs …).
   • Je nach Lage: SBC nicht als Aufwand, Markt-Sicht, Fremdwährung ±10 %, Größenzuschlag weg.
-  • Ops: shift([muster], Δ) verschiebt alle Lagewerte; set_(feld=wert) setzt exakt. "+" bevorzugen.
+  • Ops: shift([muster], Δ) verschiebt alle Lagewerte; set_(feld=wert) setzt exakt. "+" bevorzugen; "*" skaliert relativ (alle Werte und Streuungen).
     Muster mit Glob („s*_em_term“), nie per startswith über Reverse-DCF-Muster filtern.
 
 ══════════════════════════════════════════════════════════════════════════════
@@ -228,8 +250,9 @@ TEIL 6 · PARAMETER JE SEGMENT (Kurzreferenz)
 | EBITDA-Marge      | s{i}_em, _em_term | PERT            | J1 = LTM, Ende = R-04 + End-D&A                       |
 | D&A               | s{i}_da, _da_term | fest            | J1 GJ-Quote, Ende R-05                               |
 | Steuer            | s{i}_tx, _tx_term | PERT            | effektive Quote ± 2–3 pp                             |
-| Capex             | s{i}_cx, _cx_term | PERT / fest     | J1 inkl. Ausblick, Ende R-05                         |
-| NWC (% ΔUmsatz)   | s{i}_nwc, _nwc_term | PERT / fest   | R-10                                                 |
+| Kapitalbedarf c   | s{i}_cpr    | PERT (±25 %)          | Verhältnis je Euro Mehrumsatz, Fade-Start, R-05      |
+| RONIC (in %)      | s{i}_ronic  | fest                  | R-05a; wirkt nur mit Parameter-Fade                  |
+| Dauer-Capex d (%) | s{i}_dcx    | fest (Standard 0)     | R-05b                                                |
 | WACC              | s{i}_wacc   | Normal (μ, σ 0,6)     | Kit wacc()                                           |
 | Endwachstum       | s{i}_tvg    | PERT                  | R-11                                                 |
 Korrelation zwischen Segmenten: gleicher Kunde/Endmarkt 0,5–0,7, verschieden 0,2–0,4.
@@ -240,7 +263,9 @@ TEIL 7 · ABSCHLUSS (ohne Rückfrage)
 
 7a ERSTANALYSE
   1. save(cfg, out, "<Firma>_<JJJJ-MM-TT>_<stand>.json") ins Bewertungsarchiv (Flag --vault), ui_check.
-  2. Register: im Bewertungsordner `python -X utf8 annahmen_register.py "<json>" --stand "<Stand>"`.
+  2. Register: im Bewertungsordner `python -X utf8 annahmen_register.py "<json>" --stand "<Stand>"`; c, RONIC und d
+     (cpr/ronic/dcx) mit Herleitung ins Annahmen-Register, Check 13 im Bericht nennen.
+     Neue Kürzel über segment(..., None, None, None, None, wacc, tvg, cpr=, ronic=, dcx=) schreiben (cx/nwc dann None).
   3. aufnahme(ticker, firma, gruppe, isin=, cik=, ir_url=, ordner=, quellen=QV, stichtag=, waehrung=,
      sektor=, termine=[(Datum, Anlass, Aktion)], fakten=[…]) (Flag --aufnahme): Depot-Beobachtung
      (Stück 0), firmen/termine/fakten.csv. Danach die App neu starten (Speichern überschreibt sonst).
@@ -256,6 +281,8 @@ TEIL 7 · ABSCHLUSS (ohne Rückfrage)
 7b QUARTALS-UPDATE (gleiche Firma)
   1. VOR der Neubewertung Ist-Werte gegen die alte Version: realisierungen.csv (Wachstum/Marge J1, nur
      in der Definition der Analyse, nie 0 für „fehlt“), fakten.csv.
+  1a. Firma beim Update auf die neuen Kürzel umstellen: Startwerte aus infrastructure/config_io translate_legacy
+     (Flags nennen: c_1 gekappt/Rest in d), dann gegen Historie (R-05) und Check 13 prüfen, RONIC/d begründen.
   2. Update-Skript: plan_check, roll_quarter (bei LTM-Update IMMER), update_config(alt, [benannte
      Schritte], …) – die Überleitung muss auf den Cent schließen –, evaluate(old=alt), save, ui_check.
   3. Register, termine.csv (erledigt + nächster Termin), Dossier, research_index.
@@ -274,9 +301,9 @@ WEG A – Skript (Gerüst; Vorlagen: RTX-, GE-, LMT-SOTP-2026-11 für SEC, HEI-/
   REV/OP/DA/EM/CX aus RAW (LTM, Quoten)
   W, T = wacc(RF, DV, SPREAD, TXD, beta_u(BR), "Damodaran Global …")
   segments = [segment(i, name, REV, 10, 0.35, fade_pert(g1, g_end, 0.35, 3.0),
-              fade_pert(EM, em_end, 0.35, 2.0), (PERT, lo, mo, hi), (FEST, DA), (FEST, 0.9·cx_end),
-              TAX, TAX, (PERT, cx…), (FEST, cx_end), (PERT, nwc…), (FEST, nwc_end), (NORM, W, 0.6),
-              (PERT, tvg…)) …]
+              fade_pert(EM, em_end, 0.35, 2.0), (PERT, lo, mo, hi), (FEST, DA), (FEST, DA_end),
+              TAX, TAX, None, None, None, None, (NORM, W, 0.6), (PERT, tvg…),
+              cpr=(PERT, 0.75·c, c, 1.25·c), ronic=(FEST, RONIC), dcx=(FEST, D)) …]   # szenarien: standard_szenarien(n, cpr=True)
   bridge = {**d("bridge_cc", …), **d("bridge_cd", FEST, W), **d("bridge_nd", …), **d("bridge_sh", FEST, SH),
             **d("bridge_mi", …), **d("bridge_pn", …), **d("bridge_no", …), **d("bridge_as", …),
             "setup_ext_bridge": True}
@@ -352,10 +379,9 @@ WEG B – Antwort im Chat, in dieser Reihenfolge:
         "s0_da_term_dtype": "Fest (Deterministisch)", "s0_da_term_fixed": 4.0,
         "s0_tx_dtype": "PERT-Verteilung", "s0_tx_pert_lo": 25.0, "s0_tx_pert_mo": 27.0, "s0_tx_pert_hi": 30.0,
         "s0_tx_term_dtype": "PERT-Verteilung", "s0_tx_term_pert_lo": 25.0, "s0_tx_term_pert_mo": 27.0, "s0_tx_term_pert_hi": 30.0,
-        "s0_cx_dtype": "PERT-Verteilung", "s0_cx_pert_lo": 4.0, "s0_cx_pert_mo": 5.0, "s0_cx_pert_hi": 6.5,
-        "s0_cx_term_dtype": "Fest (Deterministisch)", "s0_cx_term_fixed": 4.5,
-        "s0_nwc_dtype": "PERT-Verteilung", "s0_nwc_pert_lo": 5.0, "s0_nwc_pert_mo": 10.0, "s0_nwc_pert_hi": 15.0,
-        "s0_nwc_term_dtype": "Fest (Deterministisch)", "s0_nwc_term_fixed": 10.0,
+        "s0_cpr_dtype": "PERT-Verteilung", "s0_cpr_pert_lo": 0.6, "s0_cpr_pert_mo": 0.8, "s0_cpr_pert_hi": 1.0,
+        "s0_ronic_dtype": "Fest (Deterministisch)", "s0_ronic_fixed": 15.0,
+        "s0_dcx_dtype": "Fest (Deterministisch)", "s0_dcx_fixed": 0.0,
         "s0_wacc_dtype": "Normalverteilung", "s0_wacc_n_mu": 8.5, "s0_wacc_n_sig": 0.6,
         "s0_tvg_dtype": "PERT-Verteilung", "s0_tvg_pert_lo": 1.5, "s0_tvg_pert_mo": 2.0, "s0_tvg_pert_hi": 2.5
       }
@@ -374,7 +400,8 @@ WEG B – Antwort im Chat, in dieser Reihenfolge:
   "szenarien": [
     {"name": "WACC +1 pp (inkl. Holding)",
      "ops": [{"muster": "s*_wacc", "op": "+", "wert": 1}, {"muster": "bridge_cd", "op": "+", "wert": 1}]},
-    {"name": "Margen −3 pp", "ops": [{"muster": "s*_em*", "op": "+", "wert": -3}]}
+    {"name": "Margen −3 pp", "ops": [{"muster": "s*_em*", "op": "+", "wert": -3}]},
+    {"name": "Kapitalbedarf +25 %", "ops": [{"muster": "s*_cpr", "op": "*", "wert": 1.25}]}
   ]
 }
 ```
@@ -387,7 +414,9 @@ WEG B – Antwort im Chat, in dieser Reihenfolge:
   Segmentfelder: seg_i_name, seg_i_basrev, seg_i_fyrs, seg_i_growth_mode = "Fade-Modell (g konvergiert zum
     Terminal-Wachstum)", seg_i_fade_speed, seg_i_param_fade = true, seg_i_tv_method = "Gordon Growth Model
     (Ewige Rente)", seg_i_intra_corr = false; optional seg_i_anteil + s{i}_snd (R-26).
-  Präfixe: s{i}_rg, _em, _em_term, _da, _da_term, _tx, _tx_term, _cx, _cx_term, _nwc, _nwc_term, _wacc, _tvg;
+  Präfixe: s{i}_rg, _em, _em_term, _da, _da_term, _tx, _tx_term, _cpr, _ronic, _dcx, _wacc, _tvg
+    (alte Kürzel _cx, _cx_term, _nwc, _nwc_term werden beim Laden übersetzt, für neue Analysen nicht mehr schreiben;
+    cpr als Verhältnis, ronic und dcx in %);
     bridge_cc, _cd, _nd, _sh, _mi, _pn, _no, _as.
   Zweckentfremdete Brückenfelder in "quellen" mit „Hier: …“ beginnen.
 ````
