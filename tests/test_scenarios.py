@@ -203,3 +203,23 @@ class TestFixesAfterReview:
         a = _state(s0_em_tri_mo=99.0)          # inactive leftover (em is PERT)
         b = _state(setup_mid_year=True)        # default value made explicit
         assert [r["schritt"] for r in walk(_cfg(a), _cfg(b))["zeilen"]] == ["A auf heutigem Modell"]
+
+
+class TestMultiplyAndNewRonic:
+    def test_star_scales_fixed_pert_and_spreads(self):
+        st = _state(s0_cpr_dtype=FEST, s0_cpr_fixed=0.8, s0_dcx_dtype=PERT, s0_dcx_pert_lo=1.0,
+                    s0_dcx_pert_mo=2.0, s0_dcx_pert_hi=4.0)
+        s, _ = apply_ops(st, [{"muster": "s*_cpr", "op": "*", "wert": 1.25},
+                              {"muster": "s0_dcx", "op": "*", "wert": 2}, {"muster": "s0_wacc", "op": "*", "wert": 2}])
+        assert s["s0_cpr_fixed"] == pytest.approx(1.0)
+        assert (s["s0_dcx_pert_lo"], s["s0_dcx_pert_mo"], s["s0_dcx_pert_hi"]) == (2.0, 4.0, 8.0)
+        assert (s["s0_wacc_n_mu"], s["s0_wacc_n_sig"]) == (16.0, 1.0)
+
+    def test_star_without_match_raises(self):
+        with pytest.raises(ValueError, match="trifft kein Feld"):
+            apply_ops(_state(), [{"muster": "s*_cpr", "op": "*", "wert": 1.25}])
+
+    def test_ronic_op_with_new_keys_moves_only_tvg(self):
+        st = _state(s0_ronic_dtype=FEST, s0_ronic_fixed=12.0, s0_cpr_dtype=FEST, s0_cpr_fixed=0.8)
+        s, _ = apply_ops(st, [{"muster": "s0_tvg", "op": "+ronic", "wert": -1.0}])
+        assert s["s0_tvg_fixed"] == 1.0 and s["s0_cpr_fixed"] == 0.8 and s["s0_ronic_fixed"] == 12.0

@@ -82,3 +82,27 @@ def test_ui_check_ohne_streamlit_gleich_pult(tmp_path, monkeypatch):
     monkeypatch.setitem(_sys.modules, "streamlit.testing.v1", None)
     erwartet = float(_np.median(daten.simuliere(str(p), p.stat().st_mtime).price_per_share))
     assert research_kit.ui_check(p) == erwartet
+
+
+def _seg_args():
+    return (0, "S", 1000, 5, 0.5, (FEST, 5), (FEST, 20), (FEST, 20), (FEST, 4), (FEST, 4), (FEST, 25), (FEST, 25))
+
+
+def test_segment_schreibt_neue_kuerzel():
+    s = segment(*_seg_args(), None, None, None, None, (FEST, 8), (FEST, 2), cpr=(FEST, 0.8), ronic=(FEST, 12))
+    assert "s0_cpr_dtype" in s and "s0_ronic_dtype" in s and "s0_dcx_dtype" in s and "s0_cx_dtype" not in s
+    assert s["s0_dcx_fixed"] == 0.0 and "s0_nwc_dtype" not in s
+
+
+def test_segment_mischform_ist_fehler():
+    with pytest.raises(ValueError):
+        segment(*_seg_args(), (FEST, 6), None, None, None, (FEST, 8), (FEST, 2), cpr=(FEST, 0.8))
+
+
+def test_segment_alt_unveraendert_und_szenario_kapitalbedarf():
+    from application.research_kit import standard_szenarien
+    alt = segment(*_seg_args(), (FEST, 6), (FEST, 6), (FEST, 2), (FEST, 2), (FEST, 8), (FEST, 2))
+    assert "s0_cx_dtype" in alt and "s0_cpr_dtype" not in alt
+    assert len(standard_szenarien(1)) == 4
+    n = standard_szenarien(1, cpr=True)
+    assert n[-1] == ("Kapitalbedarf +25 %", [{"muster": "s*_cpr", "op": "*", "wert": 1.25}])

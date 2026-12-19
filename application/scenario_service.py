@@ -90,6 +90,8 @@ def _ronic_ops(s: dict, pat: str, dg: float) -> list[dict]:
         i = p[1:-4]
         f = lambda q: f"s{i}_{q}_term" if f"s{i}_{q}_term_dtype" in s else f"s{i}_{q}"  # noqa: E731
         ops.append({"muster": p, "op": "+", "wert": dg})
+        if f"s{i}_ronic_dtype" in s:  # neue Kürzel: c_T folgt g bei festem RONIC von selbst, nur TV-g bewegen
+            continue
         if not all(f"{f(q)}_dtype" in s for q in ("em", "da", "tx", "cx", "nwc", "wacc")):
             continue
         em, da, tx, cx, nwc, wacc = (_centre(s, f(q)) for q in ("em", "da", "tx", "cx", "nwc", "wacc"))
@@ -106,7 +108,8 @@ def _ronic_ops(s: dict, pat: str, dg: float) -> list[dict]:
 
 def apply_ops(state: dict, ops: list[dict]) -> tuple[dict, bool]:
     """Return (changed copy of *state*, noise flag). Raises ValueError on bad ops/results.
-    Ops: „=“ setzen, „+“ verschieben, „+ronic“ TV-g verschieben bei gleicher Rendite auf neues Kapital."""
+    Ops: „=“ setzen, „+“ verschieben, „*“ relativ skalieren (alle Wertefelder, auch Streuungen; z. B. Kapitalbedarf
+    s*_cpr × 1,25), „+ronic“ TV-g verschieben bei gleicher Rendite auf neues Kapital."""
     s = copy.deepcopy(state)
     noise = False
     for o in ops:
@@ -115,8 +118,8 @@ def apply_ops(state: dict, ops: list[dict]) -> tuple[dict, bool]:
             s, n = apply_ops(s, _ronic_ops(s, pat, float(val)))
             noise |= n
             continue
-        if op not in ("=", "+"):
-            raise ValueError(f"Operation „{op}“ unbekannt (erlaubt: =, + oder +ronic)")
+        if op not in ("=", "+", "*"):
+            raise ValueError(f"Operation „{op}“ unbekannt (erlaubt: =, +, * oder +ronic)")
         prefixes = [p for p in _dist_prefixes(s) if fnmatch.fnmatchcase(p, pat)]
         keys = [k for k in s if fnmatch.fnmatchcase(k, pat)]
         if not prefixes and not keys and op == "=" and not any(c in pat for c in "*?["):
@@ -127,13 +130,17 @@ def apply_ops(state: dict, ops: list[dict]) -> tuple[dict, bool]:
         if not prefixes and not keys:
             raise ValueError(f"Muster „{pat}“ trifft kein Feld")
         if prefixes:
-            if op == "+" and isinstance(val, str):
-                raise ValueError(f"„{pat} + {val}“: Verschieben braucht eine Zahl")
+            if op in ("+", "*") and isinstance(val, str):
+                raise ValueError(f"„{pat} {op} {val}“: {op} braucht eine Zahl")
             for p in prefixes:
                 sfx = _LOCATION.get(s[f"{p}_dtype"], ())
                 present = [x for x in sfx if f"{p}{x}" in s]
                 if not present:
                     raise ValueError(f"„{p}“ hat keine Lagewerte")
+                if op == "*":
+                    for x in (*present, *(y for y in ("_n_sig", "_ln_sig") if f"{p}{y}" in s)):
+                        s[f"{p}{x}"] = float(s[f"{p}{x}"]) * val
+                    continue
                 if op == "+":
                     delta = val
                 elif s[f"{p}_dtype"] == DistributionType.UNIFORM.value:
@@ -144,7 +151,9 @@ def apply_ops(state: dict, ops: list[dict]) -> tuple[dict, bool]:
                     s[f"{p}{x}"] = float(s[f"{p}{x}"]) + delta
         else:
             for k in keys:
-                if op == "+":
+                if op == "*":
+                    s[k] = float(s[k]) * val
+                elif op == "+":
                     s[k] = float(s[k]) + val
                 else:
                     noise |= k.endswith("_dtype") and s.get(k) != val or k == "setup_n_seg"

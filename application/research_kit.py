@@ -59,15 +59,21 @@ def d(p: str, kind: str, *v) -> dict:
     return {f"{p}_dtype": kind, **{f"{p}_{k}": x for k, x in zip(keys, v)}}
 
 
-def segment(i, name, rev, yrs, lam, rg, em, em_t, da, da_t, tx, tx_t, cx, cx_t, nwc, nwc_t, wacc_, tvg) -> dict:
-    """Ein Segment im Fade-Modell mit Parameter-Fade und Gordon-Endwert; Parameter als (kind, *werte)."""
+def segment(i, name, rev, yrs, lam, rg, em, em_t, da, da_t, tx, tx_t, cx, cx_t, nwc, nwc_t, wacc_, tvg, *,
+            cpr=None, ronic=None, dcx=None) -> dict:
+    """Ein Segment im Fade-Modell mit Parameter-Fade und Gordon-Endwert; Parameter als (kind, *werte).
+    Neue Reinvestition: cpr (c als Verhältnis), ronic (%), dcx (d, %; Standard fest 0) statt cx/nwc (dann None)."""
+    if cpr is not None and any(v is not None for v in (cx, cx_t, nwc, nwc_t)):
+        raise ValueError("segment: mit cpr müssen cx, cx_t, nwc, nwc_t None sein")
     s = {f"seg_{i}_name": name, f"seg_{i}_basrev": round(rev, 0), f"seg_{i}_fyrs": yrs,
          f"seg_{i}_growth_mode": FADE, f"seg_{i}_fade_speed": lam, f"seg_{i}_param_fade": True,
          f"seg_{i}_tv_method": GORDON, f"seg_{i}_intra_corr": True}
+    reinv = ([("cpr", cpr), ("ronic", ronic), ("dcx", dcx or (FEST, 0.0))] if cpr is not None else
+             [("cx", cx), ("cx_term", cx_t), ("nwc", nwc), ("nwc_term", nwc_t)])
     for p, v in [("rg", rg), ("em", em), ("em_term", em_t), ("da", da), ("da_term", da_t),
-                 ("tx", tx), ("tx_term", tx_t), ("cx", cx), ("cx_term", cx_t),
-                 ("nwc", nwc), ("nwc_term", nwc_t), ("wacc", wacc_), ("tvg", tvg)]:
-        s.update(d(f"s{i}_{p}", *v))
+                 ("tx", tx), ("tx_term", tx_t), *reinv, ("wacc", wacc_), ("tvg", tvg)]:
+        if v is not None:
+            s.update(d(f"s{i}_{p}", *v))
     for r in range(7):
         for c in range(7):
             s[f"seg_{i}_ic_{r}_{c}"] = IC[r][c]
@@ -128,7 +134,9 @@ def set_(**kv) -> list[dict]:
     return [{"muster": k, "op": "=", "wert": v} for k, v in kv.items()]
 
 
-def standard_szenarien(n_seg: int) -> list[tuple[str, list]]:
+def standard_szenarien(n_seg: int, cpr: bool = False) -> list[tuple[str, list]]:
+    """cpr=True für Segmente mit neuen Kürzeln (s*_cpr): fügt „Kapitalbedarf +25 %“ an. Ohne cpr-Felder trifft das
+    Muster nichts (apply_ops wirft), darum nur auf Anforderung."""
     tvg = [f"s{i}_tvg" for i in range(n_seg)]
     em = [f"s{i}_{p}" for i in range(n_seg) for p in ("em", "em_term")]
     return [
@@ -136,6 +144,7 @@ def standard_szenarien(n_seg: int) -> list[tuple[str, list]]:
         ("WACC +1 pp (inkl. Holding)", shift(["s*_wacc", "bridge_cd"], 1.0)),
         ("TV-g −1 pp (RONIC gleich)", [{"muster": p, "op": "+ronic", "wert": -1.0} for p in tvg]),
         ("Margen −3 pp", shift(em, -3.0)),
+        *([("Kapitalbedarf +25 %", [{"muster": "s*_cpr", "op": "*", "wert": 1.25}])] if cpr else []),
     ]
 
 
