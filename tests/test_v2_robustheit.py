@@ -77,9 +77,10 @@ class TestSegmentRules:
 
     def test_param_fade_terminals_with_fade_mode(self):
         s = {"seg_0_growth_mode": FADE, "seg_0_param_fade": True, "seg_0_fade_speed": 0.3,
-             "s0_cx_term_dtype": "Fest (Deterministisch)", "s0_cx_term_fixed": 14.0}
+             "s0_cpr_dtype": "Fest (Deterministisch)", "s0_cpr_fixed": 1.5,
+             "s0_ronic_dtype": "Fest (Deterministisch)", "s0_ronic_fixed": 14.0}
         seg = segment_config_from_state(s, 0)
-        assert seg.capex_pct_revenue_terminal.fixed_value == pytest.approx(0.14)
+        assert seg.ronic_terminal.fixed_value == pytest.approx(0.14)
         assert seg.fade_speed == 0.3
 
     def test_exit_multiple_without_fade_uses_fixed_growth_and_raw_multiple(self):
@@ -146,16 +147,16 @@ class TestBuildSimulationConfig:
 # ═══════════════════════════════════════════════════════════════════════════
 
 def _ev(n=4, T=10, lam=0.3, terminal_params=None, growth_mode=RevenueGrowthMode.FADE,
-        g0=0.12, g_tv=0.03, cx0=0.30, cx_t=0.10, method=TerminalValueMethod.GORDON_GROWTH):
-    capex = build_fade_curve(np.full(n, cx0), np.full(n, cx_t), T, lam)
+        g0=0.12, g_tv=0.03, c0=1.5, c_t=0.5, method=TerminalValueMethod.GORDON_GROWTH):
+    cpr = build_fade_curve(np.full(n, c0), np.full(n, c_t), T, lam)
     return compute_segment_ev(
         base_revenue=1000.0, forecast_years=T,
         revenue_growth=np.full(n, g0),
         ebitda_margin=np.full(n, 0.45),
         da_pct_revenue=np.full(n, 0.05),
         tax_rate=np.full(n, 0.18),
-        capex_pct_revenue=capex,
-        nwc_pct_delta_revenue=np.full(n, 0.05),
+        capital_per_revenue=cpr,
+        maintenance_capex_pct=np.full(n, 0.0),
         wacc=np.full(n, 0.09),
         terminal_method=method,
         terminal_growth=np.full(n, g_tv),
@@ -168,17 +169,17 @@ def _ev(n=4, T=10, lam=0.3, terminal_params=None, growth_mode=RevenueGrowthMode.
 class TestSteadyStateTerminalValue:
     def test_equals_legacy_when_fade_has_converged(self):
         """λ → ∞: year-T values equal the targets, so both TVs coincide."""
-        term = {"capex_pct_revenue": np.full(4, 0.10)}
+        term = {"capital_per_revenue": np.full(4, 0.5)}
         new = _ev(lam=50.0, terminal_params=term)
         old = _ev(lam=50.0, terminal_params=None)
         np.testing.assert_allclose(new.pv_tv, old.pv_tv, rtol=1e-9)
         np.testing.assert_allclose(new.pv_fcff, old.pv_fcff, rtol=1e-12)
 
     def test_slow_fade_uses_targets_not_year_t(self):
-        term = {"capex_pct_revenue": np.full(4, 0.10)}
+        term = {"capital_per_revenue": np.full(4, 0.5)}
         new = _ev(lam=0.3, terminal_params=term)
         old = _ev(lam=0.3, terminal_params=None)
-        # Year-T capex is still above 10 % → legacy TV too low
+        # Year-T c is still above 0,5 → legacy TV too low
         assert np.all(new.pv_tv > old.pv_tv)
         np.testing.assert_allclose(new.pv_fcff, old.pv_fcff, rtol=1e-12)
 
@@ -187,16 +188,16 @@ class TestSteadyStateTerminalValue:
         rev_t, g = 2000.0, 0.03
         fcff = steady_state_fcff(np.array([rev_t]), np.array([g]), {
             "ebitda_margin": np.array([0.45]), "da_pct_revenue": np.array([0.05]),
-            "tax_rate": np.array([0.18]), "capex_pct_revenue": np.array([0.10]),
-            "nwc_pct_delta_revenue": np.array([0.05]),
+            "tax_rate": np.array([0.18]), "capital_per_revenue": np.array([0.5]),
+            "maintenance_capex_pct": np.array([0.01]),
         })
         rev = rev_t * 1.03
         ebit = rev * 0.40
-        expected = ebit * 0.82 + rev * 0.05 - rev * 0.10 - (rev - rev_t) * 0.05
+        expected = ebit * 0.82 - (rev - rev_t) * 0.5 - rev * 0.01
         assert fcff[0] == pytest.approx(expected)
 
     def test_exit_multiple_ignores_terminal_params(self):
-        term = {"capex_pct_revenue": np.full(4, 0.10)}
+        term = {"capital_per_revenue": np.full(4, 0.5)}
         a = _ev(method=TerminalValueMethod.EXIT_MULTIPLE, terminal_params=term)
         b = _ev(method=TerminalValueMethod.EXIT_MULTIPLE, terminal_params=None)
         np.testing.assert_allclose(a.ev, b.ev, rtol=1e-12)
@@ -209,16 +210,15 @@ class TestSteadyStateTerminalValue:
              "seg_0_fade_speed": 0.3, "seg_0_param_fade": True,
              "s0_rg_dtype": f, "s0_rg_fixed": 12.0, "s0_em_dtype": f, "s0_em_fixed": 45.0,
              "s0_da_dtype": f, "s0_da_fixed": 5.0, "s0_tx_dtype": f, "s0_tx_fixed": 18.0,
-             "s0_cx_dtype": f, "s0_cx_fixed": 30.0, "s0_nwc_dtype": f, "s0_nwc_fixed": 5.0,
+             "s0_cpr_dtype": f, "s0_cpr_fixed": 1.5,
              "s0_wacc_dtype": f, "s0_wacc_fixed": 9.0, "s0_tvg_dtype": f, "s0_tvg_fixed": 3.0,
              "s0_em_term_dtype": f, "s0_em_term_fixed": 45.0,
              "s0_da_term_dtype": f, "s0_da_term_fixed": 5.0,
              "s0_tx_term_dtype": f, "s0_tx_term_fixed": 18.0,
-             "s0_cx_term_dtype": f, "s0_cx_term_fixed": 10.0,
-             "s0_nwc_term_dtype": f, "s0_nwc_term_fixed": 5.0}
+             "s0_ronic_dtype": f, "s0_ronic_fixed": 1.03 * 0.40 * 0.82 / 0.5 * 100}   # ⇒ c_T = 0,5
         res = MonteCarloEngine(simulation_config_from_state(s)).run()
         engine_ev = next(iter(res.segment_evs.values()))
-        direct = _ev(n=1, terminal_params={"capex_pct_revenue": np.full(1, 0.10)})
+        direct = _ev(n=1, terminal_params={"capital_per_revenue": np.full(1, 0.5)})
         legacy = _ev(n=1, terminal_params=None)
         assert engine_ev[0] == pytest.approx(direct.ev[0], rel=1e-9)
         assert engine_ev[0] != pytest.approx(legacy.ev[0], rel=1e-6)

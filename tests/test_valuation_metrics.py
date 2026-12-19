@@ -312,7 +312,7 @@ class TestImpliedROIC:
             da_pct_revenue=rng.uniform(0.02, 0.05, n),
             tax_rate=rng.uniform(0.20, 0.30, n),
             capital_per_revenue=rng.uniform(0.03, 0.08, n),
-            maintenance_capex_pct=rng.uniform(0.05, 0.15, n),
+            maintenance_capex_pct=rng.uniform(0.0, 0.03, n),
             revenue_growth=rng.uniform(0.02, 0.10, n),
         )
         assert roic.shape == (n,)
@@ -333,7 +333,7 @@ class TestReinvestmentRate:
             tax_rate=np.full(n, 0.25),
         )
         assert rr.shape == (n,)
-        assert np.all(rr > 0)  # net capex + NWC > 0
+        assert np.all(rr > 0)  # c·g/(1+g) + d > 0
 
     def test_clamped_range(self):
         n = 100

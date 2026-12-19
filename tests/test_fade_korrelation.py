@@ -173,8 +173,8 @@ class TestFCFFWithFadingParams:
             ebitda_margin=np.full(n, 0.20),
             da_pct_revenue=np.full(n, 0.03),
             tax_rate=np.full(n, 0.25),
-            capex_pct_revenue=np.full(n, 0.05),
-            nwc_pct_delta_revenue=np.full(n, 0.10),
+            capital_per_revenue=np.full(n, 0.5),
+            maintenance_capex_pct=np.full(n, 0.0),
         )
         assert fcff.shape == (n, 5)
 
@@ -192,8 +192,8 @@ class TestFCFFWithFadingParams:
             ebitda_margin=margin_2d,
             da_pct_revenue=np.full(n, 0.03),
             tax_rate=np.full(n, 0.25),
-            capex_pct_revenue=np.full(n, 0.05),
-            nwc_pct_delta_revenue=np.full(n, 0.10),
+            capital_per_revenue=np.full(n, 0.5),
+            maintenance_capex_pct=np.full(n, 0.0),
         )
         # EBITDA in year 1 should use 20 % margin
         np.testing.assert_allclose(
@@ -214,8 +214,8 @@ class TestFCFFWithFadingParams:
             ebitda_margin=np.full((n, T), 0.20),  # 2-D
             da_pct_revenue=np.full(n, 0.03),       # 1-D
             tax_rate=np.full((n, T), 0.25),        # 2-D
-            capex_pct_revenue=np.full(n, 0.05),    # 1-D
-            nwc_pct_delta_revenue=np.full(n, 0.10),
+            capital_per_revenue=np.full(n, 0.5),    # 1-D
+            maintenance_capex_pct=np.full(n, 0.0),
         )
         assert fcff.shape == (n, T)
 
@@ -233,8 +233,8 @@ class TestFCFFWithFadingParams:
             ebitda_margin=margin_fade,
             da_pct_revenue=np.full(n, 0.03),
             tax_rate=np.full(n, 0.25),
-            capex_pct_revenue=np.full(n, 0.05),
-            nwc_pct_delta_revenue=np.full(n, 0.10),
+            capital_per_revenue=np.full(n, 0.5),
+            maintenance_capex_pct=np.full(n, 0.0),
         )
         # Year-1 EBITDA/Revenue ≈ 25 % initial margin (with some decay)
         ratio_y1 = ebitda[:, 0] / revenue[:, 0]
@@ -263,8 +263,8 @@ class TestEngineParameterFade:
             terminal_growth_rate=DistributionConfig(fixed_value=0.02),
             ebitda_margin=DistributionConfig(fixed_value=0.25),
             ebitda_margin_terminal=DistributionConfig(fixed_value=0.18),
-            capex_pct_revenue=DistributionConfig(fixed_value=0.08),
-            capex_pct_revenue_terminal=DistributionConfig(fixed_value=0.04),
+            capital_per_revenue=DistributionConfig(fixed_value=1.6),
+            ronic_terminal=DistributionConfig(fixed_value=0.10),
         )
 
     def test_runs_without_error(self):
@@ -465,8 +465,8 @@ class TestCrossSegmentCorrelation:
                     dist_type=DistributionType.NORMAL, mean=0.10, std=0.02,
                 ),
                 terminal_growth_rate=DistributionConfig(fixed_value=0.02),
-                capex_pct_revenue=DistributionConfig(fixed_value=0.07),
-                capex_pct_revenue_terminal=DistributionConfig(fixed_value=0.04),
+                capital_per_revenue=DistributionConfig(fixed_value=1.4),
+                ronic_terminal=DistributionConfig(fixed_value=0.10),
             ),
         ]
         cfg = SimulationConfig(
@@ -506,8 +506,8 @@ class TestSegmentEVWithFadingParams:
             ebitda_margin=margin_2d,
             da_pct_revenue=np.full(n, 0.03),
             tax_rate=np.full(n, 0.25),
-            capex_pct_revenue=np.full(n, 0.05),
-            nwc_pct_delta_revenue=np.full(n, 0.10),
+            capital_per_revenue=np.full(n, 0.5),
+            maintenance_capex_pct=np.full(n, 0.0),
             wacc=np.full(n, 0.09),
             terminal_method=TerminalValueMethod.GORDON_GROWTH,
             terminal_growth=np.full(n, 0.02),
@@ -567,8 +567,8 @@ class TestIntraSegmentCorrelation:
             ebitda_margin=DistributionConfig(
                 dist_type=DistributionType.NORMAL, mean=0.20, std=0.03,
             ),
-            capex_pct_revenue=DistributionConfig(
-                dist_type=DistributionType.NORMAL, mean=0.05, std=0.01,
+            capital_per_revenue=DistributionConfig(
+                dist_type=DistributionType.NORMAL, mean=0.8, std=0.15,
             ),
             wacc=DistributionConfig(
                 dist_type=DistributionType.NORMAL, mean=0.09, std=0.01,
@@ -583,7 +583,7 @@ class TestIntraSegmentCorrelation:
         assert r.n_simulations == 1_000
 
     def test_intra_corr_creates_dependency(self):
-        """With positive EBITDA↔CAPEX correlation, samples should correlate."""
+        """With positive EBITDA↔c correlation, samples should correlate."""
         from domain.models import DEFAULT_INTRA_PARAM_CORR
         seg = SegmentConfig(
             name="CorrCheck",
@@ -595,8 +595,8 @@ class TestIntraSegmentCorrelation:
             ebitda_margin=DistributionConfig(
                 dist_type=DistributionType.NORMAL, mean=0.20, std=0.03,
             ),
-            capex_pct_revenue=DistributionConfig(
-                dist_type=DistributionType.NORMAL, mean=0.05, std=0.01,
+            capital_per_revenue=DistributionConfig(
+                dist_type=DistributionType.NORMAL, mean=0.8, std=0.15,
             ),
             wacc=DistributionConfig(
                 dist_type=DistributionType.NORMAL, mean=0.09, std=0.01,
@@ -608,7 +608,7 @@ class TestIntraSegmentCorrelation:
         )
         r = MonteCarloEngine(cfg).run()
         ebitda = r.input_samples["CorrCheck | EBITDA-Marge"]
-        capex = r.input_samples["CorrCheck | CAPEX (% Umsatz)"]
+        capex = r.input_samples["CorrCheck | Kapital je Mehrumsatz"]
         from scipy import stats as sp_stats
         corr, _ = sp_stats.spearmanr(ebitda, capex)
         # Default matrix has 0.25 correlation → Spearman should be positive
@@ -648,7 +648,7 @@ class TestIntraSegmentCorrelation:
         assert np.all(np.isfinite(r.total_ev))
 
     def test_no_intra_corr_independent(self):
-        """Without intra-corr, EBITDA and CAPEX should be ~independent."""
+        """Without intra-corr, EBITDA and c should be ~independent."""
         seg = SegmentConfig(
             name="IndepCheck",
             base_revenue=1_000.0,
@@ -659,8 +659,8 @@ class TestIntraSegmentCorrelation:
             ebitda_margin=DistributionConfig(
                 dist_type=DistributionType.NORMAL, mean=0.20, std=0.03,
             ),
-            capex_pct_revenue=DistributionConfig(
-                dist_type=DistributionType.NORMAL, mean=0.05, std=0.01,
+            capital_per_revenue=DistributionConfig(
+                dist_type=DistributionType.NORMAL, mean=0.8, std=0.15,
             ),
             wacc=DistributionConfig(
                 dist_type=DistributionType.NORMAL, mean=0.09, std=0.01,
@@ -672,7 +672,7 @@ class TestIntraSegmentCorrelation:
         )
         r = MonteCarloEngine(cfg).run()
         ebitda = r.input_samples["IndepCheck | EBITDA-Marge"]
-        capex = r.input_samples["IndepCheck | CAPEX (% Umsatz)"]
+        capex = r.input_samples["IndepCheck | Kapital je Mehrumsatz"]
         from scipy import stats as sp_stats
         corr, _ = sp_stats.spearmanr(ebitda, capex)
         # Should be approximately zero (independent)

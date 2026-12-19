@@ -97,10 +97,10 @@ class TestConfigAndChecks:
 
     def test_check11_is_attributable(self):
         seg = SegmentConfig(name="A", base_revenue=1000.0, revenue_growth=F(0.10), ebitda_margin=F(0.30),
-                            da_pct_revenue=F(0.05), tax_rate=F(0.20), capex_pct_revenue=F(0.06),
-                            nwc_pct_delta_revenue=F(0.10), ownership_share=0.5)   # 199 × 0.5
+                            da_pct_revenue=F(0.05), tax_rate=F(0.20), capital_per_revenue=F(0.8),
+                            maintenance_capex_pct=F(0.0), ownership_share=0.5)   # 140 × 0.5
         res = SimpleNamespace(price_per_share=np.array([1.0]), segment_tv_ev_ratios={},
                               segment_prob_value_destruction={})
         cfg = SimulationConfig(segments=[seg], corporate_bridge=CorporateBridgeConfig(annual_corporate_costs=0.0))
-        c11 = [c for c in result_checks(cfg, res, ist_fcff=99.5) if c.id == "11"][0]
-        assert c11.detail.startswith("Modell 100 ") and c11.status == "✅"   # 199 × 0,5, not 199
+        c11 = [c for c in result_checks(cfg, res, ist_fcff=69.5) if c.id == "11"][0]
+        assert c11.detail.startswith("Modell 70 ") and c11.status == "✅"   # 140 × 0,5, not 140
