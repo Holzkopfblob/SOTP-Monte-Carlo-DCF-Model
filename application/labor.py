@@ -211,8 +211,76 @@ def kalibriere(d3: pd.DataFrame, d5: pd.DataFrame) -> dict:
         bias = float(np.median(d.tsr_pa_vorsichtig - d.re_p50))
         s[h] = sigma_fuer(d, bias)
     a = float(np.log(s[3] / s[5]) / np.log(5 / 3))
+    bias5 = float(np.median(d5.tsr_pa_vorsichtig - d5.re_p50))
     return {"k_vorsprung": round(k, 3), "sigma_idio_5j": round(s[5], 3), "idio_exponent": round(a, 2),
-            "n_faelle_5j": int(len(d5)), "jahrgaenge": sorted(int(t) for t in d5.t.unique())}
+            "n_faelle_5j": int(len(d5)), "jahrgaenge": sorted(int(t) for t in d5.t.unique()),
+            **sigma_je_sektor(d5, bias5, s[5])}
+
+
+# σ_idio je Sektor (Spec docs/superpowers/specs/2026-12-19-sigma-je-sektor-design.md). Das Depot nutzt es erst nach
+# bestandenem CRPS-Prüftest (Abschnitt 3 der Spec); bis dahin reicht labor_parameter() das Feld nicht weiter.
+SIGMA_SEKTOR_FREIGEGEBEN = False
+MIN_FIRMEN_SEKTOR = 30
+SIGMA_UNTERGRENZE = 0.05          # σ̂_s vor dem Logarithmus (sigma_fuer liefert 0, wenn das Modellband schon reicht)
+GRENZEN_SEKTOR = (0.05, 1.0)      # eigene Grenze: Energie liegt roh bei ≈ 0,59, über der globalen 0,5
+_TAU = (np.arange(99) + 0.5) / 99   # Mittelpunkte: Fehler gg. geschlossener Form < 0,1 % (Gitter 0,01…0,99: ≈ 1 %)
+
+
+def schrumpfe(sigma_roh: dict, n_firmen: dict, sigma_global: float) -> tuple[dict, dict, float]:
+    """log-σ je Sektor zum globalen σ schrumpfen (empirisches Bayes, Momentenmethode). v_s = 1/(2·n_s Firmen),
+    τ² = max(0, Var_s(ℓ_s) − Mittel_s(v_s)) mit ddof 0 über Sektoren mit ≥ MIN_FIRMEN_SEKTOR Firmen, w_s = τ²/(τ²+v_s).
+    Kleinere Sektoren bekommen σ_global (w 0). Rückgabe (σ̃_s, w_s, τ²)."""
+    gross = [s for s in sigma_roh if n_firmen.get(s, 0) >= MIN_FIRMEN_SEKTOR]
+    l0 = np.log(sigma_global)
+    ell = {s: float(np.log(max(sigma_roh[s], SIGMA_UNTERGRENZE))) for s in gross}
+    v = {s: 1 / (2 * n_firmen[s]) for s in gross}
+    tau2 = max(0.0, float(np.var(list(ell.values()))) - float(np.mean(list(v.values())))) if len(gross) > 1 else 0.0
+    sig, w = {}, {}
+    for s in sigma_roh:
+        if s in ell:
+            w[s] = tau2 / (tau2 + v[s])
+            sig[s] = float(np.exp(l0 + w[s] * (ell[s] - l0)))
+        else:
+            w[s], sig[s] = 0.0, float(sigma_global)
+    return sig, w, tau2
+
+
+def sigma_je_sektor(d: pd.DataFrame, bias: float, sigma_global: float) -> dict:
+    """σ̂_s je Sektor (sigma_fuer, globaler bias, Ziel 90 %), auf SIGMA_UNTERGRENZE begrenzt, dann geschrumpft."""
+    roh = {s: max(sigma_fuer(g, bias), SIGMA_UNTERGRENZE) for s, g in d.groupby("sektor")}
+    n = {s: int(k) for s, k in d.groupby("sektor").cik.nunique().items()}
+    sig, w, tau2 = schrumpfe(roh, n, sigma_global)
+    return {"sigma_idio_sektor": {s: round(x, 3) for s, x in sig.items()}, "n_firmen_sektor": n,
+            "w_sektor": {s: round(x, 3) for s, x in w.items()}, "sigma_roh_sektor": {s: round(x, 3) for s, x in roh.items()},
+            "tau2": round(tau2, 5)}
+
+
+def vorhersage(d: pd.DataFrame, sigma, bias: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Mitte und linke/rechte Streuung der verbreiterten Verteilung (wie abdeckung): P5 = m − lo, P95 = m + hi."""
+    m = (d.re_p50 + bias).to_numpy()
+    sg = np.asarray(sigma, dtype=float)
+    lo = np.sqrt((d.re_p50 - d.re_p5).to_numpy() ** 2 + (Z90 * sg) ** 2)
+    hi = np.sqrt((d.re_p95 - d.re_p50).to_numpy() ** 2 + (Z90 * sg) ** 2)
+    return m, lo / Z90, hi / Z90
+
+
+def crps_zweiseitig(y, m, s_lo, s_hi) -> np.ndarray:
+    """CRPS je Fall, genähert als 2·Mittel des Pinball-Verlusts über 99 Mittelpunkt-Stufen τ. Quantile: unter dem Median
+    m + s_lo·z_τ, darüber m + s_hi·z_τ (zusammengesetzte Normalverteilung, trifft P5/P95 wie abdeckung)."""
+    from scipy.stats import norm
+    z = norm.ppf(_TAU)[None, :]
+    y = np.asarray(y, dtype=float)[:, None]
+    m, s_lo, s_hi = (np.broadcast_to(np.asarray(x, dtype=float), y.shape[:1])[:, None] for x in (m, s_lo, s_hi))
+    q = m + np.where(z < 0, s_lo, s_hi) * z
+    u = y - q
+    return 2 * np.mean(np.maximum(_TAU * u, (_TAU - 1) * u), axis=1)
+
+
+def plausibel_sektor(p: dict) -> list[str]:
+    """Sektor-σ außerhalb GRENZEN_SEKTOR (leer = Sektor-Feld übernehmen; k und σ_global prüft plausibel)."""
+    lo, hi = GRENZEN_SEKTOR
+    return [f"sigma_idio_sektor[{s}] {x} außerhalb {lo}–{hi}"
+            for s, x in (p.get("sigma_idio_sektor") or {}).items() if not lo <= x <= hi]
 
 
 def pit_aus_quantilen(ist: float, q, stufen=CAGR_Q) -> float:

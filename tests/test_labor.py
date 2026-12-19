@@ -119,3 +119,59 @@ def test_kalibriere_gamma_waehlt_spalte_und_niveau():
     assert g["prognose_kanal_aktiv"] and g["niveau"] == 0.95 and g["pit_spalte"] == "pit5"
     g90 = kalibriere_gamma(d, n_boot=100, pit_spalte="pit5", niveau=0.90)
     assert g["gamma_pruef_hi"] - g["gamma_pruef_lo"] > g90["gamma_pruef_hi"] - g90["gamma_pruef_lo"]
+
+
+# ── σ je Sektor (Spec 2026-12-19-sigma-je-sektor) ──────────────────────────────────────────────────────────────────
+import math  # noqa: E402
+
+from application import labor as L  # noqa: E402
+
+
+def test_schrumpfe_handwerte():
+    s, w, tau2 = L.schrumpfe({"A": 0.1, "B": 0.4}, {"A": 50, "B": 50}, 0.2)
+    var = (math.log(4) / 2) ** 2                     # ddof 0 über log 0,1 und log 0,4
+    t2 = var - 0.01                                  # v_s = 1/(2·50)
+    wa = t2 / (t2 + 0.01)
+    assert tau2 == pytest.approx(t2)
+    assert w["A"] == pytest.approx(wa) and w["B"] == pytest.approx(wa)
+    assert s["A"] == pytest.approx(math.exp(math.log(0.2) + wa * (math.log(0.1) - math.log(0.2))))
+    assert s["B"] == pytest.approx(math.exp(math.log(0.2) + wa * (math.log(0.4) - math.log(0.2))))
+
+
+def test_schrumpfe_tau_null():
+    s, w, tau2 = L.schrumpfe({"A": 0.2, "B": 0.2}, {"A": 50, "B": 50}, 0.25)
+    assert tau2 == 0.0 and s == {"A": pytest.approx(0.25), "B": pytest.approx(0.25)}
+
+
+def test_schrumpfe_kleiner_sektor():
+    s, w, tau2 = L.schrumpfe({"A": 0.1, "B": 0.4, "C": 0.9}, {"A": 50, "B": 50, "C": 10}, 0.2)
+    assert tau2 == pytest.approx((math.log(4) / 2) ** 2 - 0.01)
+    assert s["C"] == 0.2 and w["C"] == 0.0
+
+
+def test_crps_normal_geschlossen():
+    from scipy.stats import norm
+    for y in (-1.0, 0.0, 2.0):
+        exakt = y * (2 * norm.cdf(y) - 1) + 2 * norm.pdf(y) - 1 / math.sqrt(math.pi)
+        naeh = float(L.crps_zweiseitig(np.array([y]), 0.0, 1.0, 1.0)[0])
+        assert naeh == pytest.approx(exakt, rel=0.01)
+
+
+def test_plausibel_sektor():
+    assert L.plausibel_sektor({"sigma_idio_sektor": {"Energie": 1.2}})
+    assert L.plausibel_sektor({"sigma_idio_sektor": {"Energie": 0.3}}) == []
+    assert L.plausibel_sektor({}) == []
+
+
+def test_sigma_je_sektor_untergrenze():
+    rng = np.random.default_rng(0)
+    rows = []
+    for sek, breite in (("A", 5.0), ("B", 0.01)):    # A: Modellband riesig ⇒ σ_roh 0
+        for i in range(40):
+            p50 = 0.05
+            rows.append({"cik": i + (0 if sek == "A" else 1000), "sektor": sek, "re_p50": p50, "re_p5": p50 - breite,
+                         "re_p95": p50 + breite, "tsr_pa_vorsichtig": p50 + 0.1 * rng.standard_normal()})
+    r = L.sigma_je_sektor(pd.DataFrame(rows), 0.0, 0.1)
+    assert r["sigma_roh_sektor"]["A"] == pytest.approx(L.SIGMA_UNTERGRENZE)
+    assert r["n_firmen_sektor"] == {"A": 40, "B": 40}
+    assert set(r["sigma_idio_sektor"]) == {"A", "B"}
