@@ -87,8 +87,8 @@ def test_keine_nettoinvestition_ronic_unendlich():
     assert r.maintenance_capex_pct.fixed_value == pytest.approx(0.03 - 0.04)
 
 def test_c1_wird_gekappt():                         # Review Focus 1
-    r = translate_legacy(**(B | {"revenue_growth": F(0.0), "terminal_growth": F(0.012),
-                                 "cx": F(0.30)}))   # g1 knapp über 1 %, viel Capex
+    r = translate_legacy(**(B | {"revenue_growth": F(0.012), "terminal_growth": F(0.012),
+                                 "cx": F(0.30)}))   # g1 = 1,2 % knapp über G1_MIN, viel Capex ⇒ c1 ≈ 14
     k = math.exp(-0.5)
     c_t = terminal_capital_per_revenue(r.ronic_terminal.fixed_value, 0.012, 0.22, 0.04, 0.25)
     assert c_t + (r.capital_per_revenue.representative_value() - c_t) * k <= C_MAX + 1e-9
