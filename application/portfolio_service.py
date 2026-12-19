@@ -161,6 +161,9 @@ class Params:
     # σ_x(5)·(5/h)^0,43 (gemessen aus 3 und 5 J.) ⇒ 10 J. 15 %. Median bleibt, Kelly (log) setzt weniger.
     # ponytail: unabhängig je Titel (gemeinsame Teile stecken nur in τ/Zins); US-Labor, Firmenebene, Public Float.
     sigma_idio_5j: float = 0.202
+    # σ je Sektor (Spec 2026-12-19-sigma-je-sektor): gesetzt nur nach bestandenem Prüftest (labor_parameter); Titel ohne
+    # Eintrag nehmen sigma_idio_5j. Gleicher Horizont-Exponent.
+    sigma_idio_sektor: dict[str, float] | None = None
     # Baustein 3 (Labor 18.11.2026, scripts/labor_k.py): vom vorhergesagten Vorsprung (EK-Rendite zum Kurs − ETF-Rendite)
     # kommt im Median nur k an: Median-Regression der 5-J.-Überrendite auf den Vorsprung k 0,14 [0,03; 0,23] (Lernen 0,11,
     # Prüfen 0,15; Mittelwert 0,80 nur durch Ausreißer). Fluch des Gewinners: größte Lücke ≈ größter Modellfehler.
@@ -354,11 +357,18 @@ def rebalance(positions: list[dict], valuations: list[dict], closes: pd.DataFram
         R_model = (1 + R_model) * np.column_stack(
             [np.maximum((1 + x["irr_ek"] + b[k] - x["d_e"] * (1 - t) * dz) / (1 + x["irr_ek"]), 0.0) ** p.horizon_years
              for x, k, (_, t) in zip(hr, keys, kd)]) - 1
-        s_x = p.sigma_idio_5j * (5 / p.horizon_years) ** p.idio_exponent
-        if s_x > 0:
+        skala = (5 / p.horizon_years) ** p.idio_exponent
+        s5 = [p.sigma_idio_5j] * len(names)
+        if p.sigma_idio_sektor is not None:
+            sek = [v["schock"].get("sektor") for v in valuations]
+            s5 = [p.sigma_idio_sektor.get(s, p.sigma_idio_5j) if s else p.sigma_idio_5j for s in sek]
+            ohne = [nm for nm, s in zip(names, sek) if s not in p.sigma_idio_sektor]
+            if ohne:
+                warnings.append("σ je Sektor: ohne Sektorwert, global: " + ", ".join(ohne) + ".")
+        if max(s5) > 0:
             R_model = (1 + R_model) * np.column_stack(
-                [np.maximum(1 + s_x * _rng(p.seed, f"idio|{nm}").standard_normal(n) / (1 + x["irr_ek"]), 0.0)
-                 ** p.horizon_years for x, nm in zip(hr, names)]) - 1
+                [np.maximum(1 + s * skala * _rng(p.seed, f"idio|{nm}").standard_normal(n) / (1 + x["irr_ek"]), 0.0)
+                 ** p.horizon_years for x, nm, s in zip(hr, names, s5)]) - 1
         # Baustein 3 (nach allen Streuungen, auf die fertige Verteilung): gemessenen Median-Vorsprung (Median der Rendite p. a. − ETF, wie im Labor) auf Achse + k·Vorsprung
         # zurücknehmen; Form der Verteilung bleibt. In EUR (nach Parität), ETF-Rendite = rf EUR + ERP.
         etf = p.etf

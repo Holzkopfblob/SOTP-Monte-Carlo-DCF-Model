@@ -175,3 +175,30 @@ def test_sigma_je_sektor_untergrenze():
     assert r["sigma_roh_sektor"]["A"] == pytest.approx(L.SIGMA_UNTERGRENZE)
     assert r["n_firmen_sektor"] == {"A": 40, "B": 40}
     assert set(r["sigma_idio_sektor"]) == {"A", "B"}
+
+
+def _param_datei(tmp_path, monkeypatch):
+    import json
+    monkeypatch.setenv("SOTP_DATA", str(tmp_path))
+    (tmp_path / L.PARAMETER_DATEI).write_text(json.dumps(
+        {"k_vorsprung": 0.14, "sigma_idio_5j": 0.19, "idio_exponent": 0.5, "sigma_idio_sektor": {"Telko": 0.4}}),
+        encoding="utf-8")
+
+
+def test_labor_parameter_ohne_freigabe(tmp_path, monkeypatch):
+    _param_datei(tmp_path, monkeypatch)
+    assert "sigma_idio_sektor" not in L.labor_parameter()
+
+
+def test_labor_parameter_mit_freigabe(tmp_path, monkeypatch):
+    _param_datei(tmp_path, monkeypatch)
+    monkeypatch.setattr(L, "SIGMA_SEKTOR_FREIGEGEBEN", True)
+    assert L.labor_parameter()["sigma_idio_sektor"] == {"Telko": 0.4}
+
+
+def test_sektor_zeilen():
+    p = {"sigma_idio_sektor": {"A": 0.15}, "n_firmen_sektor": {"A": 40}, "w_sektor": {"A": 0.5},
+         "sigma_roh_sektor": {"A": 0.12}}
+    z = L.sektor_zeilen(p, "2027-01-03", True)
+    assert z.to_dict("records") == [{"stand": "2027-01-03", "sektor": "A", "n_firmen": 40, "sigma_roh": 0.12,
+                                     "w": 0.5, "sigma": 0.15, "uebernommen": True}]

@@ -276,6 +276,16 @@ def crps_zweiseitig(y, m, s_lo, s_hi) -> np.ndarray:
     return 2 * np.mean(np.maximum(_TAU * u, (_TAU - 1) * u), axis=1)
 
 
+SEKTOR_FELDER = ("sigma_idio_sektor", "n_firmen_sektor", "w_sektor", "sigma_roh_sektor", "tau2")
+
+
+def sektor_zeilen(p: dict, stand: str, uebernommen: bool) -> pd.DataFrame:
+    """Eine Zeile je Sektor für labor_sigma_sektor_historie.csv."""
+    return pd.DataFrame([{"stand": stand, "sektor": s, "n_firmen": p["n_firmen_sektor"][s],
+                          "sigma_roh": p["sigma_roh_sektor"][s], "w": p["w_sektor"][s], "sigma": x,
+                          "uebernommen": uebernommen} for s, x in p["sigma_idio_sektor"].items()])
+
+
 def plausibel_sektor(p: dict) -> list[str]:
     """Sektor-σ außerhalb GRENZEN_SEKTOR (leer = Sektor-Feld übernehmen; k und σ_global prüft plausibel)."""
     lo, hi = GRENZEN_SEKTOR
@@ -341,6 +351,8 @@ def labor_parameter() -> dict:
         return {}
     p = json.loads(f.read_text(encoding="utf-8"))
     out = {k: p[k] for k in GRENZEN if k in p}
+    if SIGMA_SEKTOR_FREIGEGEBEN and p.get("sigma_idio_sektor"):       # erst nach bestandenem Prüftest
+        out["sigma_idio_sektor"] = dict(p["sigma_idio_sektor"])
     try:                                  # Live-k (Spec 2026-12-14): angewandtes k, sonst Labor-k wie bisher
         from application.live_k import LIVE_K_DATEI
         lk = json.loads((data_dir() / LIVE_K_DATEI).read_text(encoding="utf-8"))

@@ -19,7 +19,8 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from application.labor import PARAMETER_DATEI, kalibriere, kalibriere_gamma, plausibel  # noqa: E402
+from application.labor import (PARAMETER_DATEI, SEKTOR_FELDER, kalibriere, kalibriere_gamma, plausibel,  # noqa: E402
+                             plausibel_sektor, sektor_zeilen)
 from application.live_k import live_k_lauf  # noqa: E402
 from infrastructure.sec_xbrl import build_lab_panel, build_panel, data_dir  # noqa: E402
 from scripts.labor_auswertung import faelle_mit_ergebnis  # noqa: E402
@@ -58,13 +59,21 @@ def main() -> None:
     subprocess.run([sys.executable, "-u", str(ROOT / "scripts" / "labor_run.py"), "--jahre", f"2014-{t1}"], check=True)
     p = kalibriere(faelle_mit_ergebnis(3), faelle_mit_ergebnis(5))
     p["stand"] = heute.isoformat()
+    sek = {k: p.pop(k) for k in SEKTOR_FELDER if k in p}      # σ je Sektor: eigene Prüfung, eigene Historie
+    fehler_sek = plausibel_sektor(sek)
     fehler = plausibel(p)
     f = data_dir() / PARAMETER_DATEI
     alt = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
+    if fehler_sek:
+        print("σ je Sektor NICHT übernommen (Depot nutzt global):", "; ".join(fehler_sek), flush=True)
+    if sek.get("sigma_idio_sektor"):
+        hs = data_dir() / "labor_sigma_sektor_historie.csv"
+        sektor_zeilen(sek, p["stand"], not fehler and not fehler_sek).to_csv(
+            hs, mode="a", header=not hs.exists(), index=False, sep=";")
     if fehler:
         print("NICHT übernommen (alte Werte bleiben):", "; ".join(fehler), flush=True)
     else:
-        f.write_text(json.dumps(p, ensure_ascii=False, indent=1), encoding="utf-8")
+        f.write_text(json.dumps({**p, **({} if fehler_sek else sek)}, ensure_ascii=False, indent=1), encoding="utf-8")
         print("übernommen:", {k: p[k] for k in ("k_vorsprung", "sigma_idio_5j", "idio_exponent")},
               "vorher:", {k: alt.get(k) for k in ("k_vorsprung", "sigma_idio_5j", "idio_exponent")}, flush=True)
     h = data_dir() / "labor_parameter_historie.csv"

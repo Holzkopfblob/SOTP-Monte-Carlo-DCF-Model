@@ -325,3 +325,29 @@ def test_stale_warning_uses_data_date_not_computation_date():
     res = rebalance(positions, valuations, closes, cash_eur=1100.0, p=Params(), today=date(2026, 11, 14))
     alt = [w for w in res.warnings if "Datenstand" in w]
     assert len(alt) == 1 and alt[0].startswith("A:") and "2025-12-31" in alt[0]
+
+
+def _sigma_lauf(monkeypatch, sektoren, **kw):
+    import application.portfolio_service as ps
+    positions, valuations, closes = _setup()
+    for v, s in zip(valuations, sektoren):
+        v.update(schock={"sektor": s}, results=np.full(len(v["samples"]), v["p50_neu"]))
+    _fake_irr(monkeypatch, {})
+    seen, real = {}, ps.kelly_weights
+    monkeypatch.setattr(ps, "kelly_weights", lambda R, *a, **k: (seen.setdefault("R", R), real(R, *a, **k))[1])
+    p = Params(tau_branche=0.0, sigma_zins=0.0, horizon_years=10, idio_exponent=0.5, k_vorsprung=1.0, **kw)
+    res = rebalance(positions, valuations, closes, 1000.0, p, date(2026, 11, 14))
+    return np.log1p(seen["R"]), res
+
+
+def test_sigma_je_sektor_je_titel(monkeypatch):
+    """Spec σ je Sektor: Titel A nimmt σ_A, Titel B σ_B statt des globalen σ."""
+    lr, _ = _sigma_lauf(monkeypatch, ["A", "B", "A"], sigma_idio_5j=0.2, sigma_idio_sektor={"A": 0.0, "B": 0.3})
+    assert np.std(lr[:, 0]) < 1e-9
+    assert np.std(lr[:, 1]) == pytest.approx(10 * 0.3 * (5 / 10) ** 0.5 / 1.12, rel=0.1)
+
+
+def test_sigma_je_sektor_unbekannt_global_mit_warnung(monkeypatch):
+    lr, res = _sigma_lauf(monkeypatch, ["A", "C", "A"], sigma_idio_5j=0.2, sigma_idio_sektor={"A": 0.0})
+    assert np.std(lr[:, 1]) == pytest.approx(10 * 0.2 * (5 / 10) ** 0.5 / 1.12, rel=0.1)
+    assert any("σ je Sektor" in w and "B" in w for w in res.warnings)
