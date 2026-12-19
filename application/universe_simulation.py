@@ -47,7 +47,8 @@ LOCKERUNG_SCHOCK = ["g_start", "m_start", "sektor", "groesse"]
 # Für das Zentrum zählt das Startwachstum am meisten (Mean Reversion hoher Wachstumsraten) ⇒ zuletzt lockern; sonst
 # bekäme NVIDIA (36 % p. a. im Modell) den Median gewöhnlicher großer Halbleiterfirmen (1,6 %).
 LOCKERUNG_ZENTRUM = ["m_start", "sektor", "groesse", "g_start"]
-ZENTRIERUNG = 0.5    # Nutzerentscheid 16.11.2026: Umsatzpfad zur Hälfte Richtung Basisrate (0 = Analyst, 1 = Basisrate)
+ZENTRIERUNG = 0.0    # Nutzerentscheid 19.12.2026 (vorher 0,5): die Annahmen der Analyse gelten; Außensicht prüft beim
+#                      Bewerten (scripts/wachstum_check.py, Research-Prompt Teil 7), verschiebt nichts nachträglich
 
 
 def _cohort(o, col: str, h: int, bed: dict) -> tuple[np.ndarray, np.ndarray, dict]:

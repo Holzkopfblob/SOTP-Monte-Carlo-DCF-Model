@@ -18,7 +18,7 @@
 - Vor jeder Erst- oder Neubewertung `prompts/sotp_research_prompt.md` lesen und Teil 7 (7a neu, 7b Quartals-Update) Punkt für Punkt abarbeiten; Ausgelassenes nennen
 - `evaluate(..., ist_fcff=…)` immer mitgeben, sonst läuft Check 11 still nicht
 - Als „Annahme“/≈ markierte Zahlen mit großem Hebel gegen mehrere Jahre Historie halten
-- Beim Berichten Einzelbewertung und Depotlauf trennen: Order und Ziel folgen dem Journal-P50 (Faktor-Szenarien), das deutlich tiefer liegen kann
+- Beim Berichten Einzelbewertung und Depotlauf trennen: Order und Ziel folgen dem Journal-P50 (Faktor-Szenarien), das abweichen kann
 
 ## Daten
 - Pfade nur über Umgebung: `SOTP_DATA` (`infrastructure.sec_xbrl.data_dir()`), `SOTP_DEPOT`, `SOTP_RESEARCH`, `SOTP_BEWERTUNGEN`; nie Daten ins Repo

@@ -248,6 +248,9 @@ TEIL 7 · ABSCHLUSS (ohne Rückfrage)
      Entscheidungslog (je Abweichung vom Regelwerk eine Zeile), offene Punkte.
   5. `scripts/research_index.py` (Historie, Termine, Analyseplan), `scripts/daten_check.py` (0 Fehler),
      `scripts/depot_run.py <depot.json>` (Zielgewicht berichten).
+     PFLICHT `scripts/wachstum_check.py "<json>"`: liegt das Modell über dem 90. Perzentil, braucht es eine belegte
+     Begründung (Auftragsbestand, Ausblick, Verträge) in quellen und Entscheidungslog, sonst Annahme im Segment senken.
+     Kein pauschaler Abschlag hinterher.
   6. Analyseordner in ~/Documents committen.
 
 7b QUARTALS-UPDATE (gleiche Firma)
@@ -256,6 +259,7 @@ TEIL 7 · ABSCHLUSS (ohne Rückfrage)
   2. Update-Skript: plan_check, roll_quarter (bei LTM-Update IMMER), update_config(alt, [benannte
      Schritte], …) – die Überleitung muss auf den Cent schließen –, evaluate(old=alt), save, ui_check.
   3. Register, termine.csv (erledigt + nächster Termin), Dossier, research_index.
+  4. PFLICHT wachstum_check wie 7a Punkt 5 (Begründung oder Annahme ändern).
 
 ══════════════════════════════════════════════════════════════════════════════
 TEIL 8 · AUSGABE

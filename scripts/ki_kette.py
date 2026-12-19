@@ -163,7 +163,7 @@ def main() -> None:
           "- Es fehlen u. a. weitere Neoclouds, Staaten, China, Unternehmen, Speicher und Serverbauer.",
           "- Capex ist der gesamte Konzern (bei Amazon auch Logistik). Geschäftsjahre sind nicht kalendergleich.",
           "- Punktschätzung ohne Streuung.",
-          "- Rohe Bewertungspfade: depot_run zieht jeden 5-Jahres-Pfad zusätzlich Richtung Basisrate (zentrierung)."]
+          "- Bewertungspfade wie in depot_run (seit 19.12.2026 ohne Verschiebung Richtung Basisrate)."]
     text = "\n".join(z) + "\n"
     print(text)
     if a.bericht:
