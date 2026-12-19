@@ -16,6 +16,7 @@ import math
 from dataclasses import dataclass, replace
 
 import numpy as np
+from numpy.typing import ArrayLike
 
 from domain.models import DistributionConfig, DistributionType
 
@@ -25,6 +26,7 @@ G1_MIN: float = 0.01
 
 @dataclass
 class Reinvestment:
+    # Fade-Startwert; Grenzen [0, C_MAX] gelten für die Jahreswerte, die Engine kappt den Pfad.
     capital_per_revenue: DistributionConfig
     ronic_terminal: DistributionConfig | None
     maintenance_capex_pct: DistributionConfig
@@ -47,7 +49,8 @@ def affine(d: DistributionConfig, a: float, b: float) -> DistributionConfig:
     return _fixed(a * d.representative_value() + b)
 
 
-def terminal_capital_per_revenue(ronic, tvg, em_t, da_t, tx_t) -> np.ndarray:
+def terminal_capital_per_revenue(ronic: ArrayLike, tvg: ArrayLike, em_t: ArrayLike,
+                                 da_t: ArrayLike, tx_t: ArrayLike) -> np.ndarray:
     """(1+g)·max((em−da)(1−tx), 0)/RONIC; RONIC = ∞ ⇒ 0."""
     ronic = np.asarray(ronic, dtype=float)
     nopat = np.maximum((np.asarray(em_t) - np.asarray(da_t)) * (1 - np.asarray(tx_t)), 0.0)
@@ -59,7 +62,10 @@ def terminal_capital_per_revenue(ronic, tvg, em_t, da_t, tx_t) -> np.ndarray:
 def translate_legacy(*, cx, cx_term, nwc, nwc_term, em, em_term, da, da_term,
                      tx, tx_term, revenue_growth, terminal_growth, wacc,
                      fade_speed: float, growth_fade: bool, gordon: bool) -> Reinvestment:
-    rv = lambda d: d.representative_value()
+    """c ist Fade-Startwert; Grenzen [0, C_MAX] gelten für die Jahreswerte, die Engine kappt den Pfad."""
+    def rv(d: DistributionConfig) -> float:
+        return d.representative_value()
+
     fade = cx_term is not None
     k = math.exp(-fade_speed) if fade else 1.0
 

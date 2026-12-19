@@ -58,9 +58,25 @@ def test_c1_wird_gekappt():
     assert "c1_gekappt" in r.flags
 
 
+def test_c1_gekappt_jahr1_genau_c_max():
+    r = translate_legacy(**(B | {"revenue_growth": F(0.012), "terminal_growth": F(0.012),
+                                 "cx": F(0.30)}))
+    k = math.exp(-0.5)
+    c_t = terminal_capital_per_revenue(r.ronic_terminal.fixed_value, 0.012, 0.22, 0.04, 0.25)
+    c_start = r.capital_per_revenue.representative_value()
+    assert c_t + (c_start - c_t) * k == pytest.approx(C_MAX)
+    assert c_start > C_MAX
+
+
 def test_kleines_wachstum_c1_gleich_ct():
-    r = translate_legacy(**(B | {"revenue_growth": F(0.0), "terminal_growth": F(0.0)}))
+    z = B | {"revenue_growth": F(0.0), "terminal_growth": F(0.0)}
+    r = translate_legacy(**z)
+    k = math.exp(-0.5)
+    c_t = terminal_capital_per_revenue(r.ronic_terminal.fixed_value, 0.0, 0.22, 0.04, 0.25)
     assert "g1_klein" in r.flags
+    assert c_t + (r.capital_per_revenue.representative_value() - c_t) * k == pytest.approx(float(c_t))
+    r0 = translate_legacy(**(z | {k_: None for k_ in ("cx_term", "nwc_term", "em_term", "da_term", "tx_term")}))
+    assert r0.ronic_terminal is None and r0.capital_per_revenue.representative_value() == 0.0
 
 
 def test_ohne_parameter_fade():
