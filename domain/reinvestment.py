@@ -1,0 +1,113 @@
+"""Übersetzung alter Capex-/NWC-Eingaben in das neue Reinvestitionsmodell.
+
+Alt: Capex in % vom Umsatz, NWC in % der Umsatzänderung (je mit Endwert).
+Neu: c (Kapital je Umsatzzuwachs), RONIC im Endwert und d (Dauer-Capex
+netto der Abschreibung, falls RONIC < WACC). Alle Werte sind Anteile (0.08 = 8 %).
+Die Übersetzung erhält die Reinvestition im Jahr 1 und im Endwert bei
+Zentralwerten.
+
+# ponytail: Die Korrelation des cx-Slots wirkt auf c nur über die lineare
+# Abbildung (affine) bei Zentralwerten; LOGNORMAL wird fest. Genauer erst,
+# wenn Verteilungen von c direkt erfasst werden.
+"""
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, replace
+
+import numpy as np
+
+from domain.models import DistributionConfig, DistributionType
+
+C_MAX: float = 3.0
+G1_MIN: float = 0.01
+
+
+@dataclass
+class Reinvestment:
+    capital_per_revenue: DistributionConfig
+    ronic_terminal: DistributionConfig | None
+    maintenance_capex_pct: DistributionConfig
+    flags: tuple[str, ...]
+
+
+def _fixed(x: float) -> DistributionConfig:
+    return DistributionConfig(dist_type=DistributionType.FIXED, fixed_value=x)
+
+
+def affine(d: DistributionConfig, a: float, b: float) -> DistributionConfig:
+    """a·X + b (a > 0). LOGNORMAL wird FIXED auf a·rep + b."""
+    t = d.dist_type
+    if t == DistributionType.NORMAL:
+        return replace(d, mean=a * d.mean + b, std=a * d.std)
+    if t in (DistributionType.TRIANGULAR, DistributionType.PERT):
+        return replace(d, low=a * d.low + b, mode=a * d.mode + b, high=a * d.high + b)
+    if t == DistributionType.UNIFORM:
+        return replace(d, low=a * d.low + b, high=a * d.high + b)
+    return _fixed(a * d.representative_value() + b)
+
+
+def terminal_capital_per_revenue(ronic, tvg, em_t, da_t, tx_t) -> np.ndarray:
+    """(1+g)·max((em−da)(1−tx), 0)/RONIC; RONIC = ∞ ⇒ 0."""
+    ronic = np.asarray(ronic, dtype=float)
+    nopat = np.maximum((np.asarray(em_t) - np.asarray(da_t)) * (1 - np.asarray(tx_t)), 0.0)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        out = (1 + np.asarray(tvg)) * nopat / ronic
+    return np.where(np.isinf(ronic), 0.0, out)
+
+
+def translate_legacy(*, cx, cx_term, nwc, nwc_term, em, em_term, da, da_term,
+                     tx, tx_term, revenue_growth, terminal_growth, wacc,
+                     fade_speed: float, growth_fade: bool, gordon: bool) -> Reinvestment:
+    rv = lambda d: d.representative_value()
+    fade = cx_term is not None
+    k = math.exp(-fade_speed) if fade else 1.0
+
+    def pair(d0, dt):
+        v0 = rv(d0)
+        vt = rv(dt) if dt is not None else v0
+        return v0, vt, vt + (v0 - vt) * k
+
+    cx0, cx_t, cx1 = pair(cx, cx_term)
+    nwc0, nwc_t, nwc1 = pair(nwc, nwc_term)
+    em0, em_t, em1 = pair(em, em_term)
+    da0, da_t, da1 = pair(da, da_term)
+    tx0, tx_t, tx1 = pair(tx, tx_term)
+
+    rg, tvg = rv(revenue_growth), rv(terminal_growth)
+    g1 = tvg + (rg - tvg) * math.exp(-fade_speed) if growth_fade else rg
+    g = tvg if (gordon or growth_fade) else rg
+
+    r_t = cx_t - da_t + nwc_t * g / (1 + g)
+    n_t = (em_t - da_t) * (1 - tx_t)
+    if g <= 0 or r_t <= 0 or n_t <= 0:
+        ronic, d = math.inf, r_t
+    else:
+        r = g * n_t / r_t
+        if r >= wacc:
+            ronic, d = r, 0.0
+        else:
+            ronic, d = wacc, r_t - g * n_t / wacc
+
+    c_t = float(terminal_capital_per_revenue(ronic, g, em_t, da_t, tx_t)) if fade else 0.0
+    flags: list[str] = []
+    fest = False
+    if g1 < G1_MIN:
+        c1, fest = c_t, True
+        flags.append("g1_klein")
+    else:
+        c1 = (cx1 - da1 - d) * (1 + g1) / g1 + nwc1
+        if not 0.0 <= c1 <= C_MAX:
+            c1, fest = min(max(c1, 0.0), C_MAX), True
+            flags.append("c1_gekappt")
+    c_start = c_t + (c1 - c_t) / k
+
+    if fest or cx.dist_type == DistributionType.FIXED:
+        c = _fixed(c_start)
+    else:
+        a = (1 + g1) / g1
+        c = affine(cx, a, c_start - a * cx0)
+        if c.dist_type == DistributionType.FIXED:
+            flags.append("verteilung_fest")
+
+    return Reinvestment(c, _fixed(ronic) if fade else None, _fixed(d), tuple(flags))
