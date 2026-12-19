@@ -71,6 +71,8 @@ def segment(i, name, rev, yrs, lam, rg, em, em_t, da, da_t, tx, tx_t, cx, cx_t, 
     reinv = ([("cpr", cpr), ("ronic", ronic), ("dcx", dcx or (FEST, 0.0))] if cpr is not None else
              [("cx", cx), ("cx_term", cx_t), ("nwc", nwc), ("nwc_term", nwc_t)])
     if dcx_t is not None:
+        if cpr is None:
+            raise ValueError("segment: dcx_t gilt nur mit cpr")
         reinv.append(("dcx_term", dcx_t))
     for p, v in [("rg", rg), ("em", em), ("em_term", em_t), ("da", da), ("da_term", da_t),
                  ("tx", tx), ("tx_term", tx_t), *reinv, ("wacc", wacc_), ("tvg", tvg)]:

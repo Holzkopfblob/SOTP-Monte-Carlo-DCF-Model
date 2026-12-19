@@ -54,11 +54,11 @@ def _terminal_c(seg) -> float | None:
         _terminal(seg, seg.ebitda_margin, seg.ebitda_margin_terminal),
         _terminal(seg, seg.da_pct_revenue, seg.da_pct_revenue_terminal),
         _terminal(seg, seg.tax_rate, seg.tax_rate_terminal))
-    return float(np.clip(c_t, 0.0, C_MAX))
+    return max(float(c_t), 0.0)   # nach oben nicht gekappt (Endwert-Identität NOPAT·(1 − g/RONIC))
 
 
 def _year1_params(seg) -> dict[str, np.ndarray]:
-    """Year-1 values as the engine uses them (parameter fade already applied, c clipped to [0, C_MAX])."""
+    """Year-1 values as the engine uses them (parameter fade already applied, c clipped to [0, max(C_MAX, c_T)])."""
     out = {}
     for p, init, term in [
         ("em", seg.ebitda_margin, seg.ebitda_margin_terminal),
@@ -73,7 +73,7 @@ def _year1_params(seg) -> dict[str, np.ndarray]:
     c_t = _terminal_c(seg)
     if c_t is not None and seg.revenue_growth_mode == RevenueGrowthMode.FADE:
         c = build_fade_curve(c, np.array([c_t]), seg.forecast_years, seg.fade_speed)
-    out["cpr"] = np.clip(c, 0.0, C_MAX)
+    out["cpr"] = np.clip(c, 0.0, max(C_MAX, c_t or 0.0))
     d = np.array([_rep(seg.maintenance_capex_pct)])
     if seg.maintenance_capex_pct_terminal is not None and seg.revenue_growth_mode == RevenueGrowthMode.FADE:
         d = build_fade_curve(d, np.array([_rep(seg.maintenance_capex_pct_terminal)]),

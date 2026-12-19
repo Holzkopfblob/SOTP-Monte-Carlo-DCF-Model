@@ -158,3 +158,41 @@ def test_neuer_state_dcx_term_nur_mit_parameter_fade():
     assert seg.maintenance_capex_pct_terminal.fixed_value == 0.0
     s["seg_0_param_fade"] = False
     assert segment_config_from_state(s, 0).maintenance_capex_pct_terminal is None
+
+
+def _seg_kapitalintensiv():
+    """RONIC wird WACC (6 %): N_T = (0,50 − 0,10)·0,75 = 0,30, c_T = 1,02·0,30/0,06 = 5,1 > C_MAX."""
+    f = lambda x: (FEST, x)  # noqa: E731
+    return segment(0, "Seg", 1000, 5, 0.5, f(5.0), f(45.0), f(50.0), f(10.0), f(10.0), f(25.0), f(25.0),
+                   f(25.0), f(22.0), f(10.0), f(10.0), f(6.0), f(2.0))
+
+
+def test_ct_ueber_c_max_jahr1_und_endwert_stimmen():
+    state = _state(_seg_kapitalintensiv())
+    seg = segment_config_from_state(state, 0)
+    k = math.exp(-0.5)
+    g1 = 0.02 + 0.03 * k
+    rev1 = 1000 * (1 + g1)
+    em1, cx1 = 0.50 - 0.05 * k, 0.22 + 0.03 * k
+    alt = (em1 - 0.10) * rev1 * 0.75 + 0.10 * rev1 - cx1 * rev1 - 0.10 * (rev1 - 1000)
+    assert year1_fcff(seg) == pytest.approx(alt, rel=1e-9)
+    eng = MonteCarloEngine(simulation_config_from_state(state), diagnostics=False)
+    res = eng.run()
+    cf = next(iter(res.segment_cashflows.values()))
+    assert float(np.asarray(cf.fcff)[0, 0]) == pytest.approx(year1_fcff(seg), rel=1e-9)
+    # Endwert-Zähler: NOPAT_{T+1}·(1 − g/RONIC) − d_T·Umsatz_{T+1}
+    rev = 1000.0
+    for t in range(1, 6):
+        rev *= 1 + 0.02 + 0.03 * math.exp(-0.5 * t)
+    rev_n = rev * 1.02
+    r_t = 0.22 - 0.10 + 0.10 * 0.02 / 1.02
+    d_t = r_t - 0.02 * 0.30 / 0.06
+    erwartet = rev_n * (0.30 * (1 - 0.02 / 0.06) - d_t)
+    assert float(np.asarray(cf.tv_num).ravel()[0]) == pytest.approx(erwartet, rel=1e-9)
+
+
+def test_dcx_t_ohne_cpr_ist_fehler():
+    f = lambda x: (FEST, x)  # noqa: E731
+    with pytest.raises(ValueError):
+        segment(0, "S", 1000, 5, 0.5, f(5), f(20), f(20), f(4), f(4), f(25), f(25), f(6), None, f(10), None,
+                f(8), f(2), dcx_t=f(0.0))

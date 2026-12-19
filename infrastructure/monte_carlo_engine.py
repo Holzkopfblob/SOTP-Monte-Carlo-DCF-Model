@@ -450,17 +450,18 @@ class MonteCarloEngine:
                 g_t = s["TV-Wachstum"]
             else:   # Exit-Multiple: nur der Fade-Pfad von c braucht g
                 g_t = create_distribution(seg.terminal_growth_rate).sample(n, self.rng)
-            c_t = np.clip(terminal_capital_per_revenue(
+            c_t = np.maximum(terminal_capital_per_revenue(
                 ronic, g_t,
                 terminals.get("ebitda_margin", raw["ebitda_margin"]),
                 terminals.get("da_pct_revenue", raw["da_pct_revenue"]),
                 terminals.get("tax_rate", raw["tax_rate"]),
-            ), 0.0, C_MAX)
+            ), 0.0)   # c_T nach oben nicht gekappt (TV-Identität)
             terminals["capital_per_revenue"] = c_t
             c_path = build_fade_curve(c0, c_t, seg.forecast_years, seg.fade_speed)
+            c_cap = np.maximum(C_MAX, c_t)[:, None]   # je Pfad: [0, max(C_MAX, c_T)]
         else:
-            c_path = c0
-        s[self._LABEL_MAP["capital_per_revenue"]] = np.clip(c_path, 0.0, C_MAX)
+            c_path, c_cap = c0, C_MAX
+        s[self._LABEL_MAP["capital_per_revenue"]] = np.clip(c_path, 0.0, c_cap)
         terminals.setdefault("maintenance_capex_pct", raw["maintenance_capex_pct"])
 
         return s

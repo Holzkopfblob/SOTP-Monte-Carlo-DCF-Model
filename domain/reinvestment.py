@@ -63,7 +63,7 @@ def terminal_capital_per_revenue(ronic: ArrayLike, tvg: ArrayLike, em_t: ArrayLi
 def translate_legacy(*, cx, cx_term, nwc, nwc_term, em, em_term, da, da_term,
                      tx, tx_term, revenue_growth, terminal_growth, wacc,
                      fade_speed: float, growth_fade: bool, gordon: bool) -> Reinvestment:
-    """c ist Fade-Startwert; Grenzen [0, C_MAX] gelten für die Jahreswerte, die Engine kappt den Pfad."""
+    """c ist Fade-Startwert; Jahreswerte liegen in [0, max(C_MAX, c_T)], die Engine kappt den Pfad."""
     def rv(d: DistributionConfig) -> float:
         return d.representative_value()
 
@@ -104,8 +104,9 @@ def translate_legacy(*, cx, cx_term, nwc, nwc_term, em, em_term, da, da_term,
         flags.append("g1_klein")
     else:
         c1 = (cx1 - da1 - d) * (1 + g1) / g1 + nwc1
-        if not 0.0 <= c1 <= C_MAX:
-            c1, fest = min(max(c1, 0.0), C_MAX), True
+        c_cap = max(C_MAX, c_t)   # c_T wird nicht gekappt, der Jahrespfad liegt in [0, max(C_MAX, c_T)]
+        if not 0.0 <= c1 <= c_cap:
+            c1, fest = min(max(c1, 0.0), c_cap), True
             flags.append("c1_gekappt")
     c_start = c_t + (c1 - c_t) / k
     # d fadet wie alle Treiber und nimmt den Rest der alten Jahr-1-Nettoinvestition auf (Ruling 6)
