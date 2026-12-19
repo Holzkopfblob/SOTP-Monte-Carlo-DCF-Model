@@ -214,7 +214,7 @@ def kalibriere(d3: pd.DataFrame, d5: pd.DataFrame) -> dict:
     bias5 = float(np.median(d5.tsr_pa_vorsichtig - d5.re_p50))
     return {"k_vorsprung": round(k, 3), "sigma_idio_5j": round(s[5], 3), "idio_exponent": round(a, 2),
             "n_faelle_5j": int(len(d5)), "jahrgaenge": sorted(int(t) for t in d5.t.unique()),
-            **sigma_je_sektor(d5, bias5, s[5])}
+            **sigma_je_sektor(d5[d5.re_p95 <= FILTER_P95_SEKTOR], bias5, s[5])}   # Filter wie Prüftest 2
 
 
 # σ_idio je Sektor (Spec docs/superpowers/specs/2026-12-19-sigma-je-sektor-design.md). Das Depot nutzt es erst nach
@@ -223,6 +223,7 @@ SIGMA_SEKTOR_FREIGEGEBEN = False
 MIN_FIRMEN_SEKTOR = 30
 SIGMA_UNTERGRENZE = 0.05          # σ̂_s vor dem Logarithmus (sigma_fuer liefert 0, wenn das Modellband schon reicht)
 GRENZEN_SEKTOR = (0.05, 1.0)      # eigene Grenze: Energie liegt roh bei ≈ 0,59, über der globalen 0,5
+FILTER_P95_SEKTOR = 1.0         # zweiter Prüfversuch (19.12.): Fälle mit re_p95 > 100 % p. a. (absurde EK-Quantile) raus
 _TAU = (np.arange(99) + 0.5) / 99   # Mittelpunkte: Fehler gg. geschlossener Form < 0,1 % (Gitter 0,01…0,99: ≈ 1 %)
 
 
@@ -287,10 +288,16 @@ def sektor_zeilen(p: dict, stand: str, uebernommen: bool) -> pd.DataFrame:
 
 
 def pruefe(d5: pd.DataFrame, lern=range(2014, 2018), pruef=range(2018, 2021), n_boot: int = 2000,
-           seed: int = 0) -> dict:
-    """Einmaliger Prüftest der Spec (Abschnitt 3): σ je Sektor auf den Lernjahren schätzen, auf den Prüfjahren
-    mittleren CRPS gegen das globale σ vergleichen; Bootstrap nach Firma. Bestanden ⇔ Δ < 0 und obere 90-%-Grenze < 0."""
+           seed: int = 0, filter_p95: float | None = None, niveau: float = 0.90, robust: bool = False) -> dict:
+    """Prüftest der Spec (Abschnitt 3): σ je Sektor auf den Lernjahren schätzen, auf den Prüfjahren mittleren CRPS
+    gegen das globale σ vergleichen; Bootstrap nach Firma. Bestanden ⇔ Δ < 0 und obere Grenze des *niveau*-Intervalls
+    < 0 (und mit *robust* zusätzlich Median der Fall-Differenzen < 0). *filter_p95*: Fälle mit re_p95 darüber
+    (absurde EK-Quantile) fallen vor Lernen und Prüfen heraus (zweiter Versuch, Abweichungs-Log)."""
     d = pd.DataFrame(d5.loc[(d5.am_rand <= 0.05) & d5.tsr_pa_vorsichtig.notna()])
+    n_vor = len(d)
+    if filter_p95 is not None:
+        d = pd.DataFrame(d.loc[d.re_p95 <= filter_p95])
+    n_gefiltert = n_vor - len(d)
     L_ = pd.DataFrame(d.loc[d.t.isin(lern)])
     P = pd.DataFrame(d.loc[d.t.isin(pruef)]).reset_index(drop=True)
     bias = float(np.median(L_.tsr_pa_vorsichtig - L_.re_p50))
@@ -311,15 +318,19 @@ def pruefe(d5: pd.DataFrame, lern=range(2014, 2018), pruef=range(2018, 2021), n_
     for b in range(n_boot):
         i = rng.integers(0, len(summe), len(summe))
         boot[b] = summe[i].sum() / anz[i].sum()
-    lo, hi = np.percentile(boot, [5, 95])
+    q = (1 - niveau) / 2 * 100
+    lo, hi = np.percentile(boot, [q, 100 - q])
     delta = float(np.mean(c1 - c0))
+    median_delta = float(np.median(c1 - c0))
     je = {}
     for s, g0 in P.groupby("sektor"):
         g = pd.DataFrame(g0)
         ix = g.index.to_numpy()
         je[s] = {"n_faelle": len(g), "sigma": float(sig_s[ix][0]), "delta_crps": float(np.mean(c1[ix] - c0[ix])),
                  "abdeckung_basis": abdeckung(g, sg, bias), "abdeckung_sektor": abdeckung(g, float(sig_s[ix][0]), bias)}
-    return {"delta": delta, "lo": float(lo), "hi": float(hi), "bestanden": bool(delta < 0 and hi < 0),
+    return {"delta": delta, "lo": float(lo), "hi": float(hi), "niveau": niveau, "median_delta": median_delta,
+            "n_gefiltert": n_gefiltert, "filter_p95": filter_p95,
+            "bestanden": bool(delta < 0 and hi < 0 and (median_delta < 0 or not robust)),
             "crps_basis": float(c0.mean()), "crps_sektor": float(c1.mean()),
             "delta_ungeschrumpft": float(np.mean(c_roh - c0)), "sigma_global_lern": sg, "bias_lern": bias,
             "n_pruef_faelle": len(P), "n_pruef_firmen": len(summe), "je_sektor": je, "schaetzung_lern": sek}

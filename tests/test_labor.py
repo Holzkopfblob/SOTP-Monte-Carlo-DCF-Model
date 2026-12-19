@@ -224,3 +224,28 @@ def test_pruefe_faellt_durch_ohne_unterschied():
     r = L.pruefe(_synth({"A": 0.3, "B": 0.3}), n_boot=300)
     assert not r["bestanden"]
     assert set(r["je_sektor"]) == {"A", "B"}
+
+
+def test_pruefe_zweiter_versuch_filter_und_niveau():
+    d = _synth({"A": 0.1, "B": 0.5})
+    kaputt = d.index[(d.t == 2019)][:5]
+    d.loc[kaputt, ["re_p50", "re_p95"]] = [5e4, 1e5]          # absurde Quantile wie MSG Networks
+    r90 = L.pruefe(d, n_boot=300)
+    r = L.pruefe(d, n_boot=300, filter_p95=1.0, niveau=0.95, robust=True)
+    assert r["n_gefiltert"] == 5 and r["n_pruef_faelle"] == r90["n_pruef_faelle"] - 5
+    assert r["niveau"] == 0.95 and "median_delta" in r
+    assert r["bestanden"] == (r["delta"] < 0 and r["hi"] < 0 and r["median_delta"] < 0)
+    r_ohne = L.pruefe(d.drop(kaputt), n_boot=300, niveau=0.95)
+    assert r["hi"] - r["lo"] == pytest.approx(r_ohne["hi"] - r_ohne["lo"])   # Filter = Fälle entfernen
+    assert r_ohne["hi"] - r_ohne["lo"] > L.pruefe(d.drop(kaputt), n_boot=300)["hi"] - \
+        L.pruefe(d.drop(kaputt), n_boot=300)["lo"]                             # 95 % breiter als 90 %
+
+
+def test_kalibriere_sektor_sigma_ohne_absurde_faelle(monkeypatch):
+    d = _synth({"A": 0.1, "B": 0.5}, n_firmen=40).assign(vorsprung=0.01, ueber_vorsichtig=0.0)
+    d.loc[d.index[:3], "re_p95"] = 1e5
+    gesehen = {}
+    echt = L.sigma_je_sektor
+    monkeypatch.setattr(L, "sigma_je_sektor", lambda dd, b, s: (gesehen.setdefault("n", len(dd)), echt(dd, b, s))[1])
+    L.kalibriere(d, d)
+    assert gesehen["n"] == len(d) - 3
