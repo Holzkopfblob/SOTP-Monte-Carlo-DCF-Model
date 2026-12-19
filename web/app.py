@@ -159,6 +159,7 @@ def firma_simulation(request: Request, ticker: str):
         r.base_segment_evs, r.base_corporate_costs_pv, r.base_net_debt, r.base_equity_value,
         minority_interests=r.base_minority_interests, pension_liabilities=r.base_pension_liabilities,
         non_operating_assets=r.base_non_operating_assets, associate_investments=r.base_associate_investments,
+        minimum_cash=r.base_minimum_cash,
         subsidiary_minorities=r.base_subsidiary_minorities, ownership=r.segment_ownership).to_json()
     return templates.TemplateResponse(request, "_teile/simulation.html", {
         "verteilung": verteilung, "bruecke": bruecke, "kurs": _kursverlauf(f["ticker"], j["p50"])})

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import csv
 import json
+import re
 import sys
 from collections import Counter
 from datetime import date
@@ -31,6 +32,17 @@ PRUEF_STATUS = {"primär geprüft", "sekundär", "ungeprüft", "Annahme"}
 def read_csv(name: str) -> list[dict]:
     with open(FIN / "SOTP-Research" / name, encoding="utf-8-sig", newline="") as f:
         return list(csv.DictReader(f, delimiter=";"))
+
+
+def mindestkasse_hinweis(t: str, cfg: dict) -> str | None:
+    """Mindestkasse gehört in bridge_mk (zählt nicht in den Hebel), nicht in bridge_nd."""
+    text = str((cfg.get("quellen") or {}).get("bridge_nd", ""))
+    if not re.search(r"[Mm]indest(kasse|liquidit)", text):
+        return None
+    b = (cfg.get("ui_state") or {}).get("bridge") or {}
+    if any(isinstance(v, (int, float)) and v for k, v in b.items() if k.startswith("bridge_mk_")):
+        return None
+    return f"Bewertung {t}: Mindestkasse in bridge_nd ohne bridge_mk (zählt sonst als Fremdkapital im Hebel)"
 
 
 def check(depot_path: Path, today: date | None = None) -> tuple[list[str], list[str]]:
@@ -63,7 +75,10 @@ def check(depot_path: Path, today: date | None = None) -> tuple[list[str], list[
             continue
         else:
             f = Path(vals[firma][-1])
-        m = json.loads(f.read_text(encoding="utf-8")).get("metadata") or {}
+        cfg = json.loads(f.read_text(encoding="utf-8"))
+        m = cfg.get("metadata") or {}
+        if (mk := mindestkasse_hinweis(t, cfg)):
+            hinweis.append(mk)
         meta[t] = m
         ccy = m.get("report_currency", "")
         if ccy not in SUPPORTED_CCY:

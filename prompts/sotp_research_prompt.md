@@ -169,6 +169,9 @@ R-23 Finanzsparte    Nicht per DCF: Eigenkapitalwert (Gewinn × KGV oder P/B). I
                      finanzierte bleiben (Traton).
 R-24 Mindestliquidit. Autobauer/Industrie mit großer Bruttokasse: Mindestkasse abziehen (Annahme oder
                      Firmenziel; GM 18, F 20 Mrd. $). Warnzeichen zu großer Kasse: IRR am Rand.
+                     IMMER in bridge_mk (positiv, Mio., Spanne erlaubt), NIE in bridge_nd: gebundene Kasse
+                     mindert den Wert, ist aber kein Kredit zum k_d und zählt nicht in den Hebel D/E.
+                     daten_check warnt bei „Mindestkasse“ im bridge_nd-Text ohne bridge_mk.
 R-25 Pensionen       Netto-Defizit (DBO − Vermögen) × (1 − t). US-Rüstung (CAS-Erstattung über
                      Vertragspreise): Basis konservativ (CAS-Kosten in der Marge + Defizit als Schuld),
                      Szenario „CAS entfällt im Endwert“ Pflicht (LMT +1,5 pp). Einheitliche Regel steht
@@ -273,7 +276,8 @@ TEIL 7 · ABSCHLUSS (ohne Rückfrage)
      (Stück 0), firmen/termine/fakten.csv. Danach die App neu starten (Speichern überschreibt sonst).
   4. Dossier `Firmen/<TICKER>.md`: These (Entwurf, P50/Kurs, Reverse DCF, Muster), Auslöser,
      Entscheidungslog (je Abweichung vom Regelwerk eine Zeile), offene Punkte.
-  5. `scripts/research_index.py` (Historie, Termine, Analyseplan), `scripts/daten_check.py` (0 Fehler),
+  5. `scripts/research_index.py` (Historie, Termine, Analyseplan), `scripts/daten_check.py` (0 Fehler, keine
+     Mindestkassen-Warnung: Mindestkasse steht in bridge_mk, R-24),
      `scripts/depot_run.py <depot.json>` (Zielgewicht berichten).
      PFLICHT `scripts/wachstum_check.py "<json>"`: liegt das Modell über dem 90. Perzentil, braucht es eine belegte
      Begründung (Auftragsbestand, Ausblick, Verträge) in quellen und Entscheidungslog, sonst Annahme im Segment senken.
@@ -288,6 +292,7 @@ TEIL 7 · ABSCHLUSS (ohne Rückfrage)
   2. Update-Skript: plan_check, roll_quarter (bei LTM-Update IMMER), update_config(alt, [benannte
      Schritte], …) – die Überleitung muss auf den Cent schließen –, evaluate(old=alt), save, ui_check.
   3. Register, termine.csv (erledigt + nächster Termin), Dossier, research_index.
+  3a. Mindestkasse noch in bridge_nd (Altbewertung)? Nach bridge_mk umziehen (R-24), Überleitung bleibt bei 0.
   4. PFLICHT wachstum_check wie 7a Punkt 5 (Begründung oder Annahme ändern).
 
 ══════════════════════════════════════════════════════════════════════════════
@@ -308,7 +313,7 @@ WEG A – Skript (Gerüst; Vorlagen: RTX-, GE-, LMT-SOTP-2026-11 für SEC, HEI-/
               cpr=(PERT, 0.75·c, c, 1.25·c), ronic=(FEST, RONIC), dcx=(FEST, D)) …]
   bridge = {**d("bridge_cc", …), **d("bridge_cd", FEST, W), **d("bridge_nd", …), **d("bridge_sh", FEST, SH),
             **d("bridge_mi", …), **d("bridge_pn", …), **d("bridge_no", …), **d("bridge_as", …),
-            "setup_ext_bridge": True}
+            **d("bridge_mk", …), "setup_ext_bridge": True}
   Q  = {Feld: "Begründung mit [Qn]"} für jedes s0_*-Präfix, seg_0_basrev, alle bridge_*, s{i}_wacc = T
   QV = {"Q1": "Vollzitat, Fundstelle/Datei [primär geprüft]", …}
   cfg = build_config(company=, ccy=, kurs=, stichtag=, stand=, basis=, bilanz=, segments=, bridge=,
@@ -362,7 +367,8 @@ WEG B – Antwort im Chat, in dieser Reihenfolge:
       "bridge_mi_dtype": "Fest (Deterministisch)", "bridge_mi_fixed": 0,
       "bridge_pn_dtype": "Fest (Deterministisch)", "bridge_pn_fixed": 0,
       "bridge_no_dtype": "Fest (Deterministisch)", "bridge_no_fixed": 0,
-      "bridge_as_dtype": "Fest (Deterministisch)", "bridge_as_fixed": 0
+      "bridge_as_dtype": "Fest (Deterministisch)", "bridge_as_fixed": 0,
+      "bridge_mk_dtype": "Fest (Deterministisch)", "bridge_mk_fixed": 0
     },
     "segments": [
       {

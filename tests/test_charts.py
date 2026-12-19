@@ -110,3 +110,10 @@ class TestDeadCodeRemoved:
 
 
 
+
+
+def test_wasserfall_zeigt_mindestkasse():
+    from presentation.charts.allocation import waterfall_chart
+    fig = waterfall_chart({"A": 1000.0}, 0.0, 100.0, 850.0, minimum_cash=50.0)
+    assert "Mindestkasse" in list(fig.data[0].x)
+    assert "Mindestkasse" not in list(waterfall_chart({"A": 1000.0}, 0.0, 100.0, 900.0).data[0].x)

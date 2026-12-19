@@ -20,6 +20,7 @@ def waterfall_chart(
     pension_liabilities: float = 0.0,
     non_operating_assets: float = 0.0,
     associate_investments: float = 0.0,
+    minimum_cash: float = 0.0,
     subsidiary_minorities: float = 0.0,
     ownership: dict[str, float] | None = None,
 ) -> go.Figure:
@@ -46,6 +47,11 @@ def waterfall_chart(
     names.append("Nettoverschuldung (konsolidiert)" if subsidiary_minorities else "Nettoverschuldung")
     values.append(-net_debt)
     measures.append("relative")
+
+    if abs(minimum_cash) > 0.01:
+        names.append("Mindestkasse")
+        values.append(-minimum_cash)
+        measures.append("relative")
 
     if abs(minority_interests) > 0.01:
         names.append("Minderheitsanteile")
