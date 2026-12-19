@@ -281,7 +281,7 @@ TEIL 7 · ABSCHLUSS (ohne Rückfrage)
 7b QUARTALS-UPDATE (gleiche Firma)
   1. VOR der Neubewertung Ist-Werte gegen die alte Version: realisierungen.csv (Wachstum/Marge J1, nur
      in der Definition der Analyse, nie 0 für „fehlt“), fakten.csv.
-  1a. Firma beim Update auf die neuen Kürzel umstellen: Startwerte aus infrastructure/config_io translate_legacy
+  1a. Firma beim Update auf die neuen Kürzel umstellen: Startwerte aus domain/reinvestment.translate_legacy
      (Flags nennen: c_1 gekappt/Rest in d), dann gegen Historie (R-05) und Check 13 prüfen, RONIC/d begründen.
   2. Update-Skript: plan_check, roll_quarter (bei LTM-Update IMMER), update_config(alt, [benannte
      Schritte], …) – die Überleitung muss auf den Cent schließen –, evaluate(old=alt), save, ui_check.
