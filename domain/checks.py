@@ -42,8 +42,8 @@ def _terminal_g(seg) -> float:
     """Long-run growth the engine uses for the terminal state (Gordon or fade: TV-g, else initial g)."""
     if (seg.terminal_method == TerminalValueMethod.GORDON_GROWTH
             or seg.revenue_growth_mode == RevenueGrowthMode.FADE):
-        return _rep(seg.terminal_growth_rate)
-    return _rep(seg.revenue_growth)
+        return float(seg.terminal_growth_rate.representative_value())
+    return float(seg.revenue_growth.representative_value())
 
 
 def _terminal_c(seg) -> float | None:
@@ -171,7 +171,7 @@ def config_checks(segments) -> list[Check]:
         if c_t is not None:
             ronic = _rep(seg.ronic_terminal)
         else:
-            c_t = float(np.clip(_rep(seg.capital_per_revenue), 0.0, C_MAX))
+            c_t = min(max(float(seg.capital_per_revenue.representative_value()), 0.0), C_MAX)
             ronic = (1.0 + g_long) * nopat / c_t if c_t > 0 and nopat > 0 else None
         capex = da + c_t * g_long / (1.0 + g_long) + d     # brutto, % Umsatz
         if g_long <= 0:
