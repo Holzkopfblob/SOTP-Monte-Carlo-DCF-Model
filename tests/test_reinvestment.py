@@ -118,3 +118,23 @@ def test_ungekappt_d_bleibt_konstant():
     r = translate_legacy(**B)
     assert r.maintenance_capex_pct.fixed_value == pytest.approx(r.maintenance_capex_pct_terminal.fixed_value)
     assert r.flags == ()
+
+
+def test_terminal_c_wirft_bei_ronic_nicht_positiv():
+    for r in (0.0, -0.05):
+        with pytest.raises(ValueError):
+            terminal_capital_per_revenue(r, 0.02, 0.2, 0.04, 0.25)
+
+
+def test_ohne_fade_gordon_endwert_reinvestition_ist_r_t():
+    z = dict(B, cx=F(0.08), da=F(0.05), nwc=F(0.10), revenue_growth=F(0.10), terminal_growth=F(0.02),
+             growth_fade=False, **{k: None for k in ("cx_term", "nwc_term", "em_term", "da_term", "tx_term")})
+    z["em"] = F(0.20)
+    r = translate_legacy(**z)
+    g, g1 = 0.02, 0.10
+    r_t = 0.08 - 0.05 + 0.10 * g / (1 + g)
+    r_1 = 0.08 - 0.05 + 0.10 * g1 / (1 + g1)
+    c1 = r.capital_per_revenue.fixed_value
+    assert r.ronic_terminal is None
+    assert c1 * g / (1 + g) + r.maintenance_capex_pct_terminal.fixed_value == pytest.approx(r_t)
+    assert c1 * g1 / (1 + g1) + r.maintenance_capex_pct.fixed_value == pytest.approx(r_1)

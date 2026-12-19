@@ -223,3 +223,12 @@ class TestMultiplyAndNewRonic:
         st = _state(s0_ronic_dtype=FEST, s0_ronic_fixed=12.0, s0_cpr_dtype=FEST, s0_cpr_fixed=0.8)
         s, _ = apply_ops(st, [{"muster": "s0_tvg", "op": "+ronic", "wert": -1.0}])
         assert s["s0_tvg_fixed"] == 1.0 and s["s0_cpr_fixed"] == 0.8 and s["s0_ronic_fixed"] == 12.0
+
+    def test_star_lognormal_and_triangular(self):
+        LN, TRI = "Lognormalverteilung", "Dreiecksverteilung"
+        st = _state(s0_cpr_dtype=LN, s0_cpr_ln_mu=10.0, s0_cpr_ln_sig=0.5,
+                    s0_dcx_dtype=TRI, s0_dcx_tri_lo=1.0, s0_dcx_tri_mo=2.0, s0_dcx_tri_hi=5.0)
+        s, _ = apply_ops(st, [{"muster": "s0_cpr", "op": "*", "wert": 1.5},
+                              {"muster": "s0_dcx", "op": "*", "wert": 0.5}])
+        assert (s["s0_cpr_ln_mu"], s["s0_cpr_ln_sig"]) == (15.0, 0.75)
+        assert (s["s0_dcx_tri_lo"], s["s0_dcx_tri_mo"], s["s0_dcx_tri_hi"]) == (0.5, 1.0, 2.5)

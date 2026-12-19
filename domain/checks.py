@@ -6,13 +6,14 @@ app and headless scripts show the same verdicts. Thresholds are module constants
 """
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 import numpy as np
 
 from domain.fade import build_fade_curve
 from domain.models import RevenueGrowthMode, TerminalValueMethod
-from domain.reinvestment import C_MAX, terminal_capital_per_revenue
+from domain.reinvestment import C_MAX, G1_MIN, terminal_capital_per_revenue
 from domain.valuation import compute_fcff_vectors
 
 OK, WARN, FAIL, INFO = "✅", "⚠️", "❌", "ℹ️"
@@ -75,7 +76,8 @@ def _year1_params(seg) -> dict[str, np.ndarray]:
         c = build_fade_curve(c, np.array([c_t]), seg.forecast_years, seg.fade_speed)
     out["cpr"] = np.clip(c, 0.0, max(C_MAX, c_t or 0.0))
     d = np.array([_rep(seg.maintenance_capex_pct)])
-    if seg.maintenance_capex_pct_terminal is not None and seg.revenue_growth_mode == RevenueGrowthMode.FADE:
+    if (seg.maintenance_capex_pct_terminal is not None and seg.ronic_terminal is not None
+            and seg.revenue_growth_mode == RevenueGrowthMode.FADE):   # ohne RONIC bleibt d konstant
         d = build_fade_curve(d, np.array([_rep(seg.maintenance_capex_pct_terminal)]),
                              seg.forecast_years, seg.fade_speed)
     out["dcx"] = d
@@ -121,15 +123,25 @@ def branch_check(segments, sektor: str | None, bench: dict[str, np.ndarray]) -> 
             why = "kein Sektor" if not sektor else f"Branche {sektor}: zu wenige Vergleichswerte (n < {MIN_N_BRANCHE})"
             out.append(Check("13", name, INFO, why))
             continue
-        c1 = float(np.atleast_2d(_year1_params(seg)["cpr"])[0, 0])
+        p = _year1_params(seg)
+        c1 = float(np.atleast_2d(p["cpr"])[0, 0])
+        d1 = float(np.atleast_2d(p["dcx"])[0, 0])
+        g1 = _rep(seg.revenue_growth)
+        if seg.revenue_growth_mode == RevenueGrowthMode.FADE:
+            g1 = float(build_fade_curve(np.array([g1]), np.array([_rep(seg.terminal_growth_rate)]),
+                                        seg.forecast_years, seg.fade_speed)[0, 0])
+        if g1 < G1_MIN:
+            out.append(Check("13", name, INFO, f"Wachstum im Jahr 1 {g1:.1%} < {G1_MIN:.0%}: Vergleich mit dem Panel nicht aussagekräftig"))
+            continue
+        c_eff = c1 + d1 * (1.0 + g1) / g1     # Panel: (Capex − D&A)/ΔUmsatz enthält auch den Dauer-Capex
         p25, p50 = np.percentile(ref, [25, 50])
         if p25 <= 0:
             out.append(Check("13", name, INFO, f"Branchenwert nicht aussagekräftig (P25 ≤ 0; Panel-D&A enthält "
                              f"Abschreibung auf Zukäufe): {sektor}, P25 {p25:.2f}, P50 {p50:.2f}, n {len(ref)}"))
             continue
-        detail = (f"{sektor}: c_1 {c1:.2f} vs. Branche P25 {p25:.2f} / P50 {p50:.2f} (n {len(ref)}). "
+        detail = (f"{sektor}: c_1 + d-Anteil {c_eff:.2f} (c_1 {c1:.2f}) vs. Branche P25 {p25:.2f} / P50 {p50:.2f} (n {len(ref)}). "
                   "Panel ohne NWC und Zukäufe: Untergrenze des Kapitalbedarfs")
-        out.append(Check("13", name, WARN if c1 < p25 else OK, detail))
+        out.append(Check("13", name, WARN if c_eff < p25 else OK, detail))
     return out
 
 
@@ -168,7 +180,7 @@ def config_checks(segments) -> list[Check]:
             out.append(Check("7", name, WARN,
                              f"Wachstum vernichtet Wert: RONIC {ronic:.1%} < WACC {wacc:.1%} bei g {g_long:.1%}. "
                              f"Der Endwert wächst nur, wenn neues Kapital mindestens den WACC verdient"))
-        elif ronic is not None and ronic > RONIC_WACC_WARN * wacc and capex >= RONIC_CAPEX_MIN:
+        elif ronic is not None and not math.isinf(ronic) and ronic > RONIC_WACC_WARN * wacc and capex >= RONIC_CAPEX_MIN:
             out.append(Check("7", name, WARN,
                              f"Brutto-Capex {capex:.1%} vs. D&A {da:.1%} bei g {g_long:.1%}: Wachstum verdient "
                              f"{ronic:.0%} auf neues Kapital (RONIC > {RONIC_WACC_WARN:g} × WACC {wacc:.1%}) trotz "

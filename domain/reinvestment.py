@@ -22,6 +22,7 @@ from domain.models import DistributionConfig, DistributionType
 
 C_MAX: float = 3.0
 G1_MIN: float = 0.01
+RONIC_MIN: float = 0.01   # Engine: RONIC-Samples nach unten auf 1 % begrenzt (kein inf/NaN)
 
 
 @dataclass
@@ -50,10 +51,24 @@ def affine(d: DistributionConfig, a: float, b: float) -> DistributionConfig:
     return _fixed(a * d.representative_value() + b)
 
 
+def ronic_lower_bound(d: DistributionConfig) -> float:
+    """Untere Grenze einer RONIC-Verteilung (FEST: Wert, PERT/TRI/UNI: Minimum, NORMAL: Mittel − 3σ; LOGNORMAL: keine)."""
+    t = d.dist_type
+    if t == DistributionType.FIXED:
+        return d.fixed_value
+    if t == DistributionType.NORMAL:
+        return d.mean - 3 * d.std
+    if t in (DistributionType.TRIANGULAR, DistributionType.PERT, DistributionType.UNIFORM):
+        return d.low
+    return math.inf
+
+
 def terminal_capital_per_revenue(ronic: ArrayLike, tvg: ArrayLike, em_t: ArrayLike,
                                  da_t: ArrayLike, tx_t: ArrayLike) -> np.ndarray:
     """(1+g)·max((em−da)(1−tx), 0)/RONIC; RONIC = ∞ ⇒ 0."""
     ronic = np.asarray(ronic, dtype=float)
+    if np.any(ronic <= 0):
+        raise ValueError("RONIC muss > 0 sein")
     nopat = np.maximum((np.asarray(em_t) - np.asarray(da_t)) * (1 - np.asarray(tx_t)), 0.0)
     with np.errstate(divide="ignore", invalid="ignore"):
         out = (1 + np.asarray(tvg)) * nopat / ronic
@@ -124,4 +139,6 @@ def translate_legacy(*, cx, cx_term, nwc, nwc_term, em, em_term, da, da_term,
 
     if fade:
         return Reinvestment(c, _fixed(ronic), _fixed(d_start), _fixed(d), tuple(flags))
-    return Reinvestment(c, None, _fixed(d1), None, tuple(flags))
+    # Ohne Fade bleibt d über die Jahre d1; nur der Endwert nutzt d_T mit c1·g/(1+g) + d_T = R_T
+    d_t = r_t - c1 * max(g, 0.0) / (1 + g)
+    return Reinvestment(c, None, _fixed(d1), _fixed(d_t), tuple(flags))

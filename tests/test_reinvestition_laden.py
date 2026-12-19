@@ -196,3 +196,76 @@ def test_dcx_t_ohne_cpr_ist_fehler():
     with pytest.raises(ValueError):
         segment(0, "S", 1000, 5, 0.5, f(5), f(20), f(20), f(4), f(4), f(25), f(25), f(6), None, f(10), None,
                 f(8), f(2), dcx_t=f(0.0))
+
+
+def _neu(ronic):
+    f = lambda x: (FEST, x)  # noqa: E731
+    return segment(0, "N", 1000, 5, 0.5, f(5), f(20), f(20), f(4), f(4), f(25), f(25),
+                   None, None, None, None, f(8), f(2), cpr=f(0.8), ronic=ronic)
+
+
+def test_ronic_nicht_positiv_wird_beim_laden_abgelehnt():
+    from application.research_kit import NORM
+    for r in ((FEST, 0.0), (FEST, -5.0), (NORM, 8.0, 3.0)):   # NORMAL: Mittel − 3σ = −1 %
+        with pytest.raises(ValueError, match="RONIC"):
+            segment_config_from_state(_neu(r), 0)
+    assert segment_config_from_state(_neu((FEST, 12.0)), 0).ronic_terminal.fixed_value == pytest.approx(0.12)
+
+
+def test_engine_begrenzt_ronic_samples_auf_ein_prozent():
+    from dataclasses import replace
+    from domain.models import DistributionType
+    from domain.reinvestment import RONIC_MIN
+    cfg = simulation_config_from_state(_state(_seg()))
+    seg = replace(cfg.segments[0], ronic_terminal=DistributionConfig(
+        dist_type=DistributionType.LOGNORMAL, ln_mu=-700.0, ln_sigma=1.0))
+    eng = MonteCarloEngine(replace(cfg, segments=[seg]), diagnostics=False)
+    s = eng._sample_segment(seg, 50)
+    c_t = s[eng._TERMINALS_KEY]["capital_per_revenue"]
+    assert RONIC_MIN == 0.01
+    # c_T = (1+g)·NOPAT/RONIC = 1,025·0,135/0,01 (em_T 22 %, da 4 %, tx 25 %, g 2,5 %)
+    assert np.isfinite(c_t).all() and c_t == pytest.approx(1.025 * 0.135 / 0.01)
+
+
+def test_check7_ronic_unendlich_ohne_dreifach_wacc_warnung():
+    cs = [c for c in config_checks([_check_seg(math.inf, dcx=0.05)]) if c.id == "7"]
+    assert cs[0].status == OK
+    cs = [c for c in config_checks([_check_seg(math.inf, dcx=-0.01)]) if c.id == "7"]
+    assert cs[0].status == WARN and "Capex ≤ D&A" in cs[0].detail
+
+
+def test_check13_vergleicht_c1_plus_d_aufschlag_mit_panel():
+    from domain.checks import INFO, branch_check
+    bench = {"Tech": np.linspace(0.2, 1.0, 40)}   # P25 = 0,4
+    f = lambda x: DistributionConfig(fixed_value=x)  # noqa: E731
+    def seg(c, dd, g):
+        return SegmentConfig(name="S", revenue_growth=f(g), capital_per_revenue=f(c), maintenance_capex_pct=f(dd))
+    # c_1 allein (0,1) läge unter P25; mit d: 0,1 + 0,03·1,1/0,1 = 0,43 ≥ 0,4
+    assert branch_check([seg(0.1, 0.03, 0.10)], "Tech", bench)[0].status == OK
+    assert branch_check([seg(0.1, 0.02, 0.10)], "Tech", bench)[0].status == WARN   # 0,32
+    c = branch_check([seg(0.1, 0.03, 0.005)], "Tech", bench)[0]
+    assert c.status == INFO
+
+
+def test_nicht_fade_gordon_endwert_nutzt_r_t_engine():
+    f = lambda x: (FEST, x)  # noqa: E731
+    s = segment(0, "Seg", 1000, 5, 0.5, f(10.0), f(20.0), f(20.0), f(5.0), f(5.0), f(25.0), f(25.0),
+                f(8.0), f(8.0), f(10.0), f(10.0), f(8.0), f(2.0))
+    s["seg_0_param_fade"] = False
+    st = _state(s)
+    seg = segment_config_from_state(st, 0)
+    assert seg.ronic_terminal is None and seg.maintenance_capex_pct_terminal is not None
+    k = math.exp(-0.5)
+    g1 = 0.02 + 0.08 * k
+    rev1 = 1000 * (1 + g1)
+    alt = (0.20 - 0.05) * rev1 * 0.75 + 0.05 * rev1 - 0.08 * rev1 - 0.10 * (rev1 - 1000)
+    assert year1_fcff(seg) == pytest.approx(alt, rel=1e-9)
+    eng = MonteCarloEngine(simulation_config_from_state(st), diagnostics=False)
+    cf = next(iter(eng.run().segment_cashflows.values()))
+    assert float(np.asarray(cf.fcff)[0, 0]) == pytest.approx(alt, rel=1e-9)
+    rev = 1000.0
+    for t in range(1, 6):
+        rev *= 1 + 0.02 + 0.08 * math.exp(-0.5 * t)
+    rev_n = rev * 1.02
+    erwartet = rev_n * ((0.20 - 0.05) * 0.75 - (0.08 - 0.05 + 0.10 * 0.02 / 1.02))
+    assert float(np.asarray(cf.tv_num).ravel()[0]) == pytest.approx(erwartet, rel=1e-9)

@@ -14,7 +14,7 @@ from scipy.stats import qmc
 
 from domain.distributions import create_distribution
 from domain.fade import build_fade_curve
-from domain.reinvestment import C_MAX, terminal_capital_per_revenue
+from domain.reinvestment import C_MAX, RONIC_MIN, terminal_capital_per_revenue
 from domain.models import (
     DistributionType,
     RevenueGrowthMode,
@@ -422,6 +422,9 @@ class MonteCarloEngine:
                 continue
             terminal = create_distribution(term_cfg).sample(n, self.rng)
             terminals[pkey] = terminal
+            if pkey == "maintenance_capex_pct" and seg.ronic_terminal is None:
+                s[self._LABEL_MAP[pkey]] = raw[pkey]   # ohne Parameter-Fade: d konstant, d_T nur im Endwert
+                continue
             s[self._LABEL_MAP[pkey]] = build_fade_curve(
                 raw[pkey], terminal, seg.forecast_years, seg.fade_speed,
             )  # (n, T)
@@ -445,7 +448,7 @@ class MonteCarloEngine:
         # nicht), also wird erst der Jahrespfad gekappt, nicht die Startwerte.
         c0 = raw["capital_per_revenue"]
         if seg.ronic_terminal is not None:
-            ronic = create_distribution(seg.ronic_terminal).sample(n, self.rng)
+            ronic = np.maximum(create_distribution(seg.ronic_terminal).sample(n, self.rng), RONIC_MIN)
             if "TV-Wachstum" in s:
                 g_t = s["TV-Wachstum"]
             else:   # Exit-Multiple: nur der Fade-Pfad von c braucht g

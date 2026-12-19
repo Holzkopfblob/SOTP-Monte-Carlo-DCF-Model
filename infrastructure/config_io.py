@@ -502,6 +502,10 @@ def segment_config_from_state(state: dict, i: int):
     else:
         cpr, dcx = dist("cpr", 0.5, pct=False), dist("dcx", 0.0)
         ronic = dist("ronic", 10.0) if param_fade else None
+        if ronic is not None:
+            from domain.reinvestment import ronic_lower_bound
+            if ronic_lower_bound(ronic) <= 0:
+                raise ValueError(f"Segment {i + 1}: RONIC muss > 0 sein (untere Grenze {ronic_lower_bound(ronic):.1%})")
 
     return SegmentConfig(
         name=state.get(f"seg_{i}_name", f"Segment {i + 1}"),

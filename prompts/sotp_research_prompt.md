@@ -50,11 +50,12 @@ Je Segment und Jahr t = 1 … T (Fade-Modell, Parameter-Fade an):
   NOPAT  = EBIT − Steuer
   Reinv  = c · (Umsatz_t − Umsatz_{t−1}) + d · Umsatz_t      ← c je Euro MEHRUMSATZ, d Dauer-Capex in % vom Umsatz
   FCFF   = NOPAT − Reinv       (Brutto-Capex = D&A + Reinv; schrumpft der Umsatz, wird Kapital frei, d bleibt)
-  c_T    = (1 + g_TV) · NOPAT-Marge_T / RONIC     (je Ziehung; RONIC ist die Eingabe, nicht c_T)
-  Endwert = FCFF_{T+1} / (WACC − g_TV) mit FCFF_{T+1} = NOPAT·(1 − g/RONIC) − d·Umsatz, ENDWERTE (Marge, D&A, Steuer)
-  Kürzel: s{i}_cpr = c als VERHÄLTNIS (0,8 = 0,80 je Euro Mehrumsatz, keine %), s{i}_ronic in %, s{i}_dcx = d in % (Fade-Start), optional s{i}_dcx_term = Endwert von d in % (nur mit Parameter-Fade).
-  c ist ein Fade-START (Jahr 1 wie bei allen Treibern), die Engine begrenzt c je Jahr auf [0, 3]; RONIC gilt nur mit
-  Parameter-Fade und ist eine absolute Rendite (folgt nicht dem gezogenen WACC).
+  c_T    = (1 + g_TV) · max(NOPAT-Marge_T, 0) / RONIC     (je Ziehung; RONIC ist die Eingabe, nicht c_T; RONIC = ∞ ⇒ c_T = 0)
+  Endwert = FCFF_{T+1} / (WACC − g_TV) mit FCFF_{T+1} = NOPAT·(1 − g/RONIC) − d·Umsatz (Wachstumsteil nicht unter 0), ENDWERTE (Marge, D&A, Steuer)
+  Kürzel: s{i}_cpr = c als VERHÄLTNIS (0,8 = 0,80 je Euro Mehrumsatz, keine %), s{i}_ronic in %, s{i}_dcx = d in % (Fade-Start), optional s{i}_dcx_term = Endwert von d in % (nur mit Parameter-Fade); d fadet ebenfalls, wenn dcx_term angegeben ist.
+  c ist ein Fade-START (Jahr 1 wie bei allen Treibern), die Engine begrenzt c je Jahr auf [0, max(3, c_T)]; c_T wird
+  nicht gekappt. RONIC gilt nur mit Parameter-Fade, muss > 0 sein (Samples unter 1 % werden auf 1 % gesetzt) und ist
+  eine absolute Rendite (folgt nicht dem gezogenen WACC).
   Diskontierung Mid-Year, auch für den Gordon-Endwert (nicht Exit-Multiple); WACC je Segment ohne Fade.
 
   ⚠ Der eingegebene Wert ist der Fade-START, nicht Jahr 1: Jahr 1 = p_end + (p_start − p_end)·e^(−λ).
@@ -115,8 +116,9 @@ R-03 Jahr 1          J1 aus dem Firmenausblick fürs nächste Jahr, sonst Q-Tren
                      (Annahme). Ausblick des laufenden Jahres nur zur Plausibilisierung von LTM/C11.
 R-04 Endmargen       Mit Firmenziel (CMD): Untergrenze des Ziels bzw. Ziel −1 pp (ENR, GEV, RHM, MTX, HAG).
                      Ohne Ziel: Niveau der letzten 3 Jahre ohne Sonderlasten (RTX, LMT, GE).
-R-05 Kapitalbedarf c  (ersetzt alte R-05/R-10) c = Σ(Capex − D&A + ΔNWC) / Σ ΔUmsatz aus 3–5 Jahren Historie;
-                     Zukäufe als Capex mitzählen, wenn das Wachstum aus ihnen stammt. Start-c = Mittel, Band
+R-05 Kapitalbedarf c  (ersetzt alte R-05/R-10) c = Σ(Capex − D&A − d·Umsatz + ΔNWC) / Σ ΔUmsatz aus 3–5 Jahren
+                     Historie; Posten, die in d stehen (R-05b), vorher abziehen, sonst doppelt gezählt;
+                     Zukäufe als Capex mitzählen, wenn das Wachstum aus ihnen stammt. Start-c = Mittel (cpr ist der Fade-START: der Wert im Jahr 1 liegt näher an c_T; für ein bestimmtes c_1 gilt c_start = c_T + (c_1 − c_T)/k mit k = e^(−λ)), Band
                      ±25 % relativ (PERT). Anzahlungen/Vertragsverbindlichkeiten (Triebwerke, Rüstung mit
                      Vorauszahlung) senken c; c ≥ 0, Float-Vorteil nicht über negatives c abbilden;
                      einmalige Anzahlungswellen als Schuld in nd/no (GEV). Investitionsphase: c-Start hoch,
@@ -303,14 +305,14 @@ WEG A – Skript (Gerüst; Vorlagen: RTX-, GE-, LMT-SOTP-2026-11 für SEC, HEI-/
   segments = [segment(i, name, REV, 10, 0.35, fade_pert(g1, g_end, 0.35, 3.0),
               fade_pert(EM, em_end, 0.35, 2.0), (PERT, lo, mo, hi), (FEST, DA), (FEST, DA_end),
               TAX, TAX, None, None, None, None, (NORM, W, 0.6), (PERT, tvg…),
-              cpr=(PERT, 0.75·c, c, 1.25·c), ronic=(FEST, RONIC), dcx=(FEST, D)) …]   # szenarien: standard_szenarien(n, cpr=True)
+              cpr=(PERT, 0.75·c, c, 1.25·c), ronic=(FEST, RONIC), dcx=(FEST, D)) …]
   bridge = {**d("bridge_cc", …), **d("bridge_cd", FEST, W), **d("bridge_nd", …), **d("bridge_sh", FEST, SH),
             **d("bridge_mi", …), **d("bridge_pn", …), **d("bridge_no", …), **d("bridge_as", …),
             "setup_ext_bridge": True}
   Q  = {Feld: "Begründung mit [Qn]"} für jedes s0_*-Präfix, seg_0_basrev, alle bridge_*, s{i}_wacc = T
   QV = {"Q1": "Vollzitat, Fundstelle/Datei [primär geprüft]", …}
   cfg = build_config(company=, ccy=, kurs=, stichtag=, stand=, basis=, bilanz=, segments=, bridge=,
-                     corr={(i, j): ρ}, quellen=Q, qv=QV, szenarien=…, sektor=, kd=(SPREAD, TXD))
+                     corr={(i, j): ρ}, quellen=Q, qv=QV, szenarien=standard_szenarien(n, cpr=True), sektor=, kd=(SPREAD, TXD))
   cfg = evaluate(cfg, KURS, rdcf=[("WACC alle Segmente + Holding", None, -4, 10),
                                   ("Endmargen", ["s*_em_term"], -15, 25)])
   Flags: --vault (Archiv), --ui (ui_check), --aufnahme (Teil 7a.3).
