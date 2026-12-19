@@ -19,6 +19,7 @@
 {% endif %}
 
 <h2>Heute zu tun</h2>
+{% if lb.ruhend %}<p class="leise">{{ lb.ruhend }} Titel ruhen (nicht gehalten, Ziel 0, Kurs über 130 % des Werts): nur Jahresabschluss.</p>{% endif %}
 {% if not lb.spruenge_geprueft %}<p class="leise">Kurssprünge nicht geprüft (keine Kurse abrufbar).</p>{% endif %}
 <section class="karte streifen">
   {% if lb.aufgaben or lb.termine %}

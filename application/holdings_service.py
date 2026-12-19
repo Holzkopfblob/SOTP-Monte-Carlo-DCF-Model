@@ -41,6 +41,27 @@ QUARTAL_TAGE = 91    # eine spätere Periode endet frühestens ein Quartal nach 
 ALT_TAGE = 270       # Halbjahresberichter: 30.06. → Jahreszahlen im März ≈ 260 Tage
 
 
+RUHT_AB = 1.3        # Nutzerentscheid 19.12.2026: nicht gehalten, Ziel 0, Kurs > 1,3 × Wert ⇒ ruht
+
+
+def ruhende(depot: dict, journal: pd.DataFrame) -> set[str]:
+    """Ticker, die nur noch zum Jahresabschluss analysiert werden. Ohne eigenen Zustand: aus Bestand und letztem Lauf,
+    also wacht ein Titel von selbst auf, sobald der Kurs wieder höchstens 30 % über dem Wert liegt."""
+    if journal.empty:
+        return set()
+    j = journal[journal["datum"] == journal["datum"].max()]
+    gehalten = {p["ticker"] for p in depot.get("positionen") or [] if float(p.get("stueck") or 0) > 0}
+    teuer = j[(j["ziel_w"] == 0) & (j["p50_eur"] > 0) & (j["kurs_eur"] > RUHT_AB * j["p50_eur"])]
+    return set(teuer["ticker"]) - gehalten
+
+
+def termin_zaehlt(ereignis: str, ruht: bool) -> bool:
+    """Bei ruhenden Titeln zählt nur der Jahresabschluss."""
+    if not ruht:
+        return True
+    return not re.search(r"\bQ[1-3]\b|H1|9M|10-Q", ereignis) and bool(re.search(r"Q4|GJ|FY|Jahres|10-K|20-F", ereignis))
+
+
 def kurssprung(reihe: pd.Series, stichtag: str) -> str:
     """Grund zum Nachziehen aus dem Kurs: > 10 % in 5 Handelstagen oder > 20 % seit der Bewertung, sonst "".
     Bewegungen vor der letzten Bewertung zählen nicht."""

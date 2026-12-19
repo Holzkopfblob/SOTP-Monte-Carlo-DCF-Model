@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from application.holdings_service import kurssprung, work_queue
+from application.holdings_service import kurssprung, ruhende, termin_zaehlt, work_queue
 from domain.calibration import verdict
 from presentation.charts.portfolio import CASH, group_treemaps
 from presentation.format import num
@@ -112,9 +112,10 @@ def lagebild(heute: date | None = None, closes: pd.DataFrame | None = None) -> d
 
     bis = (heute + timedelta(days=14)).isoformat()
     tick = {q["ticker"]: q["firma"] for q in positions}
+    ruht = ruhende(depot, j)
     termine = [{"datum": t["datum"], "ticker": t["ticker"], "firma": tick[t["ticker"]], "ereignis": t["ereignis"],
                 "ueberfaellig": t["ueberfaellig"]}
-               for t in _termine(research, heute) if t["ticker"] in tick and t["datum"] <= bis]
+               for t in _termine(research, heute) if t["ticker"] in tick and t["datum"] <= bis and termin_zaehlt(t["ereignis"], t["ticker"] in ruht)]
 
     rechtecke = None
     if stand:   # Gruppe wie im Optimierer: eigene Gruppe, sonst Branche; Cash = Rest zu 100 %
@@ -126,7 +127,7 @@ def lagebild(heute: date | None = None, closes: pd.DataFrame | None = None) -> d
 
     return {"rechtecke": rechtecke, "stand": stand, "depotwert": depotwert, "ziel_rendite": ziel_rendite, "cash": cash,
             "zeilen": zeilen, "aufgaben": aufgaben, "termine": termine,
-            "spruenge_geprueft": closes is not None}
+            "spruenge_geprueft": closes is not None, "ruhend": len(ruht)}
 
 
 def _abschnitt(text: str, titel: str) -> list[str]:

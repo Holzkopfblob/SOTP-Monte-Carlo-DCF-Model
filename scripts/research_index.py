@@ -16,8 +16,13 @@ import csv
 import json
 import os
 import re
+import sys
 from datetime import date, timedelta
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from application.holdings_service import ruhende, termin_zaehlt  # noqa: E402
+from application.portfolio_service import journal_path, load_journal  # noqa: E402
 
 FIN = Path(r"C:\Users\westphal\Documents\Holzkopf\05_PRIVAT\Finanzen")
 RESEARCH = Path(os.environ.get("SOTP_RESEARCH", FIN / "SOTP-Research"))
@@ -106,22 +111,23 @@ def replace_block(text: str, name: str, body: str) -> str:
 
 
 def analyseplan(firmen: list[dict], termine: list[dict], register: list[dict], kandidaten: list[dict],
-                heute: date) -> dict[str, str]:
+                heute: date, ruhend: frozenset[str] | set[str] = frozenset()) -> dict[str, str]:
     """Blöcke für Analyseplan.md: fällige Analysen (bewertete Firmen nach nächstem offenen Termin), Abdeckung je
     Gruppe, offene Kandidaten nach Rang. Erledigt = Ticker steht in firmen.csv (nichts doppelt pflegen)."""
     letzte = {}
     for r in register:
         letzte[r["firma"]] = max(letzte.get(r["firma"], ""), r["datum"])
     offen = {}
-    for t in sorted((t for t in termine if t["status"] != "erledigt"), key=lambda t: t["datum"]):
+    for t in sorted((t for t in termine if t["status"] != "erledigt" and termin_zaehlt(t["ereignis"], t["ticker"] in ruhend)),
+                    key=lambda t: t["datum"]):
         offen.setdefault(t["ticker"], t)
     zeilen = []
     for f in firmen:
         t, lz = offen.get(f["ticker"]), letzte.get(f["firma"], "")
-        hinweis = []
-        if not t:
+        hinweis = ["ruht (nur Jahresabschluss)"] if f["ticker"] in ruhend else []
+        if not t and f["ticker"] not in ruhend:
             hinweis.append("⚠ kein Termin")
-        elif date.fromisoformat(t["datum"]) < heute:
+        elif t and date.fromisoformat(t["datum"]) < heute:
             hinweis.append("**überfällig**")
         if lz and (heute - date.fromisoformat(lz)).days > ALT_TAGE:
             hinweis.append(f"⚠ Bewertung > {ALT_TAGE} Tage")
@@ -175,11 +181,15 @@ def main() -> None:
         if f.get("analyseordner") and not (HOME / f["analyseordner"]).exists():
             print(f"⚠ {f['ticker']}: Analyseordner fehlt: {f['analyseordner']}")
 
+    ruhend = set()
+    if DEPOT.exists():
+        ruhend = ruhende(json.loads(DEPOT.read_text(encoding="utf-8")), load_journal(journal_path(DEPOT)))
+    print(f"{len(ruhend)} Titel ruhen (nur Jahresabschluss)")
     plan = RESEARCH / "Analyseplan.md"
     if plan.exists():
         text = plan.read_text(encoding="utf-8")
         for name, body in analyseplan(firmen, termine, register, _read(RESEARCH / "kandidaten.csv", ";"),
-                                      date.today()).items():
+                                      date.today(), ruhend).items():
             text = replace_block(text, name, body)
         plan.write_text(text, encoding="utf-8")
 
@@ -187,7 +197,8 @@ def main() -> None:
     for t in held - known:
         print(f"⚠ {t}: im Depot gehalten, fehlt in firmen.csv")
     today, horizon = date.today(), date.today() + timedelta(days=a.tage)
-    due = sorted((t for t in termine if t["status"] != "erledigt" and date.fromisoformat(t["datum"]) <= horizon),
+    due = sorted((t for t in termine if t["status"] != "erledigt" and date.fromisoformat(t["datum"]) <= horizon
+                  and termin_zaehlt(t["ereignis"], t["ticker"] in ruhend)),
                  key=lambda t: t["datum"])
     print(f"Termine bis {horizon} ({len(due)}):")
     for t in due:
