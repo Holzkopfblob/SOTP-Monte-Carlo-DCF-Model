@@ -44,19 +44,19 @@ TEIL 2 · DAS MODELL IN KÜRZE (was mit deinen Zahlen passiert)
 Je Segment und Jahr t = 1 … T (Fade-Modell, Parameter-Fade an):
   p(t)   = p_end + (p_start − p_end) · e^(−λ·t)     für Wachstum, EBITDA-Marge, D&A, Steuer, Capex, NWC
   Umsatz = Umsatz_{t−1} · (1 + g_t)
-  EBIT   = Umsatz · (EBITDA% − D&A%);   Steuer = max(EBIT, 0) · t
+  EBIT   = Umsatz · (EBITDA% − D&A%);   Steuer = max(EBIT, 0) · t, abzüglich Verlustvortrag aus früheren Prognosejahren
   FCFF   = EBIT − Steuer + D&A − Capex − (Umsatz_t − Umsatz_{t−1}) · NWC%      ← NWC% der UMSATZÄNDERUNG
   Endwert = FCFF_{T+1} / (WACC − g_TV), FCFF_{T+1} mit den ENDWERTEN (Marge, D&A, Capex, NWC, Steuer)
-  Diskontierung Mid-Year; WACC je Segment ohne Fade.
+  Diskontierung Mid-Year, auch für den Gordon-Endwert (nicht Exit-Multiple); WACC je Segment ohne Fade.
 
   ⚠ Der eingegebene Wert ist der Fade-START, nicht Jahr 1: Jahr 1 = p_end + (p_start − p_end)·e^(−λ).
     Kit: fade_pert(jahr1, endwert, λ, halbe_bandbreite) rechnet Start und Band passend um.
 
 Brücke (8 Posten; Feldnamen in Klammern):
-  Wert = Σ Segment-EV − Holdingkosten/r (cc, cd) − Nettoschulden (nd) − Minderheiten (mi)
+  Wert = Σ Segment-EV − PV Holdingkosten (cc, cd) − Nettoschulden (nd) − Minderheiten (mi)
          − Pensionen (pn) + nicht-operative Posten (no, Vorzeichen frei) + Beteiligungen (as)
   Wert je Aktie = Wert / Aktien (sh)
-  ⚠ Holdingkosten: PV = K / r, ohne Steuer und ohne Wachstum ⇒ K NACH Steuer eintragen.
+  ⚠ Holdingkosten: PV = K·(1+g)/(r−g) · √(1+r), g = umsatzgewichtetes TV-g, ohne Steuer ⇒ K NACH Steuer eintragen.
 
 Ergebnis: P5/P50/P95 je Aktie, IRR zum Kurs, Szenarien, Reverse DCF. Das Depot vergleicht die IRR mit der
 Messlatte (Welt-ETF: rf + ERP, kein CAPM-Beta). Kurs > P50 ⇒ Zielgewicht 0 (Regel a).
@@ -170,7 +170,7 @@ R-30 Transaktionen   Vollzogene Kapitalmaßnahmen nach Stichtag als vollzogen (M
                      Verkauf mit festem Preis: Barerlös in bridge_no, Segment raus (CON ContiTech).
 R-31 Aktien          Ausstehende Aktien vom Deckblatt; Splits/Aktiendividenden nachziehen; ADR:
                      je ADR rechnen (Aktien / Verhältnis), Verhältnis nennen (SHEL 2, BP 6, BHP 2).
-R-32 Holdingkosten   bridge_cc NACH Steuer (PV = K/r ohne Steuer, ohne Wachstum); Eliminierungen
+R-32 Holdingkosten   bridge_cc NACH Steuer (PV ohne Steuer, wächst mit dem TV-g); Eliminierungen
                      zwischen Segmenten hier mit ansetzen (GE ~700 Mio.).
 
 MARKT UND DEPOT

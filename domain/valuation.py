@@ -15,6 +15,20 @@ from domain.models import RevenueGrowthMode, TerminalValueMethod
 # FCFF schedule
 # ═══════════════════════════════════════════════════════════════════════════
 
+def _loss_shield(ebit: np.ndarray, tax_rate: np.ndarray) -> np.ndarray:
+    """Tax saved per year (n, T) by offsetting earlier forecast losses.
+
+    ponytail: per segment, no opening balance, no minimum-taxation cap; balance left after year T is dropped.
+    """
+    pool = np.zeros(ebit.shape[0])
+    shield = np.empty_like(ebit)
+    for t in range(ebit.shape[1]):
+        used = np.minimum(pool, np.maximum(ebit[:, t], 0.0))
+        pool += np.maximum(-ebit[:, t], 0.0) - used
+        shield[:, t] = used * tax_rate[:, t]
+    return shield
+
+
 def compute_fcff_vectors(
     base_revenue: float,
     forecast_years: int,
@@ -108,8 +122,8 @@ def compute_fcff_vectors(
     da     = revenue * da_r
     ebit   = ebitda - da
 
-    # Taxes only on positive EBIT
-    taxes  = np.maximum(ebit, 0.0) * tx_r
+    # Taxes only on positive EBIT, after losses carried forward from earlier forecast years
+    taxes  = np.maximum(ebit, 0.0) * tx_r - _loss_shield(ebit, tx_r)
     nopat  = ebit - taxes
 
     capex  = revenue * cx_r
@@ -217,8 +231,8 @@ def compute_segment_ev(
         the TV is FCFF_T · (1 + g) / (WACC − g) as before.
     mid_year_convention : bool
         If True, FCFFs are discounted at t−0.5 (cash flows assumed at
-        mid-year).  The terminal value is always discounted at end of
-        year T regardless of this setting.
+        mid-year).  Applies to the Gordon terminal value too, not to
+        the exit multiple.
     decompose : bool
         If True, return a :class:`SegmentEVDetail` with ``pv_fcff`` and
         ``pv_tv`` split out.  Default False keeps backward compatibility.
@@ -277,7 +291,11 @@ def compute_segment_ev(
     else:
         cut = tv_cut * revenue[:, -1]                                      # EBITDA not carried
         tax_t = tax_rate[:, -1] if tax_rate.ndim == 2 else tax_rate
-        fcff_t = fcff[:, -1] - cut * (1.0 - tax_t)
+        # the loss shield of year T is temporary and must not be capitalised into the TV
+        da_t = da_pct_revenue if da_pct_revenue.ndim == 2 else da_pct_revenue[:, None]
+        tx_t = tax_rate if tax_rate.ndim == 2 else tax_rate[:, None]
+        shield = _loss_shield(ebitda - revenue * da_t, np.broadcast_to(tx_t, ebitda.shape))[:, -1]
+        fcff_t = fcff[:, -1] - shield - cut * (1.0 - tax_t)
         tv = compute_terminal_value(
             terminal_method,
             fcff_t,
@@ -289,8 +307,11 @@ def compute_segment_ev(
         gordon = terminal_method == TerminalValueMethod.GORDON_GROWTH
         tv_num = fcff_t * (1.0 + terminal_growth) if gordon else None
         tv_abs = None if gordon else tv
-    # Terminal value is always discounted at end of year T
+    # TV is discounted from the end of year T. A Gordon TV prices flows at T+1, T+2, …; under the
+    # mid-year convention those arrive half a year earlier, an exit multiple is a price at T.
     pv_tv = tv / np.power(1.0 + wacc, float(forecast_years))   # (n,)
+    if mid_year_convention and tv_num is not None:
+        pv_tv = pv_tv * np.sqrt(1.0 + wacc)
 
     if decompose:
         return SegmentEVDetail(
@@ -317,11 +338,13 @@ def compute_segment_ev(
 def compute_corporate_costs_pv(
     annual_costs: np.ndarray | float,
     discount_rate: np.ndarray,   # (n,)
+    growth: np.ndarray | float = 0.0,
+    mid_year: bool = False,
 ) -> np.ndarray:
-    """PV of perpetual corporate holding costs:  annual_costs / r.
+    """PV of perpetual corporate holding costs:  annual_costs · (1 + g) / (r − g), · √(1+r) mid-year.
 
     ``annual_costs`` may be a scalar (backward-compatible) or an (n,) array
     when modelled stochastically.
     """
-    safe_rate = np.maximum(discount_rate, 1e-4)
-    return np.asarray(annual_costs) / safe_rate
+    pv = np.asarray(annual_costs) * (1.0 + growth) / np.maximum(discount_rate - growth, 1e-4)
+    return pv * np.sqrt(1.0 + discount_rate) if mid_year else pv

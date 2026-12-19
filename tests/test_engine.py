@@ -128,7 +128,8 @@ class TestMonteCarloEngine:
         assert r.convergence_means.shape == r.convergence_indices.shape
         # CI should get narrower
         widths = r.convergence_ci_high - r.convergence_ci_low
-        assert widths[-1] <= widths[0] + 1e-6  # last should be <= first (or close)
+        # deterministic case: both widths are pure rounding noise, so the tolerance scales with the value
+        assert widths[-1] <= widths[0] + 1e-6 * abs(r.convergence_means[-1])
 
     def test_tail_risk_populated(self, minimal_sim_config):
         engine = MonteCarloEngine(minimal_sim_config)

@@ -6,13 +6,15 @@ Wer eine Aktie dauerhaft hält, verdient langfristig diese Rendite der Cashflows
 späteren Neubewertungen. Sie ersetzt „Wert bei CAPM-WACC vs. Kurs“ als Leitgröße: kein WACC-Urteil nötig,
 das Risiko steckt in der Streuung über die Szenarien.
 
-Gelöst wird je Sample  Σ_k q_k · EV_k(r) − Holdingkosten / r − Bridge = Preis × Aktien  per Bisektion.
+Gelöst wird je Sample  Σ_k q_k · EV_k(r) − PV(Holdingkosten, r) − Bridge = Preis × Aktien  per Bisektion.
 EV_k(r) nutzt die gespeicherten FCFF-Pfade und Endwert-Bausteine der Engine (SegmentEVDetail). r ist eine
 Unternehmens-IRR (implizite Kapitalkosten auf EV-Ebene, vor Hebel); die Eigenkapital-IRR folgt in Phase 4.
 """
 from __future__ import annotations
 
 import numpy as np
+
+from domain.valuation import compute_corporate_costs_pv
 
 R_MAX = 1.0        # 100 % p. a.; darüber gilt die Rendite als „≥ R_MAX“
 ITERATIONS = 30    # Bisektion: Intervall (≤ 1,5) / 2^30 ≈ 1e-9 ⇒ weit unter 1 bp
@@ -29,6 +31,8 @@ def segment_ev_at(detail, r: np.ndarray) -> np.ndarray:
         pv_fcff = pv_fcff * np.sqrt(1.0 + r)
     if detail.tv_num is not None:
         tv = detail.tv_num / np.maximum(r - detail.tv_g, 1e-4)
+        if detail.mid_year:
+            tv = tv * np.sqrt(1.0 + r)
     else:
         tv = detail.tv_abs
     return pv_fcff + tv * disc[:, -1]
@@ -60,7 +64,8 @@ def equity_at(results, r: np.ndarray) -> np.ndarray:
         stream = np.maximum(no, 0.0) + b["beteiligungen"]
     else:
         stream = bridge_stream_at(np.maximum(no, 0.0) + b["beteiligungen"], r0, r)
-    return (ev - b["holdingkosten"] / np.maximum(r, 1e-4) - b["nettoschulden"] - b["minderheiten"]
+    holding = compute_corporate_costs_pv(b["holdingkosten"], r, b["holding_g"], b["mid_year"])
+    return (ev - holding - b["nettoschulden"] - b["minderheiten"]
             - b["pensionen"] + np.minimum(no, 0.0) + stream)
 
 

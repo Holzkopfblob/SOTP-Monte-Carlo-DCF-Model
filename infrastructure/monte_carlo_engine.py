@@ -287,7 +287,12 @@ class MonteCarloEngine:
         if bridge.stochastic_associate_investments is not None:
             input_samples["Bridge | Beteiligungen"] = associates_arr
 
-        pv_corp = compute_corporate_costs_pv(corp_costs_arr, corp_disc_arr)
+        # holding costs grow with the business: revenue-weighted TV-g of the segments
+        holding_g = np.average([d.tv_g if d.tv_g is not None else np.zeros(n)
+                                for d in self._cashflows.values()], axis=0,
+                               weights=[d.base_revenue for d in self._cashflows.values()])
+        pv_corp = compute_corporate_costs_pv(corp_costs_arr, corp_disc_arr, holding_g,
+                                             self.config.mid_year_convention)
 
         equity_values = (
             total_ev - pv_corp - (net_debt_arr - outside_nd) - minority_arr - pension_arr
@@ -299,6 +304,7 @@ class MonteCarloEngine:
             "nettoschulden": net_debt_arr - outside_nd, "minderheiten": minority_arr, "pensionen": pension_arr,
             "nicht_operativ": non_op_arr, "beteiligungen": associates_arr, "aktien": shares_arr,
             "diskont_holding": np.broadcast_to(corp_disc_arr, (n,)),
+            "holding_g": holding_g, "mid_year": self.config.mid_year_convention,
         }
 
         base_seg = {k: float(np.mean(v)) for k, v in segment_evs.items()}
