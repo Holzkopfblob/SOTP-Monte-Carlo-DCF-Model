@@ -116,8 +116,12 @@ def branch_check(segments, sektor: str | None, bench: dict[str, np.ndarray]) -> 
             why = "kein Sektor" if not sektor else f"Branche {sektor}: zu wenige Vergleichswerte (n < {MIN_N_BRANCHE})"
             out.append(Check("13", name, INFO, why))
             continue
-        c1 = float(_year1_params(seg)["cpr"][0])
+        c1 = float(np.atleast_2d(_year1_params(seg)["cpr"])[0, 0])
         p25, p50 = np.percentile(ref, [25, 50])
+        if p25 <= 0:
+            out.append(Check("13", name, INFO, f"Branchenwert nicht aussagekräftig (P25 ≤ 0; Panel-D&A enthält "
+                             f"Abschreibung auf Zukäufe): {sektor}, P25 {p25:.2f}, P50 {p50:.2f}, n {len(ref)}"))
+            continue
         detail = (f"{sektor}: c_1 {c1:.2f} vs. Branche P25 {p25:.2f} / P50 {p50:.2f} (n {len(ref)}). "
                   "Panel ohne NWC und Zukäufe: Untergrenze des Kapitalbedarfs")
         out.append(Check("13", name, WARN if c1 < p25 else OK, detail))

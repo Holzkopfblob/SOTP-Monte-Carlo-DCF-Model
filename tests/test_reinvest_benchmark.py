@@ -34,3 +34,29 @@ def test_branch_check_warnt_unter_p25():
 def test_branch_check_info_bei_kleinem_n_oder_ohne_sektor():
     assert branch_check([SegmentConfig(name="S")], None, {})[0].status == INFO
     assert branch_check([SegmentConfig(name="S")], "Tech", {"Tech": np.ones(10)})[0].status == INFO
+
+
+def test_fenster_mit_5_prozent_faellt_raus_10_prozent_bleibt():
+    s5 = _panel(range(2010, 2016), [100e6] * 5 + [105e6])
+    s10 = _panel(range(2010, 2016), [100e6] * 5 + [110e6])
+    assert not sector_capital_per_revenue(s5).get(sektor(3570), [])
+    assert len(sector_capital_per_revenue(s10)[sektor(3570)]) == 1
+
+
+def test_branch_check_info_bei_p25_nicht_positiv():
+    bench = {"Tech": np.linspace(-0.5, 1.0, 40)}
+    (c,) = branch_check([SegmentConfig(name="S")], "Tech", bench)
+    assert c.status == INFO and "nicht aussagekräftig" in c.detail and "Tech" in c.detail
+
+
+def test_evaluate_ladefehler_gibt_info_zeile(capsys, monkeypatch):
+    import application.reinvest_benchmark as rb
+    from application.research_kit import evaluate
+    from tests.test_research_kit import _cfg
+
+    def kaputt():
+        raise OSError("kein Panel")
+    monkeypatch.setattr(rb, "benchmark", kaputt)
+    evaluate(_cfg(), 10.0, rdcf=[("WACC", None, -2.0, 2.0)])
+    z = [x for x in capsys.readouterr().out.splitlines() if " C13 " in x]
+    assert z and "Panel nicht verfügbar" in z[0]

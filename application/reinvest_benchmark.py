@@ -8,11 +8,13 @@ import pandas as pd
 
 from domain.base_rates import sektor as sektor_of
 
+MIN_WACHSTUM_FENSTER = 0.10     # nur Fenster mit ≥ 10 % kumuliertem Umsatzwachstum (sonst explodiert der Quotient)
+
 
 def sector_capital_per_revenue(panel: pd.DataFrame, window: int = 5) -> dict[str, np.ndarray]:
     """Je Firma und Startjahr t (lückenlos t…t+window): Σ_{t+1..t+window}(capex − da) / (umsatz_{t+window} − umsatz_t).
 
-    Nur ΔUmsatz > 0, umsatz_t ≥ 50 Mio, capex und da vollständig, Sektor ≠ "Finanz". Gruppiert nach Sektor.
+    Nur ΔUmsatz ≥ 10 % von umsatz_t, umsatz_t ≥ 50 Mio, capex und da vollständig, Sektor ≠ "Finanz". Gruppiert nach Sektor.
     """
     p = panel.sort_values(["cik", "jahr"]).reset_index(drop=True)
     x = p.capex - p.da
@@ -25,7 +27,7 @@ def sector_capital_per_revenue(panel: pd.DataFrame, window: int = 5) -> dict[str
     p["dumsatz"] = lead(p.umsatz) - p.umsatz
     p["ok"] = (lead(p.jahr) == p.jahr + window) & (lead(cum_bad) == cum_bad)
     p["sektor"] = p.sic.map(sektor_of)
-    p = p[p.ok & (p.dumsatz > 0) & (p.umsatz >= 50e6) & (p.sektor != "Finanz")]
+    p = p[p.ok & (p.dumsatz >= MIN_WACHSTUM_FENSTER * p.umsatz) & (p.umsatz >= 50e6) & (p.sektor != "Finanz")]
     c = p.kapital / p.dumsatz
     return {k: v.to_numpy() for k, v in c.groupby(p.sektor)}
 
