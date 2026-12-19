@@ -12,6 +12,7 @@ import numpy as np
 
 from domain.fade import build_fade_curve
 from domain.models import RevenueGrowthMode, TerminalValueMethod
+from domain.reinvestment import C_MAX, terminal_capital_per_revenue
 from domain.valuation import compute_fcff_vectors
 
 OK, WARN, FAIL, INFO = "✅", "⚠️", "❌", "ℹ️"
@@ -36,20 +37,44 @@ def _rep(d):
     return None if d is None else float(d.representative_value())
 
 
-def _year1_params(seg) -> dict[str, float]:
-    """Year-1 values as the engine uses them (parameter fade already applied)."""
+def _terminal_g(seg) -> float:
+    """Long-run growth the engine uses for the terminal state (Gordon or fade: TV-g, else initial g)."""
+    if (seg.terminal_method == TerminalValueMethod.GORDON_GROWTH
+            or seg.revenue_growth_mode == RevenueGrowthMode.FADE):
+        return _rep(seg.terminal_growth_rate)
+    return _rep(seg.revenue_growth)
+
+
+def _terminal_c(seg) -> float | None:
+    """c_T at representative values (None without RONIC target); clipped as in the engine."""
+    if seg.ronic_terminal is None:
+        return None
+    c_t = terminal_capital_per_revenue(
+        _rep(seg.ronic_terminal), _terminal_g(seg),
+        _terminal(seg, seg.ebitda_margin, seg.ebitda_margin_terminal),
+        _terminal(seg, seg.da_pct_revenue, seg.da_pct_revenue_terminal),
+        _terminal(seg, seg.tax_rate, seg.tax_rate_terminal))
+    return float(np.clip(c_t, 0.0, C_MAX))
+
+
+def _year1_params(seg) -> dict[str, np.ndarray]:
+    """Year-1 values as the engine uses them (parameter fade already applied, c clipped to [0, C_MAX])."""
     out = {}
     for p, init, term in [
         ("em", seg.ebitda_margin, seg.ebitda_margin_terminal),
         ("da", seg.da_pct_revenue, seg.da_pct_revenue_terminal),
         ("tx", seg.tax_rate, seg.tax_rate_terminal),
-        ("cx", seg.capex_pct_revenue, seg.capex_pct_revenue_terminal),
-        ("nwc", seg.nwc_pct_delta_revenue, seg.nwc_pct_delta_revenue_terminal),
     ]:
         v = np.array([_rep(init)])
         if term is not None and seg.revenue_growth_mode == RevenueGrowthMode.FADE:
             v = build_fade_curve(v, np.array([_rep(term)]), seg.forecast_years, seg.fade_speed)
         out[p] = v
+    c = np.array([_rep(seg.capital_per_revenue)])
+    c_t = _terminal_c(seg)
+    if c_t is not None and seg.revenue_growth_mode == RevenueGrowthMode.FADE:
+        c = build_fade_curve(c, np.array([c_t]), seg.forecast_years, seg.fade_speed)
+    out["cpr"] = np.clip(c, 0.0, C_MAX)
+    out["dcx"] = np.array([_rep(seg.maintenance_capex_pct)])
     return out
 
 
@@ -58,7 +83,7 @@ def year1_fcff(seg) -> float:
     p = _year1_params(seg)
     fcff, _, _ = compute_fcff_vectors(
         seg.base_revenue, seg.forecast_years, np.array([_rep(seg.revenue_growth)]),
-        p["em"], p["da"], p["tx"], p["cx"], p["nwc"],
+        p["em"], p["da"], p["tx"], p["cpr"], p["dcx"],
         growth_mode=seg.revenue_growth_mode,
         terminal_growth=np.array([_rep(seg.terminal_growth_rate)]),
         fade_speed=seg.fade_speed,
@@ -70,11 +95,11 @@ def roic_is_artifact(seg) -> bool:
     """Implied ROIC = g × NOPAT / reinvestment is meaningless for g ≤ 0 or reinvestment ≤ 0.
 
     The engine computes it from the initial growth and year-1 parameters, so the
-    rule uses the same inputs (representative values).
+    rule uses the same inputs (representative values, year-1 c).
     """
     g = _rep(seg.revenue_growth)
-    reinvest = (_rep(seg.capex_pct_revenue) - _rep(seg.da_pct_revenue)
-                + _rep(seg.nwc_pct_delta_revenue) * g / (1.0 + g))
+    c1 = float(np.atleast_2d(_year1_params(seg)["cpr"])[0, 0])
+    reinvest = c1 * g / (1.0 + g) + _rep(seg.maintenance_capex_pct)
     return g <= 0.0 or reinvest <= 0.0
 
 
@@ -94,29 +119,39 @@ def config_checks(segments) -> list[Check]:
             out.append(Check("4", f"TV-g ≪ WACC · {seg.name}", st,
                              f"TV-g {g:.1%} vs. WACC {wacc:.1%} (Abstand {spread * 100:.1f} pp, "
                              f"Warnung unter {MIN_WACC_TVG_SPREAD * 100:.0f} pp)"))
-        cx = _terminal(seg, seg.capex_pct_revenue, seg.capex_pct_revenue_terminal)
+        name = f"Capex > D&A im Endwert · {seg.name}"
         da = _terminal(seg, seg.da_pct_revenue, seg.da_pct_revenue_terminal)
-        g_long = g if (seg.terminal_method == TerminalValueMethod.GORDON_GROWTH
-                       or seg.revenue_growth_mode == RevenueGrowthMode.FADE) else _rep(seg.revenue_growth)
-        ronic = None
-        if g_long > 0 and cx > da and cx >= RONIC_CAPEX_MIN:
-            nopat = ((_terminal(seg, seg.ebitda_margin, seg.ebitda_margin_terminal) - da)
-                     * (1.0 - _terminal(seg, seg.tax_rate, seg.tax_rate_terminal)))
-            reinvest = (cx - da + _terminal(seg, seg.nwc_pct_delta_revenue, seg.nwc_pct_delta_revenue_terminal)
-                        * g_long / (1.0 + g_long))
-            ronic = g_long * nopat / reinvest if reinvest > 0 else None
-        if g_long > 0 and cx <= da:
-            out.append(Check("7", f"Capex > D&A im Endwert · {seg.name}", WARN,
-                             f"Capex {cx:.1%} ≤ D&A {da:.1%} bei g {g_long:.1%}: dauerhaftes Wachstum "
-                             f"ohne Nettoinvestition. D&A terminal unter Capex setzen"))
-        elif ronic is not None and ronic > RONIC_WACC_WARN * wacc:
-            out.append(Check("7", f"Capex > D&A im Endwert · {seg.name}", WARN,
-                             f"Capex {cx:.1%} vs. D&A {da:.1%} bei g {g_long:.1%}: Wachstum verdient implizit "
-                             f"{ronic:.0%} auf neues Kapital (> {RONIC_WACC_WARN:g} × WACC {wacc:.1%}) trotz "
-                             f"kapitalintensivem Geschäft. Begründen oder End-Capex anheben (Telko-Regel: RONIC = WACC)"))
+        d = _rep(seg.maintenance_capex_pct)
+        g_long = _terminal_g(seg)
+        nopat = ((_terminal(seg, seg.ebitda_margin, seg.ebitda_margin_terminal) - da)
+                 * (1.0 - _terminal(seg, seg.tax_rate, seg.tax_rate_terminal)))
+        c_t = _terminal_c(seg)
+        if c_t is not None:
+            ronic = _rep(seg.ronic_terminal)
         else:
-            out.append(Check("7", f"Capex > D&A im Endwert · {seg.name}", OK,
-                             f"Capex {cx:.1%} vs. D&A {da:.1%}"))
+            c_t = float(np.clip(_rep(seg.capital_per_revenue), 0.0, C_MAX))
+            ronic = (1.0 + g_long) * nopat / c_t if c_t > 0 and nopat > 0 else None
+        capex = da + c_t * g_long / (1.0 + g_long) + d     # brutto, % Umsatz
+        if g_long <= 0:
+            out.append(Check("7", name, OK, f"Kein Wachstum im Endwert (g {g_long:.1%})"))
+        elif ronic is not None and ronic < wacc:
+            out.append(Check("7", name, WARN,
+                             f"Wachstum vernichtet Wert: RONIC {ronic:.1%} < WACC {wacc:.1%} bei g {g_long:.1%}. "
+                             f"Der Endwert wächst nur, wenn neues Kapital mindestens den WACC verdient"))
+        elif ronic is not None and ronic > RONIC_WACC_WARN * wacc and capex >= RONIC_CAPEX_MIN:
+            out.append(Check("7", name, WARN,
+                             f"Brutto-Capex {capex:.1%} vs. D&A {da:.1%} bei g {g_long:.1%}: Wachstum verdient "
+                             f"{ronic:.0%} auf neues Kapital (RONIC > {RONIC_WACC_WARN:g} × WACC {wacc:.1%}) trotz "
+                             f"kapitalintensivem Geschäft. Begründen oder RONIC senken (Telko-Regel: RONIC = WACC)"))
+        elif d < 0:
+            out.append(Check("7", name, WARN,
+                             f"Capex ≤ D&A: Dauer-Capex {d:.1%} < 0 bei g {g_long:.1%}: dauerhaftes Wachstum "
+                             f"ohne Nettoinvestition. Dauer-Capex nicht unter 0 setzen"))
+        elif ronic is None and c_t == 0:
+            out.append(Check("7", name, OK, f"Hinweis: kein Wachstumskapital (c = 0), Brutto-Capex {capex:.1%} vs. D&A {da:.1%}"))
+        else:
+            r = f", RONIC {ronic:.1%}" if ronic is not None else ""
+            out.append(Check("7", name, OK, f"Brutto-Capex {capex:.1%} vs. D&A {da:.1%}{r}"))
     return out
 
 

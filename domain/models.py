@@ -118,8 +118,9 @@ class SegmentConfig:
     ebitda_margin:         DistributionConfig = field(default_factory=lambda: DistributionConfig(fixed_value=0.20))
     da_pct_revenue:        DistributionConfig = field(default_factory=lambda: DistributionConfig(fixed_value=0.03))
     tax_rate:              DistributionConfig = field(default_factory=lambda: DistributionConfig(fixed_value=0.25))
-    capex_pct_revenue:     DistributionConfig = field(default_factory=lambda: DistributionConfig(fixed_value=0.05))
-    nwc_pct_delta_revenue: DistributionConfig = field(default_factory=lambda: DistributionConfig(fixed_value=0.10))
+    # Reinvestition: FCFF = NOPAT − c·ΔUmsatz − d·Umsatz (c = Kapital je Mehrumsatz, d = Dauer-Capex netto)
+    capital_per_revenue:   DistributionConfig = field(default_factory=lambda: DistributionConfig(fixed_value=0.5))
+    maintenance_capex_pct: DistributionConfig = field(default_factory=lambda: DistributionConfig(fixed_value=0.0))
     wacc:                  DistributionConfig = field(default_factory=lambda: DistributionConfig(fixed_value=0.09))
 
     # Terminal value
@@ -138,14 +139,14 @@ class SegmentConfig:
     ebitda_margin_terminal:         DistributionConfig | None = None
     da_pct_revenue_terminal:        DistributionConfig | None = None
     tax_rate_terminal:              DistributionConfig | None = None
-    capex_pct_revenue_terminal:     DistributionConfig | None = None
-    nwc_pct_delta_revenue_terminal: DistributionConfig | None = None
+    # RONIC im Endwert: c fadet auf c_T = (1+g)·NOPAT/RONIC (None = c bleibt konstant)
+    ronic_terminal:                 DistributionConfig | None = None
 
     # ── Phase 4: Intra-segment parameter correlation ──────────────────
     # Optional 7×7 correlation matrix for the value drivers within this
     # segment.  Parameter order:
     #   [revenue_growth, ebitda_margin, da_pct, tax_rate,
-    #    capex_pct, nwc_pct, wacc]
+    #    capital_per_revenue, maintenance_capex_pct, wacc]
     # When not None, a Gaussian copula is used so that each parameter
     # retains its marginal distribution but draws become dependent.
     intra_param_correlation: list[list[float]] | None = None
@@ -162,24 +163,24 @@ class SegmentConfig:
 # ── Default intra-segment correlation matrix ──────────────────────────────
 # Sensible empirical defaults reflecting typical accounting identities:
 #   revenue_growth ↔ ebitda_margin: moderate positive (operating leverage)
-#   ebitda_margin ↔ capex: moderate positive (margin expansion needs investment)
-#   capex ↔ da_pct: strong positive (more capex → more depreciation)
-#   revenue_growth ↔ nwc: moderate positive (growth ties working capital)
+#   ebitda_margin ↔ c: moderate positive (margin expansion needs investment)
+#   c ↔ da_pct: strong positive (more capital → more depreciation)
+#   revenue_growth ↔ c: moderate positive (growth ties capital)
 #   wacc: mildly correlated with margins (risk ↔ profitability)
 
 INTRA_PARAM_LABELS = [
     "Umsatzwachstum", "EBITDA-Marge", "D&A (% Umsatz)",
-    "Steuersatz", "CAPEX (% Umsatz)", "NWC (% ΔUmsatz)", "WACC",
+    "Steuersatz", "Kapital je Mehrumsatz", "Dauer-Capex (% Umsatz)", "WACC",
 ]
 
-#                              rg    ebitda  da    tax   capex  nwc   wacc
+#                              rg    ebitda  da    tax   c      d     wacc
 DEFAULT_INTRA_PARAM_CORR = [
     [ 1.00,  0.30,  0.10, 0.00,  0.15,  0.35, -0.10],  # revenue_growth
     [ 0.30,  1.00,  0.20, 0.00,  0.25,  0.10, -0.20],  # ebitda_margin
     [ 0.10,  0.20,  1.00, 0.00,  0.70,  0.05,  0.00],  # da_pct
     [ 0.00,  0.00,  0.00, 1.00,  0.00,  0.00,  0.10],  # tax_rate
-    [ 0.15,  0.25,  0.70, 0.00,  1.00,  0.10,  0.05],  # capex_pct
-    [ 0.35,  0.10,  0.05, 0.00,  0.10,  1.00,  0.00],  # nwc_pct
+    [ 0.15,  0.25,  0.70, 0.00,  1.00,  0.10,  0.05],  # c
+    [ 0.35,  0.10,  0.05, 0.00,  0.10,  1.00,  0.00],  # d
     [-0.10, -0.20,  0.00, 0.10,  0.05,  0.00,  1.00],  # wacc
 ]
 

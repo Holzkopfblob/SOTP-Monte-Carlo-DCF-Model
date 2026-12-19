@@ -14,6 +14,7 @@ from scipy.stats import qmc
 
 from domain.distributions import create_distribution
 from domain.fade import build_fade_curve
+from domain.reinvestment import C_MAX, terminal_capital_per_revenue
 from domain.models import (
     DistributionType,
     RevenueGrowthMode,
@@ -159,8 +160,8 @@ class MonteCarloEngine:
                 ebitda_margin=samples["EBITDA-Marge"],
                 da_pct_revenue=samples["D&A (% Umsatz)"],
                 tax_rate=samples["Steuersatz"],
-                capex_pct_revenue=samples["CAPEX (% Umsatz)"],
-                nwc_pct_delta_revenue=samples["NWC (% ΔUmsatz)"],
+                capital_per_revenue=samples["Kapital je Mehrumsatz"],
+                maintenance_capex_pct=samples["Dauer-Capex (% Umsatz)"],
                 wacc=samples["WACC"],
                 terminal_method=seg.terminal_method,
                 terminal_growth=samples.get("TV-Wachstum", np.zeros(n)),
@@ -183,20 +184,20 @@ class MonteCarloEngine:
             seg_ebitda  = _y1(samples["EBITDA-Marge"])
             seg_da      = _y1(samples["D&A (% Umsatz)"])
             seg_tax     = _y1(samples["Steuersatz"])
-            seg_capex   = _y1(samples["CAPEX (% Umsatz)"])
-            seg_nwc     = _y1(samples["NWC (% ΔUmsatz)"])
+            seg_c       = _y1(samples["Kapital je Mehrumsatz"])
+            seg_d       = _y1(samples["Dauer-Capex (% Umsatz)"])
             seg_growth  = _y1(samples["Umsatzwachstum"])
             seg_wacc    = samples["WACC"]
 
             seg_roic = implied_roic(
                 ebitda_margin=seg_ebitda, da_pct_revenue=seg_da,
-                tax_rate=seg_tax, capex_pct_revenue=seg_capex,
-                nwc_pct_delta_revenue=seg_nwc, revenue_growth=seg_growth,
+                tax_rate=seg_tax, capital_per_revenue=seg_c,
+                maintenance_capex_pct=seg_d, revenue_growth=seg_growth,
             )
             segment_roic[seg.name] = seg_roic
             segment_reinvest[seg.name] = reinvestment_rate(
-                capex_pct_revenue=seg_capex, da_pct_revenue=seg_da,
-                nwc_pct_delta_revenue=seg_nwc, revenue_growth=seg_growth,
+                capital_per_revenue=seg_c, da_pct_revenue=seg_da,
+                maintenance_capex_pct=seg_d, revenue_growth=seg_growth,
                 ebitda_margin=seg_ebitda, tax_rate=seg_tax,
             )
 
@@ -205,8 +206,8 @@ class MonteCarloEngine:
             segment_ep[seg.name] = economic_profit(
                 revenue=rev_y1, ebitda_margin=seg_ebitda,
                 da_pct_revenue=seg_da, tax_rate=seg_tax,
-                capex_pct_revenue=seg_capex,
-                nwc_pct_delta_revenue=seg_nwc,
+                capital_per_revenue=seg_c,
+                maintenance_capex_pct=seg_d,
                 revenue_growth=seg_growth, wacc=seg_wacc,
             )
             segment_pvd[seg.name] = prob_value_destruction(seg_roic, seg_wacc)
@@ -378,8 +379,8 @@ class MonteCarloEngine:
         "ebitda_margin":         "EBITDA-Marge",
         "da_pct_revenue":        "D&A (% Umsatz)",
         "tax_rate":              "Steuersatz",
-        "capex_pct_revenue":     "CAPEX (% Umsatz)",
-        "nwc_pct_delta_revenue": "NWC (% ΔUmsatz)",
+        "capital_per_revenue":   "Kapital je Mehrumsatz",
+        "maintenance_capex_pct": "Dauer-Capex (% Umsatz)",
         "wacc":                  "WACC",
     }
 
@@ -387,10 +388,7 @@ class MonteCarloEngine:
     # fade targets; popped before samples are used as inputs/sensitivities.
     _TERMINALS_KEY = "__terminals__"
 
-    _FADE_KEYS = [
-        "ebitda_margin", "da_pct_revenue", "tax_rate",
-        "capex_pct_revenue", "nwc_pct_delta_revenue",
-    ]
+    _FADE_KEYS = ["ebitda_margin", "da_pct_revenue", "tax_rate"]
 
     def _build_segment_output(
         self,
@@ -408,8 +406,6 @@ class MonteCarloEngine:
             "ebitda_margin":         seg.ebitda_margin_terminal,
             "da_pct_revenue":        seg.da_pct_revenue_terminal,
             "tax_rate":              seg.tax_rate_terminal,
-            "capex_pct_revenue":     seg.capex_pct_revenue_terminal,
-            "nwc_pct_delta_revenue": seg.nwc_pct_delta_revenue_terminal,
         }
 
         s: dict[str, np.ndarray] = {}
@@ -443,6 +439,30 @@ class MonteCarloEngine:
             ).sample(n, self.rng)
             s["Exit-Multiple"] = np.maximum(s["Exit-Multiple"], 0.1)
 
+        # Reinvestition: c fadet (mit RONIC) auf c_T = (1+g)·NOPAT/RONIC; d konstant.
+        # c ist ein Fade-Startwert und darf außerhalb [0, C_MAX] liegen (Jahr 1 trifft sonst
+        # nicht), also wird erst der Jahrespfad gekappt, nicht die Startwerte.
+        c0 = raw["capital_per_revenue"]
+        if seg.ronic_terminal is not None:
+            ronic = create_distribution(seg.ronic_terminal).sample(n, self.rng)
+            if "TV-Wachstum" in s:
+                g_t = s["TV-Wachstum"]
+            else:   # Exit-Multiple: nur der Fade-Pfad von c braucht g
+                g_t = create_distribution(seg.terminal_growth_rate).sample(n, self.rng)
+            c_t = np.clip(terminal_capital_per_revenue(
+                ronic, g_t,
+                terminals.get("ebitda_margin", raw["ebitda_margin"]),
+                terminals.get("da_pct_revenue", raw["da_pct_revenue"]),
+                terminals.get("tax_rate", raw["tax_rate"]),
+            ), 0.0, C_MAX)
+            terminals["capital_per_revenue"] = c_t
+            c_path = build_fade_curve(c0, c_t, seg.forecast_years, seg.fade_speed)
+        else:
+            c_path = c0
+        s[self._LABEL_MAP["capital_per_revenue"]] = np.clip(c_path, 0.0, C_MAX)
+        s[self._LABEL_MAP["maintenance_capex_pct"]] = raw["maintenance_capex_pct"]
+        terminals["maintenance_capex_pct"] = raw["maintenance_capex_pct"]
+
         return s
 
     # ── Segment sampling ──────────────────────────────────────────────
@@ -452,7 +472,7 @@ class MonteCarloEngine:
     # in ``SegmentConfig.intra_param_correlation``.
     _INTRA_PARAM_ORDER = [
         "revenue_growth", "ebitda_margin", "da_pct_revenue",
-        "tax_rate", "capex_pct_revenue", "nwc_pct_delta_revenue", "wacc",
+        "tax_rate", "capital_per_revenue", "maintenance_capex_pct", "wacc",
     ]
 
     # ── Variance-reduction helpers ────────────────────────────────────
@@ -496,8 +516,8 @@ class MonteCarloEngine:
             "ebitda_margin":         seg.ebitda_margin,
             "da_pct_revenue":        seg.da_pct_revenue,
             "tax_rate":              seg.tax_rate,
-            "capex_pct_revenue":     seg.capex_pct_revenue,
-            "nwc_pct_delta_revenue": seg.nwc_pct_delta_revenue,
+            "capital_per_revenue":   seg.capital_per_revenue,
+            "maintenance_capex_pct": seg.maintenance_capex_pct,
             "wacc":                  seg.wacc,
         }
         distributions = {k: create_distribution(v) for k, v in dist_map.items()}
@@ -566,8 +586,8 @@ class MonteCarloEngine:
                 "ebitda_margin":         seg.ebitda_margin,
                 "da_pct_revenue":        seg.da_pct_revenue,
                 "tax_rate":              seg.tax_rate,
-                "capex_pct_revenue":     seg.capex_pct_revenue,
-                "nwc_pct_delta_revenue": seg.nwc_pct_delta_revenue,
+                "capital_per_revenue":   seg.capital_per_revenue,
+                "maintenance_capex_pct": seg.maintenance_capex_pct,
                 "wacc":                  seg.wacc,
             }
             distributions = {k: create_distribution(v) for k, v in dist_map.items()}

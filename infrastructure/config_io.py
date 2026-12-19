@@ -39,6 +39,8 @@ BRIDGE_PREFIXES: list[str] = list(_BRIDGE_FIELD_TO_PREFIX.values())
 
 DIST_PARAMS: list[str] = [
     "rg", "em", "da", "tx", "cx", "nwc", "wacc", "tvg", "evm",
+    # FCFF-B: Kapital je Mehrumsatz, RONIC im Endwert, Dauer-Capex (ersetzen cx/nwc in neuen Bewertungen)
+    "cpr", "ronic", "dcx",
     # Punkt 4: net debt of a partly owned subsidiary (Mio., not %)
     "snd",
     # Phase 3: terminal distribution params for parameter fade
@@ -459,9 +461,11 @@ def segment_config_from_state(state: dict, i: int):
     fade_speed = float(state.get(f"seg_{i}_fade_speed", 0.5)) if is_fade else 0.5
 
     # Terminal targets only exist when fade AND parameter fade are on.
+    param_fade = is_fade and bool(state.get(f"seg_{i}_param_fade", False))
+    legacy = f"s{i}_cpr_dtype" not in state
     terms = dict.fromkeys(["em", "da", "tx", "cx", "nwc"])
-    if is_fade and bool(state.get(f"seg_{i}_param_fade", False)):
-        for p, dflt in [("em", 18.0), ("da", 3.0), ("tx", 25.0), ("cx", 4.0), ("nwc", 8.0)]:
+    if param_fade:
+        for p, dflt in [("em", 18.0), ("da", 3.0), ("tx", 25.0)] + ([("cx", 4.0), ("nwc", 8.0)] if legacy else []):
             terms[p] = dist(f"{p}_term", dflt)
 
     tv_method = TerminalValueMethod(
@@ -482,6 +486,20 @@ def segment_config_from_state(state: dict, i: int):
                 m[r][c] = m[c][r] = v
         intra = _psd_or_none(m)
 
+    if legacy:   # alte Kürzel cx/nwc → c, RONIC, d (Flags landen nicht in der Config)
+        from domain.reinvestment import translate_legacy
+        rv = lambda x: x.representative_value()  # noqa: E731
+        re = translate_legacy(
+            cx=dist("cx", 5.0), cx_term=terms["cx"], nwc=dist("nwc", 10.0), nwc_term=terms["nwc"],
+            em=dist("em", 20.0), em_term=terms["em"], da=dist("da", 3.0), da_term=terms["da"],
+            tx=dist("tx", 25.0), tx_term=terms["tx"], revenue_growth=dist("rg", 5.0),
+            terminal_growth=tv_growth, wacc=rv(dist("wacc", 9.0)), fade_speed=fade_speed,
+            growth_fade=is_fade, gordon=tv_method == TerminalValueMethod.GORDON_GROWTH)
+        cpr, ronic, dcx = re.capital_per_revenue, re.ronic_terminal, re.maintenance_capex_pct
+    else:
+        cpr, dcx = dist("cpr", 0.5, pct=False), dist("dcx", 0.0)
+        ronic = dist("ronic", 10.0) if param_fade else None
+
     return SegmentConfig(
         name=state.get(f"seg_{i}_name", f"Segment {i + 1}"),
         base_revenue=float(state.get(f"seg_{i}_basrev", 1_000.0)),
@@ -490,8 +508,9 @@ def segment_config_from_state(state: dict, i: int):
         ebitda_margin=dist("em", 20.0),
         da_pct_revenue=dist("da", 3.0),
         tax_rate=dist("tx", 25.0),
-        capex_pct_revenue=dist("cx", 5.0),
-        nwc_pct_delta_revenue=dist("nwc", 10.0),
+        capital_per_revenue=cpr,
+        maintenance_capex_pct=dcx,
+        ronic_terminal=ronic,
         wacc=dist("wacc", 9.0),
         terminal_method=tv_method,
         terminal_growth_rate=tv_growth,
@@ -501,8 +520,6 @@ def segment_config_from_state(state: dict, i: int):
         ebitda_margin_terminal=terms["em"],
         da_pct_revenue_terminal=terms["da"],
         tax_rate_terminal=terms["tx"],
-        capex_pct_revenue_terminal=terms["cx"],
-        nwc_pct_delta_revenue_terminal=terms["nwc"],
         intra_param_correlation=intra,
         ownership_share=float(state.get(f"seg_{i}_anteil", 100.0)) / 100.0,
         subsidiary_net_debt=dist("snd", 0.0, pct=False),

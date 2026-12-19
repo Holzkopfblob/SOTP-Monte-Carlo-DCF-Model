@@ -1,0 +1,133 @@
+"""Laden alter/neuer Eingaben, Engine-Lauf mit c/RONIC/d, Kappung und Check 7."""
+import math
+
+import numpy as np
+import pytest
+
+from application.research_kit import FEST, build_config, d, segment
+from application.scenario_service import apply_ops
+from domain.checks import WARN, OK, config_checks, year1_fcff
+from domain.models import DistributionConfig, SegmentConfig
+from domain.reinvestment import C_MAX
+from infrastructure.config_io import (
+    apply_config, build_simulation_config, segment_config_from_state, simulation_config_from_state,
+)
+from infrastructure.monte_carlo_engine import MonteCarloEngine
+
+BRIDGE = {**d("bridge_cc", FEST, 0.0), **d("bridge_cd", FEST, 9.0), **d("bridge_nd", FEST, 0.0),
+          **d("bridge_sh", FEST, 100.0), "setup_ext_bridge": True}
+
+
+def _seg(rg=10.0, tvg=2.5, cx=8.0, cx_t=6.0, wacc=8.0):
+    f = lambda x: (FEST, x)  # noqa: E731
+    return segment(0, "Seg", 1000, 5, 0.5, f(rg), f(20.0), f(22.0), f(4.0), f(4.0), f(25.0), f(25.0),
+                   f(cx), f(cx_t), f(10.0), f(10.0), f(wacc), f(tvg))
+
+
+def _cfg(seg, n=2000):
+    return build_config(company="T", ccy="EUR", kurs=10.0, stichtag="2026-12-01", stand="t", basis="LTM",
+                        bilanz="2026-09-30", segments=[seg], bridge=BRIDGE, corr={}, quellen={}, qv={},
+                        szenarien=[], kd=(0.0, 25.0), n_sim=n)
+
+
+def _state(seg, n=2000):
+    return apply_config(_cfg(seg, n), {})
+
+
+def _p50(state):
+    r = MonteCarloEngine(simulation_config_from_state(state), diagnostics=False).run()
+    return float(np.median(r.price_per_share))
+
+
+def test_alter_state_behaelt_jahr1_fcff():
+    seg = segment_config_from_state(_state(_seg()), 0)
+    k = math.exp(-0.5)
+    g1 = 0.025 + 0.075 * k
+    rev1 = 1000 * (1 + g1)
+    em1, cx1 = 0.22 + (0.20 - 0.22) * k, 0.06 + 0.02 * k
+    alt = (em1 - 0.04) * rev1 * 0.75 + 0.04 * rev1 - cx1 * rev1 - 0.10 * (rev1 - 1000)
+    assert year1_fcff(seg) == pytest.approx(alt, rel=1e-9)
+
+
+def test_neue_kuerzel_werden_direkt_gelesen():
+    st = {"seg_0_name": "N", "seg_0_growth_mode": _state(_seg())["seg_0_growth_mode"], "seg_0_param_fade": True,
+          **d("s0_cpr", FEST, 0.8), **d("s0_ronic", FEST, 12.0), **d("s0_dcx", FEST, 1.0)}
+    seg = segment_config_from_state(st, 0)
+    assert seg.capital_per_revenue.fixed_value == 0.8
+    assert seg.ronic_terminal.fixed_value == pytest.approx(0.12)
+    assert seg.maintenance_capex_pct.fixed_value == pytest.approx(0.01)
+
+
+def test_neue_kuerzel_ohne_parameter_fade_kein_ronic():
+    st = {"seg_0_name": "N", **d("s0_cpr", FEST, 0.8), **d("s0_ronic", FEST, 12.0)}
+    assert segment_config_from_state(st, 0).ronic_terminal is None
+
+
+def test_alter_state_ohne_parameter_fade_laeuft():
+    st = _state(_seg())
+    st["seg_0_param_fade"] = False
+    r = MonteCarloEngine(simulation_config_from_state(st), diagnostics=False).run()
+    assert np.isfinite(r.price_per_share).all()
+
+
+def test_exit_multiple_mit_fade_laeuft():
+    st = _state(_seg())
+    st["seg_0_tv_method"] = "Exit-Multiple-Ansatz"
+    st.update(d("s0_evm", FEST, 10.0))
+    cfg = simulation_config_from_state(st)
+    assert cfg.segments[0].ronic_terminal is not None
+    r = MonteCarloEngine(cfg, diagnostics=False).run()
+    assert np.isfinite(r.price_per_share).all()
+
+
+def test_cx_shift_wirkt_weiter():
+    st = _state(_seg())
+    hoch = apply_ops(st, [{"muster": "s0_cx", "op": "+", "wert": 2.0}])[0]
+    assert _p50(hoch) < _p50(st)
+
+
+def test_c_pfad_wird_gekappt_start_nicht():
+    # Kleines g1 mit hohem Capex: c1 > C_MAX wird in der Übersetzung gekappt; Pfad bleibt in [0, C_MAX]
+    st = _state(_seg(rg=3.0, tvg=2.5, cx=30.0, cx_t=6.0))
+    start = segment_config_from_state(st, 0).capital_per_revenue.fixed_value
+    assert start > C_MAX                    # Startwert bleibt ungekappt, sonst trifft Jahr 1 nicht
+    eng = MonteCarloEngine(simulation_config_from_state(st), diagnostics=False)
+    eng.run()
+    c = eng._cashflows["Seg"]
+    assert np.isfinite(c.fcff).all()
+    samples = eng._sample_segment(eng.config.segments[0], 50)
+    cpath = samples["Kapital je Mehrumsatz"]
+    assert cpath.min() >= 0.0 and cpath.max() <= C_MAX
+
+
+def _check_seg(ronic, wacc=0.08, cpr=0.8, dcx=0.0, g=0.025):
+    f = lambda x: DistributionConfig(fixed_value=x)  # noqa: E731
+    return SegmentConfig(name="S", ebitda_margin=f(0.25), da_pct_revenue=f(0.04), tax_rate=f(0.25),
+                         capital_per_revenue=f(cpr), ronic_terminal=None if ronic is None else f(ronic),
+                         maintenance_capex_pct=f(dcx), wacc=f(wacc), terminal_growth_rate=f(g))
+
+
+def test_check7_ronic_unter_wacc_warnt():
+    cs = config_checks([_check_seg(0.05)])
+    assert any(c.id == "7" and c.status == WARN and "vernichtet" in c.detail for c in cs)
+
+
+def test_check7_ronic_ok():
+    cs = [c for c in config_checks([_check_seg(0.10)]) if c.id == "7"]
+    assert cs and cs[0].status == OK
+
+
+def test_check7_ronic_zu_hoch_bei_kapitalintensiv_warnt():
+    # Brutto-Capex = 0.04 + c_T·g/(1+g) + d >= 8 %: d = 0.05 reicht
+    cs = config_checks([_check_seg(0.40, dcx=0.05)])
+    assert any(c.id == "7" and c.status == WARN and "ronic" in c.detail.lower() for c in cs)
+
+
+def test_check7_negatives_d_warnt():
+    cs = config_checks([_check_seg(None, dcx=-0.01)])
+    assert any(c.id == "7" and c.status == WARN and "Capex ≤ D&A" in c.detail for c in cs)
+
+
+def test_check7_ohne_ronic_c_null_ok_hinweis():
+    cs = [c for c in config_checks([_check_seg(None, cpr=0.0)]) if c.id == "7"]
+    assert cs[0].status == OK and "kein Wachstumskapital" in cs[0].detail

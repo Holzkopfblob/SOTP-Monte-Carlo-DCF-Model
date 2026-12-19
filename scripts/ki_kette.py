@@ -70,13 +70,14 @@ def pfade(datei: Path) -> list[tuple[str, float, np.ndarray, np.ndarray]]:
     for s in build_simulation_config(json.loads(datei.read_text(encoding="utf-8"))).segments:
         p = _year1_params(s)
         _, _, umsatz = compute_fcff_vectors(
-            s.base_revenue, s.forecast_years, np.array([_rep(s.revenue_growth)]), p["em"], p["da"], p["tx"], p["cx"],
-            p["nwc"], growth_mode=s.revenue_growth_mode, terminal_growth=np.array([_rep(s.terminal_growth_rate)]),
+            s.base_revenue, s.forecast_years, np.array([_rep(s.revenue_growth)]), p["em"], p["da"], p["tx"], p["cpr"],
+            p["dcx"], growth_mode=s.revenue_growth_mode, terminal_growth=np.array([_rep(s.terminal_growth_rate)]),
             fade_speed=s.fade_speed)
         u = umsatz[0, :JAHRE]
-        cx = np.atleast_2d(p["cx"])[0]
-        cx = cx[:JAHRE] if cx.size >= JAHRE else np.full(JAHRE, cx[0])
-        out.append((s.name, s.base_revenue, u, u * cx))
+        # Brutto-Capex = D&A + Wachstumskapital c·ΔUmsatz + Dauer-Capex d (alles in Mio.)
+        je_jahr = lambda a: (lambda v: v[:JAHRE] if v.size >= JAHRE else np.full(JAHRE, v[0]))(np.atleast_2d(a)[0])  # noqa: E731
+        vor = np.concatenate([[s.base_revenue], u[:-1]])
+        out.append((s.name, s.base_revenue, u, u * (je_jahr(p["da"]) + je_jahr(p["dcx"])) + je_jahr(p["cpr"]) * (u - vor)))
     return out
 
 
