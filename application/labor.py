@@ -290,8 +290,9 @@ def pruefe(d5: pd.DataFrame, lern=range(2014, 2018), pruef=range(2018, 2021), n_
            seed: int = 0) -> dict:
     """Einmaliger Prüftest der Spec (Abschnitt 3): σ je Sektor auf den Lernjahren schätzen, auf den Prüfjahren
     mittleren CRPS gegen das globale σ vergleichen; Bootstrap nach Firma. Bestanden ⇔ Δ < 0 und obere 90-%-Grenze < 0."""
-    d = d5[(d5.am_rand <= 0.05) & d5.tsr_pa_vorsichtig.notna()]
-    L_, P = d[d.t.isin(lern)], d[d.t.isin(pruef)].reset_index(drop=True)
+    d = pd.DataFrame(d5.loc[(d5.am_rand <= 0.05) & d5.tsr_pa_vorsichtig.notna()])
+    L_ = pd.DataFrame(d.loc[d.t.isin(lern)])
+    P = pd.DataFrame(d.loc[d.t.isin(pruef)]).reset_index(drop=True)
     bias = float(np.median(L_.tsr_pa_vorsichtig - L_.re_p50))
     sg = sigma_fuer(L_, bias)
     sek = sigma_je_sektor(L_, bias, sg)                       # 30-Firmen-Schwelle im Lernfenster (Spec 4a.5)
@@ -313,7 +314,8 @@ def pruefe(d5: pd.DataFrame, lern=range(2014, 2018), pruef=range(2018, 2021), n_
     lo, hi = np.percentile(boot, [5, 95])
     delta = float(np.mean(c1 - c0))
     je = {}
-    for s, g in P.groupby("sektor"):
+    for s, g0 in P.groupby("sektor"):
+        g = pd.DataFrame(g0)
         ix = g.index.to_numpy()
         je[s] = {"n_faelle": len(g), "sigma": float(sig_s[ix][0]), "delta_crps": float(np.mean(c1[ix] - c0[ix])),
                  "abdeckung_basis": abdeckung(g, sg, bias), "abdeckung_sektor": abdeckung(g, float(sig_s[ix][0]), bias)}
