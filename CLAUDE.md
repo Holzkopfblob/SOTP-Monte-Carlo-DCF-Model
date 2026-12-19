@@ -1,16 +1,24 @@
 # SOTP-Monte-Carlo-DCF-Model
 
+## Aufbau
+- `domain/` Rechenkern (DCF, Checks, Verteilungen) · `infrastructure/` Monte-Carlo, Kurse, Pfade, SEC
+- `application/research_kit.py` Bewertungen bauen und aktualisieren · `portfolio_service.py` Depotlauf und Journal · `holdings_service.py` Arbeitsliste, Kurssprung, Ruhend · `lauf.py` feste Regler
+- `web/` Pult (FastAPI, `daten.py` liefert die Seitendaten) · `scripts/` Kommandozeile
+- Analyse- und Update-Skripte je Firma liegen außerhalb: `~/Documents/<TICKER>-SOTP-JJJJ-MM/`
+- Das Repo ist öffentlich: keine Stückzahlen, Beträge oder Depotwerte in Code, Doku oder Commits
+
 ## Befehle
 - `.venv\Scripts\python.exe -X utf8 -m pytest -q` - ganze Suite (~30 s); Python immer mit `-X utf8`
 - `scripts\start_app.ps1` - Pult (uvicorn ohne Reload, Port 8501): nach Änderungen an Python-Dateien (`web/`, `application/`) neu starten; Templates laden ohne Neustart
 - `scripts/nach_analyse.py "<Datei>.json" --stand "…"` - nach jeder Bewertung; meldet derzeit immer „PROBLEME: daten_check“ (bekannt: ANT-Stichtag, `MAKRO` in termine.csv), neue Fehler darunter prüfen
+- `scripts/sec_fetch.py <CIK> <Ordner> [--hole ACC=name]` - SEC-Filings holen
 - `scripts/labor_run.py` - setzt in `labor_bewertungen.parquet` fort; für Neuberechnung Datei vorher wegsichern
 
 ## Bewerten
 - Vor jeder Erst- oder Neubewertung `prompts/sotp_research_prompt.md` lesen und Teil 7 (7a neu, 7b Quartals-Update) Punkt für Punkt abarbeiten; Ausgelassenes nennen
 - `evaluate(..., ist_fcff=…)` immer mitgeben, sonst läuft Check 11 still nicht
-- Als „Annahme“/≈ markierte Zahlen mit großem Hebel gegen mehrere Jahre Historie halten (Stellantis-Capex 4,5 % statt 5,7 %: rund 9 € je Aktie)
-- Beim Berichten Einzelbewertung und Depotlauf trennen: Order und Ziel folgen dem Journal-P50 (Faktor-Szenarien), das deutlich tiefer liegen kann (NVIDIA rund 165 € statt 233 €)
+- Als „Annahme“/≈ markierte Zahlen mit großem Hebel gegen mehrere Jahre Historie halten
+- Beim Berichten Einzelbewertung und Depotlauf trennen: Order und Ziel folgen dem Journal-P50 (Faktor-Szenarien), das deutlich tiefer liegen kann
 
 ## Daten
 - Pfade nur über Umgebung: `SOTP_DATA` (`infrastructure.sec_xbrl.data_dir()`), `SOTP_DEPOT`, `SOTP_RESEARCH`, `SOTP_BEWERTUNGEN`; nie Daten ins Repo
