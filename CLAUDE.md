@@ -2,17 +2,24 @@
 
 ## Befehle
 - `.venv\Scripts\python.exe -X utf8 -m pytest -q` - ganze Suite (~30 s); Python immer mit `-X utf8`
-- `scripts\start_app.ps1` - Pult (uvicorn ohne Reload, Port 8501): nach Änderungen an `web/app.py` neu starten
+- `scripts\start_app.ps1` - Pult (uvicorn ohne Reload, Port 8501): nach Änderungen an Python-Dateien (`web/`, `application/`) neu starten; Templates laden ohne Neustart
+- `scripts/nach_analyse.py "<Datei>.json" --stand "…"` - nach jeder Bewertung; meldet derzeit immer „PROBLEME: daten_check“ (bekannt: ANT-Stichtag, `MAKRO` in termine.csv), neue Fehler darunter prüfen
 - `scripts/labor_run.py` - setzt in `labor_bewertungen.parquet` fort; für Neuberechnung Datei vorher wegsichern
 
 ## Bewerten
 - Vor jeder Erst- oder Neubewertung `prompts/sotp_research_prompt.md` lesen und Teil 7 (7a neu, 7b Quartals-Update) Punkt für Punkt abarbeiten; Ausgelassenes nennen
+- `evaluate(..., ist_fcff=…)` immer mitgeben, sonst läuft Check 11 still nicht
+- Als „Annahme“/≈ markierte Zahlen mit großem Hebel gegen mehrere Jahre Historie halten (Stellantis-Capex 4,5 % statt 5,7 %: rund 9 € je Aktie)
+- Beim Berichten Einzelbewertung und Depotlauf trennen: Order und Ziel folgen dem Journal-P50 (Faktor-Szenarien), das deutlich tiefer liegen kann (NVIDIA rund 165 € statt 233 €)
 
 ## Daten
 - Pfade nur über Umgebung: `SOTP_DATA` (`infrastructure.sec_xbrl.data_dir()`), `SOTP_DEPOT`, `SOTP_RESEARCH`, `SOTP_BEWERTUNGEN`; nie Daten ins Repo
 - Test-Fixture `vault` setzt `SOTP_DATA` nicht: Tests, die `labor_parameter()`/`live_k.json` berühren, setzen es selbst
 
 ## Fallen
+- Szenarien „… (Margen −3 pp)“ (Preiskampf) verschieben nur das erste Segment; nur „Margen −3 pp“ verschiebt alle
+- Ruhende Titel (`holdings_service.ruhende`) fehlen absichtlich in Terminlisten, außer zum Jahresabschluss
+- Tests, die `/` aufrufen, stubben `web.app._sprungkurse` (sonst Netzzugriff)
 - `depot_journal.csv`: `vorsprung_pa` ist schon mit k geschrumpft ⇒ roher Vorsprung = `vorsprung_pa / k` der Zeile
 - Journal enthält Wochenendtage ⇒ Kurs = letzter Schluss davor (wie `journal_titel`)
 - `labor_parameter()` liefert k aus `live_k.json`, wenn `k_labor` zum Labor-k passt und `anwenden` true ist
