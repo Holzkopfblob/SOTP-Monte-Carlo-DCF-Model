@@ -51,18 +51,16 @@ def _nopat_margin(
 
 
 def _reinvest_margin(
-    capex_pct_revenue: np.ndarray,
-    da_pct_revenue: np.ndarray,
-    nwc_pct_delta_revenue: np.ndarray,
+    capital_per_revenue: np.ndarray,
+    maintenance_capex_pct: np.ndarray,
     revenue_growth: np.ndarray,
 ) -> np.ndarray:
     """Net reinvestment as fraction of revenue (steady-state approx).
 
-    reinvest% = CAPEX% − D&A% + NWC% × g / (1 + g)
+    reinvest% = c × g / (1 + g) + d
     """
     g_safe = np.clip(revenue_growth, -0.5, 0.99)
-    nwc_reinvest = nwc_pct_delta_revenue * g_safe / (1.0 + g_safe)
-    return capex_pct_revenue - da_pct_revenue + nwc_reinvest
+    return capital_per_revenue * g_safe / (1.0 + g_safe) + maintenance_capex_pct
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -73,8 +71,8 @@ def implied_roic(
     ebitda_margin: np.ndarray,
     da_pct_revenue: np.ndarray,
     tax_rate: np.ndarray,
-    capex_pct_revenue: np.ndarray,
-    nwc_pct_delta_revenue: np.ndarray,
+    capital_per_revenue: np.ndarray,
+    maintenance_capex_pct: np.ndarray,
     revenue_growth: np.ndarray,
 ) -> np.ndarray:
     """Steady-state implied ROIC from DCF model assumptions.
@@ -92,8 +90,7 @@ def implied_roic(
 
         \\text{NOPAT margin} = (\\text{EBITDA%} - \\text{D\\&A%}) \\times (1 - t)
 
-        \\text{reinvest margin} = \\text{CAPEX%} - \\text{D\\&A%}
-            + \\text{NWC%} \\times \\frac{g}{1 + g}
+        \\text{reinvest margin} = c \\times \\frac{g}{1 + g} + d
 
         b = \\frac{\\text{reinvest margin}}{\\text{NOPAT margin}}
 
@@ -110,8 +107,7 @@ def implied_roic(
     """
     nopat_m = _nopat_margin(ebitda_margin, da_pct_revenue, tax_rate)
     reinvest_m = _reinvest_margin(
-        capex_pct_revenue, da_pct_revenue,
-        nwc_pct_delta_revenue, revenue_growth,
+        capital_per_revenue, maintenance_capex_pct, revenue_growth,
     )
     g_safe = np.clip(revenue_growth, -0.5, 0.99)
 
@@ -122,14 +118,14 @@ def implied_roic(
 
 
 def reinvestment_rate(
-    capex_pct_revenue: np.ndarray,
+    capital_per_revenue: np.ndarray,
     da_pct_revenue: np.ndarray,
-    nwc_pct_delta_revenue: np.ndarray,
+    maintenance_capex_pct: np.ndarray,
     revenue_growth: np.ndarray,
     ebitda_margin: np.ndarray,
     tax_rate: np.ndarray,
 ) -> np.ndarray:
-    """Fraction of NOPAT reinvested (net CAPEX + ΔNWC) / NOPAT.
+    """Fraction of NOPAT reinvested (c·g/(1+g) + d) / NOPAT.
 
     Returns
     -------
@@ -137,8 +133,7 @@ def reinvestment_rate(
     """
     nopat_m = _nopat_margin(ebitda_margin, da_pct_revenue, tax_rate)
     reinvest_m = _reinvest_margin(
-        capex_pct_revenue, da_pct_revenue,
-        nwc_pct_delta_revenue, revenue_growth,
+        capital_per_revenue, maintenance_capex_pct, revenue_growth,
     )
     return np.clip(
         reinvest_m / np.maximum(np.abs(nopat_m), 1e-6),
@@ -232,8 +227,8 @@ def economic_profit(
     ebitda_margin: np.ndarray,
     da_pct_revenue: np.ndarray,
     tax_rate: np.ndarray,
-    capex_pct_revenue: np.ndarray,
-    nwc_pct_delta_revenue: np.ndarray,
+    capital_per_revenue: np.ndarray,
+    maintenance_capex_pct: np.ndarray,
     revenue_growth: np.ndarray,
     wacc: np.ndarray,
 ) -> np.ndarray:
@@ -256,8 +251,7 @@ def economic_profit(
     """
     nopat_m = _nopat_margin(ebitda_margin, da_pct_revenue, tax_rate)
     reinvest_m = _reinvest_margin(
-        capex_pct_revenue, da_pct_revenue,
-        nwc_pct_delta_revenue, revenue_growth,
+        capital_per_revenue, maintenance_capex_pct, revenue_growth,
     )
     g_safe = np.clip(revenue_growth, -0.5, 0.99)
 

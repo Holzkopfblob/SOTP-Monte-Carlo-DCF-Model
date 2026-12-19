@@ -36,8 +36,8 @@ def compute_fcff_vectors(
     ebitda_margin: np.ndarray,           # (n,) or (n, T)
     da_pct_revenue: np.ndarray,          # (n,) or (n, T)
     tax_rate: np.ndarray,                # (n,) or (n, T)
-    capex_pct_revenue: np.ndarray,       # (n,) or (n, T)
-    nwc_pct_delta_revenue: np.ndarray,   # (n,) or (n, T)
+    capital_per_revenue: np.ndarray,     # (n,) or (n, T)  c: capital per unit of revenue growth
+    maintenance_capex_pct: np.ndarray,   # (n,) or (n, T)  d: non-growth capex net of D&A, % of revenue
     *,
     growth_mode: RevenueGrowthMode = RevenueGrowthMode.CONSTANT,
     terminal_growth: np.ndarray | None = None,
@@ -56,7 +56,7 @@ def compute_fcff_vectors(
         Number of explicit forecast years (T).
     revenue_growth : (n,) array
         One sampled value per simulation (initial when fade active).
-    ebitda_margin … nwc_pct_delta_revenue : (n,) or (n, T) arrays
+    ebitda_margin … maintenance_capex_pct : (n,) or (n, T) arrays
         One sampled value per simulation OR a full time-varying path
         when the parameter fade model is active (Phase 3).
     growth_mode : RevenueGrowthMode
@@ -115,8 +115,8 @@ def compute_fcff_vectors(
         em = em + m_shock
     da_r = _bcast(da_pct_revenue)         # (n, T)
     tx_r = _bcast(tax_rate)               # (n, T)
-    cx_r = _bcast(capex_pct_revenue)      # (n, T)
-    nw_r = _bcast(nwc_pct_delta_revenue)  # (n, T)
+    c_r  = _bcast(capital_per_revenue)    # (n, T)
+    d_r  = _bcast(maintenance_capex_pct)  # (n, T)
 
     ebitda = revenue * em
     da     = revenue * da_r
@@ -126,16 +126,12 @@ def compute_fcff_vectors(
     taxes  = np.maximum(ebit, 0.0) * tx_r - _loss_shield(ebit, tx_r)
     nopat  = ebit - taxes
 
-    capex  = revenue * cx_r
-
-    # Change in net working capital
     prev_rev = np.empty_like(revenue)
     prev_rev[:, 0]  = base_revenue
     prev_rev[:, 1:] = revenue[:, :-1]
-    delta_nwc = (revenue - prev_rev) * nw_r
 
-    # FCFF = NOPAT + D&A − CAPEX − ΔNWC
-    fcff = nopat + da - capex - delta_nwc
+    # FCFF = NOPAT − c·ΔRevenue − d·Revenue  (D&A cancels against gross capex; d is net of D&A)
+    fcff = nopat - (revenue - prev_rev) * c_r - revenue * d_r
 
     return fcff, ebitda, revenue
 
@@ -168,7 +164,7 @@ def compute_terminal_value(
 # Keys of the faded value drivers, as used by ``terminal_params``.
 STEADY_STATE_KEYS = (
     "ebitda_margin", "da_pct_revenue", "tax_rate",
-    "capex_pct_revenue", "nwc_pct_delta_revenue",
+    "capital_per_revenue", "maintenance_capex_pct",
 )
 
 
@@ -186,9 +182,8 @@ def steady_state_fcff(
     rev_next = revenue_last * (1.0 + terminal_growth)
     ebit = rev_next * (params["ebitda_margin"] - params["da_pct_revenue"])
     nopat = ebit - np.maximum(ebit, 0.0) * params["tax_rate"]
-    capex = rev_next * params["capex_pct_revenue"]
-    delta_nwc = (rev_next - revenue_last) * params["nwc_pct_delta_revenue"]
-    return nopat + rev_next * params["da_pct_revenue"] - capex - delta_nwc
+    growth_capital = np.maximum(rev_next - revenue_last, 0.0) * params["capital_per_revenue"]  # shrinking frees none
+    return nopat - growth_capital - rev_next * params["maintenance_capex_pct"]
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -202,8 +197,8 @@ def compute_segment_ev(
     ebitda_margin: np.ndarray,
     da_pct_revenue: np.ndarray,
     tax_rate: np.ndarray,
-    capex_pct_revenue: np.ndarray,
-    nwc_pct_delta_revenue: np.ndarray,
+    capital_per_revenue: np.ndarray,
+    maintenance_capex_pct: np.ndarray,
     wacc: np.ndarray,
     terminal_method: TerminalValueMethod,
     terminal_growth: np.ndarray,
@@ -225,10 +220,9 @@ def compute_segment_ev(
     ----------
     terminal_params : dict, optional
         Sampled long-run targets of the parameter fade (subset of
-        ``STEADY_STATE_KEYS`` → (n,)).  When given and the method is
-        Gordon Growth, TV = FCFF_{T+1} / (WACC − g) with FCFF_{T+1} at
-        these targets (missing keys use the year-T value).  Without it
-        the TV is FCFF_T · (1 + g) / (WACC − g) as before.
+        ``STEADY_STATE_KEYS`` → (n,)).  Gordon Growth is always
+        TV = FCFF_{T+1} / (WACC − g) via ``steady_state_fcff``; keys not
+        given use the year-T value.
     mid_year_convention : bool
         If True, FCFFs are discounted at t−0.5 (cash flows assumed at
         mid-year).  Applies to the Gordon terminal value too, not to
@@ -250,7 +244,7 @@ def compute_segment_ev(
     fcff, ebitda, revenue = compute_fcff_vectors(
         base_revenue, forecast_years,
         revenue_growth, ebitda_margin, da_pct_revenue,
-        tax_rate, capex_pct_revenue, nwc_pct_delta_revenue,
+        tax_rate, capital_per_revenue, maintenance_capex_pct,
         growth_mode=growth_mode,
         terminal_growth=terminal_growth,
         fade_speed=fade_speed,
@@ -274,15 +268,15 @@ def compute_segment_ev(
 
     pv_fcff = np.sum(fcff * discount, axis=1)           # (n,)
 
-    if terminal_params and terminal_method == TerminalValueMethod.GORDON_GROWTH:
+    if terminal_method == TerminalValueMethod.GORDON_GROWTH:
         def _last(arr: np.ndarray) -> np.ndarray:
             return arr[:, -1] if arr.ndim == 2 else arr
 
         year_t = dict(zip(STEADY_STATE_KEYS, (
             ebitda_margin, da_pct_revenue, tax_rate,
-            capex_pct_revenue, nwc_pct_delta_revenue,
+            capital_per_revenue, maintenance_capex_pct,
         )))
-        params = {k: terminal_params.get(k, _last(v)) for k, v in year_t.items()}
+        params = {k: (terminal_params or {}).get(k, _last(v)) for k, v in year_t.items()}
         if m_shock is not None:
             params["ebitda_margin"] = params["ebitda_margin"] + m_shock[:, -1] - tv_cut
         fcff_next = steady_state_fcff(revenue[:, -1], terminal_growth, params)
@@ -290,23 +284,10 @@ def compute_segment_ev(
         tv_num, tv_abs = fcff_next, None
     else:
         cut = tv_cut * revenue[:, -1]                                      # EBITDA not carried
-        tax_t = tax_rate[:, -1] if tax_rate.ndim == 2 else tax_rate
-        # the loss shield of year T is temporary and must not be capitalised into the TV
-        da_t = da_pct_revenue if da_pct_revenue.ndim == 2 else da_pct_revenue[:, None]
-        tx_t = tax_rate if tax_rate.ndim == 2 else tax_rate[:, None]
-        shield = _loss_shield(ebitda - revenue * da_t, np.broadcast_to(tx_t, ebitda.shape))[:, -1]
-        fcff_t = fcff[:, -1] - shield - cut * (1.0 - tax_t)
         tv = compute_terminal_value(
-            terminal_method,
-            fcff_t,
-            ebitda[:, -1] - cut,
-            wacc,
-            terminal_growth,
-            exit_multiple,
+            terminal_method, fcff[:, -1], ebitda[:, -1] - cut, wacc, terminal_growth, exit_multiple,
         )
-        gordon = terminal_method == TerminalValueMethod.GORDON_GROWTH
-        tv_num = fcff_t * (1.0 + terminal_growth) if gordon else None
-        tv_abs = None if gordon else tv
+        tv_num, tv_abs = None, tv
     # TV is discounted from the end of year T. A Gordon TV prices flows at T+1, T+2, …; under the
     # mid-year convention those arrive half a year earlier, an exit multiple is a price at T.
     pv_tv = tv / np.power(1.0 + wacc, float(forecast_years))   # (n,)

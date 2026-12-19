@@ -155,8 +155,8 @@ class TestSegmentEVDecompose:
             ebitda_margin=np.full(n, 0.20),
             da_pct_revenue=np.full(n, 0.03),
             tax_rate=np.full(n, 0.25),
-            capex_pct_revenue=np.full(n, 0.05),
-            nwc_pct_delta_revenue=np.full(n, 0.10),
+            capital_per_revenue=np.full(n, 0.5),
+            maintenance_capex_pct=np.full(n, 0.0),
             wacc=np.full(n, 0.09),
             terminal_method="Gordon Growth Model (Ewige Rente)",
             terminal_growth=np.full(n, 0.02),
@@ -179,8 +179,8 @@ class TestSegmentEVDecompose:
             ebitda_margin=np.full(n, 0.20),
             da_pct_revenue=np.full(n, 0.03),
             tax_rate=np.full(n, 0.25),
-            capex_pct_revenue=np.full(n, 0.05),
-            nwc_pct_delta_revenue=np.full(n, 0.10),
+            capital_per_revenue=np.full(n, 0.5),
+            maintenance_capex_pct=np.full(n, 0.0),
             wacc=np.full(n, 0.09),
             terminal_method="Gordon Growth Model (Ewige Rente)",
             terminal_growth=np.full(n, 0.02),
@@ -242,13 +242,12 @@ class TestMarginHelpers:
     def test_reinvest_margin(self):
         n = 100
         rm = _reinvest_margin(
-            capex_pct_revenue=np.full(n, 0.05),
-            da_pct_revenue=np.full(n, 0.03),
-            nwc_pct_delta_revenue=np.full(n, 0.10),
+            capital_per_revenue=np.full(n, 0.5),
+            maintenance_capex_pct=np.full(n, 0.01),
             revenue_growth=np.full(n, 0.05),
         )
-        # 0.05 - 0.03 + 0.10 * 0.05/1.05 ≈ 0.0248
-        np.testing.assert_allclose(rm, 0.02 + 0.10 * 0.05 / 1.05, atol=1e-6)
+        # c*g/(1+g) + d = 0.5*0.05/1.05 + 0.01
+        np.testing.assert_allclose(rm, 0.5 * 0.05 / 1.05 + 0.01, atol=1e-12)
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -262,22 +261,21 @@ class TestImpliedROIC:
 
         With the corrected formula ROIC = g × NOPAT_margin / reinvest_margin:
         NOPAT margin = (0.20 - 0.03) × 0.75 = 0.1275
-        Reinvest margin = 0.05 - 0.03 + 0.10 × 0.05/1.05 ≈ 0.02476
-        ROIC = 0.05 × 0.1275 / 0.02476 ≈ 0.257  (25.7 %)
+        Reinvest margin = c × g/(1+g) = 0.5 × 0.05/1.05
+        ROIC = NOPAT margin × (1+g) / c = 0.1275 × 1.05 / 0.5 = 0.26775
         """
         n = 1000
         roic = implied_roic(
             ebitda_margin=np.full(n, 0.20),
             da_pct_revenue=np.full(n, 0.03),
             tax_rate=np.full(n, 0.25),
-            capex_pct_revenue=np.full(n, 0.05),
-            nwc_pct_delta_revenue=np.full(n, 0.10),
+            capital_per_revenue=np.full(n, 0.5),
+            maintenance_capex_pct=np.full(n, 0.0),
             revenue_growth=np.full(n, 0.05),
         )
         assert roic.shape == (n,)
         assert np.all(roic > 0)
-        # Should be ≈ 25.7 %, well within realistic range
-        np.testing.assert_allclose(roic[0], 0.257, atol=0.01)
+        np.testing.assert_allclose(roic[0], 0.1275 * 1.05 / 0.5, rtol=1e-6)
 
     def test_clamped_range(self):
         """Output is clamped to [-1, 2]."""
@@ -286,8 +284,8 @@ class TestImpliedROIC:
             ebitda_margin=np.full(n, 0.50),
             da_pct_revenue=np.full(n, 0.01),
             tax_rate=np.full(n, 0.10),
-            capex_pct_revenue=np.full(n, 0.02),
-            nwc_pct_delta_revenue=np.full(n, 0.01),
+            capital_per_revenue=np.full(n, 0.02),
+            maintenance_capex_pct=np.full(n, 0.01),
             revenue_growth=np.full(n, 0.03),
         )
         assert np.all(roic >= -1.0)
@@ -300,8 +298,8 @@ class TestImpliedROIC:
             ebitda_margin=np.full(n, 0.20),
             da_pct_revenue=np.full(n, 0.03),
             tax_rate=np.full(n, 0.25),
-            capex_pct_revenue=np.full(n, 0.05),
-            nwc_pct_delta_revenue=np.full(n, 0.10),
+            capital_per_revenue=np.full(n, 0.5),
+            maintenance_capex_pct=np.full(n, 0.0),
             revenue_growth=np.full(n, 0.0),
         )
         np.testing.assert_allclose(roic, 0.0, atol=1e-6)
@@ -313,8 +311,8 @@ class TestImpliedROIC:
             ebitda_margin=rng.uniform(0.10, 0.30, n),
             da_pct_revenue=rng.uniform(0.02, 0.05, n),
             tax_rate=rng.uniform(0.20, 0.30, n),
-            capex_pct_revenue=rng.uniform(0.03, 0.08, n),
-            nwc_pct_delta_revenue=rng.uniform(0.05, 0.15, n),
+            capital_per_revenue=rng.uniform(0.03, 0.08, n),
+            maintenance_capex_pct=rng.uniform(0.05, 0.15, n),
             revenue_growth=rng.uniform(0.02, 0.10, n),
         )
         assert roic.shape == (n,)
@@ -327,9 +325,9 @@ class TestReinvestmentRate:
         """Typical case: positive reinvestment."""
         n = 100
         rr = reinvestment_rate(
-            capex_pct_revenue=np.full(n, 0.05),
+            capital_per_revenue=np.full(n, 0.5),
             da_pct_revenue=np.full(n, 0.03),
-            nwc_pct_delta_revenue=np.full(n, 0.10),
+            maintenance_capex_pct=np.full(n, 0.0),
             revenue_growth=np.full(n, 0.05),
             ebitda_margin=np.full(n, 0.20),
             tax_rate=np.full(n, 0.25),
@@ -340,9 +338,9 @@ class TestReinvestmentRate:
     def test_clamped_range(self):
         n = 100
         rr = reinvestment_rate(
-            capex_pct_revenue=np.full(n, 0.01),
+            capital_per_revenue=np.full(n, 0.01),
             da_pct_revenue=np.full(n, 0.05),
-            nwc_pct_delta_revenue=np.full(n, 0.01),
+            maintenance_capex_pct=np.full(n, 0.01),
             revenue_growth=np.full(n, 0.03),
             ebitda_margin=np.full(n, 0.20),
             tax_rate=np.full(n, 0.25),
@@ -401,8 +399,8 @@ class TestEconomicProfit:
             ebitda_margin=np.full(n, 0.25),
             da_pct_revenue=np.full(n, 0.05),
             tax_rate=np.full(n, 0.25),
-            capex_pct_revenue=np.full(n, 0.06),
-            nwc_pct_delta_revenue=np.full(n, 0.02),
+            capital_per_revenue=np.full(n, 0.06),
+            maintenance_capex_pct=np.full(n, 0.02),
             revenue_growth=np.full(n, 0.04),
             wacc=np.full(n, 0.08),
         )
@@ -419,8 +417,8 @@ class TestEconomicProfit:
             ebitda_margin=np.full(n, 0.20),
             da_pct_revenue=np.full(n, 0.04),
             tax_rate=np.full(n, 0.30),
-            capex_pct_revenue=np.full(n, 0.05),
-            nwc_pct_delta_revenue=np.full(n, 0.01),
+            capital_per_revenue=np.full(n, 0.5),
+            maintenance_capex_pct=np.full(n, 0.01),
             revenue_growth=np.full(n, 0.0),
             wacc=np.full(n, 0.10),
         )

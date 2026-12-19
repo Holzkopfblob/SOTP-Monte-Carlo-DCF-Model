@@ -29,8 +29,8 @@ class TestComputeFCFFVectors:
             ebitda_margin=np.full(n, 0.20),
             da_pct_revenue=np.full(n, 0.03),
             tax_rate=np.full(n, 0.25),
-            capex_pct_revenue=np.full(n, 0.05),
-            nwc_pct_delta_revenue=np.full(n, 0.10),
+            capital_per_revenue=np.full(n, 0.5),
+            maintenance_capex_pct=np.full(n, 0.0),
         )
         assert fcff.shape == (n, 5)
         assert ebitda.shape == (n, 5)
@@ -47,15 +47,15 @@ class TestComputeFCFFVectors:
             ebitda_margin=np.array([0.20]),
             da_pct_revenue=np.array([0.03]),
             tax_rate=np.array([0.25]),
-            capex_pct_revenue=np.array([0.05]),
-            nwc_pct_delta_revenue=np.array([0.10]),
+            capital_per_revenue=np.array([0.5]),
+            maintenance_capex_pct=np.array([0.0]),
         )
         for yr in range(3):
             expected = base * (1 + g) ** (yr + 1)
             np.testing.assert_allclose(revenue[0, yr], expected, rtol=1e-10)
 
     def test_fcff_formula(self):
-        """FCFF = NOPAT + D&A - CAPEX - delta_NWC."""
+        """FCFF = NOPAT - c * delta_revenue - d * revenue."""
         n = 1
         fcff, ebitda, revenue = compute_fcff_vectors(
             base_revenue=1000.0, forecast_years=1,
@@ -63,17 +63,15 @@ class TestComputeFCFFVectors:
             ebitda_margin=np.array([0.20]),
             da_pct_revenue=np.array([0.03]),
             tax_rate=np.array([0.25]),
-            capex_pct_revenue=np.array([0.05]),
-            nwc_pct_delta_revenue=np.array([0.10]),
+            capital_per_revenue=np.array([0.5]),
+            maintenance_capex_pct=np.array([0.0]),
         )
         rev = 1000.0 * 1.10
         eb = rev * 0.20
         da = rev * 0.03
         ebit = eb - da
         nopat = ebit * (1 - 0.25)
-        capex = rev * 0.05
-        delta_nwc = (rev - 1000.0) * 0.10
-        expected_fcff = nopat + da - capex - delta_nwc
+        expected_fcff = nopat - 0.5 * (rev - 1000.0)
         np.testing.assert_allclose(fcff[0, 0], expected_fcff, rtol=1e-10)
 
     def test_fade_model_growth_decay(self):
@@ -87,8 +85,8 @@ class TestComputeFCFFVectors:
             ebitda_margin=np.array([0.20]),
             da_pct_revenue=np.array([0.03]),
             tax_rate=np.array([0.25]),
-            capex_pct_revenue=np.array([0.05]),
-            nwc_pct_delta_revenue=np.array([0.10]),
+            capital_per_revenue=np.array([0.5]),
+            maintenance_capex_pct=np.array([0.0]),
             growth_mode=RevenueGrowthMode.FADE,
             terminal_growth=np.array([g_term]),
             fade_speed=0.5,
@@ -109,8 +107,8 @@ class TestComputeFCFFVectors:
             ebitda_margin=np.array([0.02]),  # very low margin
             da_pct_revenue=np.array([0.05]),  # D&A > EBITDA margin → negative EBIT
             tax_rate=np.array([0.30]),
-            capex_pct_revenue=np.array([0.01]),
-            nwc_pct_delta_revenue=np.array([0.01]),
+            capital_per_revenue=np.array([0.01]),
+            maintenance_capex_pct=np.array([0.01]),
         )
         rev = 1000.0 * 1.05
         ebitda = rev * 0.02
@@ -119,7 +117,7 @@ class TestComputeFCFFVectors:
         assert ebit < 0  # confirm EBIT is negative
         # NOPAT = EBIT (no tax on negative)
         nopat = ebit  # taxes = max(ebit,0)*0.3 = 0
-        expected = nopat + da - rev * 0.01 - (rev - 1000.0) * 0.01
+        expected = nopat - (rev - 1000.0) * 0.01 - rev * 0.01
         np.testing.assert_allclose(fcff[0, 0], expected, rtol=1e-10)
 
 
@@ -165,8 +163,8 @@ class TestComputeSegmentEV:
             ebitda_margin=np.full(n, 0.20),
             da_pct_revenue=np.full(n, 0.03),
             tax_rate=np.full(n, 0.25),
-            capex_pct_revenue=np.full(n, 0.05),
-            nwc_pct_delta_revenue=np.full(n, 0.10),
+            capital_per_revenue=np.full(n, 0.5),
+            maintenance_capex_pct=np.full(n, 0.0),
             wacc=np.full(n, 0.09),
             terminal_method=TerminalValueMethod.GORDON_GROWTH,
             terminal_growth=np.full(n, 0.02),
@@ -184,8 +182,8 @@ class TestComputeSegmentEV:
             ebitda_margin=np.full(n, 0.20),
             da_pct_revenue=np.full(n, 0.03),
             tax_rate=np.full(n, 0.25),
-            capex_pct_revenue=np.full(n, 0.05),
-            nwc_pct_delta_revenue=np.full(n, 0.10),
+            capital_per_revenue=np.full(n, 0.5),
+            maintenance_capex_pct=np.full(n, 0.0),
             wacc=np.full(n, 0.09),
             terminal_method=TerminalValueMethod.GORDON_GROWTH,
             terminal_growth=np.full(n, 0.02),
