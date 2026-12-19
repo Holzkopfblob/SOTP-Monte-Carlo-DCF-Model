@@ -119,3 +119,7 @@ Wert stimmt trotzdem, weil er aus der Engine kommt.
 ## Abweichungs-Log
 | Datum | Änderung | Grund |
 |---|---|---|
+| 2026-12-19 | Abnahme „gleich bis relativ 1e-9“ statt bitgleich | verschobene Grenzen und (a−(b−m))−m runden in der letzten Stelle anders; Zufallsfolge identisch |
+| 2026-12-19 | Bei Spannen „A–B“ der Wert, der den Modus von bridge_nd erklärt (MBG/BMW 12.000, Porsche 3.000, Daimler Truck 4.100) | trifft die Annahme der Bewertung; ändert nur D/E |
+| 2026-12-19 | Migration geschrieben (Nutzerfreigabe): 32/32 gleich, 0 Abbrüche. Kein Vault-Commit: `05_PRIVAT/` steht in der .gitignore des Vaults | Abschnitt 4.3 nahm einen versionierten Ordner an; Rückweg exakt (bridge_nd + bridge_mk) |
+| 2026-12-19 | Vergleich: Stellantis r_E 41,4 → 24,0 %, Mercedes 16,6 → 10,8 %, BMW 17,3 → 12,2 %, VW 23,4 → 19,1 %, Lufthansa 16,3 → 13,5 %; übrige < 2 pp | Bericht in ~/Documents/KALIBRIERUNG-2026-12/mindestkasse/ |

@@ -33,4 +33,5 @@
 - `labor_parameter()` liefert k aus `live_k.json`, wenn `k_labor` zum Labor-k passt und `anwenden` true ist
 - Live-k-Regeln (Prognose-Kanal gesperrt über `PROGNOSE_KANAL_FREIGEGEBEN`, τ, Hysterese) nur über das Abweichungs-Log in `docs/superpowers/specs/2026-12-14-live-k-design.md` ändern, datiert und vor dem Blick auf Ergebnisse
 - FCFF = NOPAT − c·ΔUmsatz − d·Umsatz: alte Bewertungen (cx/nwc-Schlüssel) übersetzt `domain/reinvestment.translate_legacy` beim Laden (Jahr 1 und Endwert bleiben gleich); neue nur mit `cpr`/`ronic`/`dcx`, nie gemischt. c_T wird nicht gekappt, RONIC muss > 0 sein
+- Mindestkasse nur in `bridge_mk`, nie in `bridge_nd`: sie mindert den Wert, `irr.debt_like` zählt sie nicht in den Hebel (`daten_check` warnt)
 - Skripte mit `sys.path.insert` erzeugen Pyright-Warnungen „unresolved import“: zur Laufzeit ok, nicht beheben
