@@ -10,7 +10,7 @@ from domain.checks import WARN, OK, config_checks, year1_fcff
 from domain.models import DistributionConfig, SegmentConfig
 from domain.reinvestment import C_MAX
 from infrastructure.config_io import (
-    apply_config, build_simulation_config, segment_config_from_state, simulation_config_from_state,
+    apply_config, segment_config_from_state, simulation_config_from_state,
 )
 from infrastructure.monte_carlo_engine import MonteCarloEngine
 
@@ -54,6 +54,7 @@ def test_neue_kuerzel_werden_direkt_gelesen():
           **d("s0_cpr", FEST, 0.8), **d("s0_ronic", FEST, 12.0), **d("s0_dcx", FEST, 1.0)}
     seg = segment_config_from_state(st, 0)
     assert seg.capital_per_revenue.fixed_value == 0.8
+    assert seg.ronic_terminal is not None
     assert seg.ronic_terminal.fixed_value == pytest.approx(0.12)
     assert seg.maintenance_capex_pct.fixed_value == pytest.approx(0.01)
 
