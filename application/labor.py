@@ -286,6 +286,43 @@ def sektor_zeilen(p: dict, stand: str, uebernommen: bool) -> pd.DataFrame:
                           "uebernommen": uebernommen} for s, x in p["sigma_idio_sektor"].items()])
 
 
+def pruefe(d5: pd.DataFrame, lern=range(2014, 2018), pruef=range(2018, 2021), n_boot: int = 2000,
+           seed: int = 0) -> dict:
+    """Einmaliger Prüftest der Spec (Abschnitt 3): σ je Sektor auf den Lernjahren schätzen, auf den Prüfjahren
+    mittleren CRPS gegen das globale σ vergleichen; Bootstrap nach Firma. Bestanden ⇔ Δ < 0 und obere 90-%-Grenze < 0."""
+    d = d5[(d5.am_rand <= 0.05) & d5.tsr_pa_vorsichtig.notna()]
+    L_, P = d[d.t.isin(lern)], d[d.t.isin(pruef)].reset_index(drop=True)
+    bias = float(np.median(L_.tsr_pa_vorsichtig - L_.re_p50))
+    sg = sigma_fuer(L_, bias)
+    sek = sigma_je_sektor(L_, bias, sg)                       # 30-Firmen-Schwelle im Lernfenster (Spec 4a.5)
+    sig_s = P.sektor.map(sek["sigma_idio_sektor"]).fillna(sg).to_numpy()
+    sig_r = P.sektor.map(sek["sigma_roh_sektor"]).fillna(sg).to_numpy()
+    y = P.tsr_pa_vorsichtig.to_numpy()
+
+    def crps(sigma):
+        return crps_zweiseitig(y, *vorhersage(P, sigma, bias))
+
+    c0, c1, c_roh = crps(sg), crps(sig_s), crps(sig_r)
+    diff = pd.Series(c1 - c0).groupby(P.cik.to_numpy())
+    summe, anz = diff.sum().to_numpy(), diff.count().to_numpy()
+    rng = np.random.default_rng(seed)
+    boot = np.empty(n_boot)
+    for b in range(n_boot):
+        i = rng.integers(0, len(summe), len(summe))
+        boot[b] = summe[i].sum() / anz[i].sum()
+    lo, hi = np.percentile(boot, [5, 95])
+    delta = float(np.mean(c1 - c0))
+    je = {}
+    for s, g in P.groupby("sektor"):
+        ix = g.index.to_numpy()
+        je[s] = {"n_faelle": len(g), "sigma": float(sig_s[ix][0]), "delta_crps": float(np.mean(c1[ix] - c0[ix])),
+                 "abdeckung_basis": abdeckung(g, sg, bias), "abdeckung_sektor": abdeckung(g, float(sig_s[ix][0]), bias)}
+    return {"delta": delta, "lo": float(lo), "hi": float(hi), "bestanden": bool(delta < 0 and hi < 0),
+            "crps_basis": float(c0.mean()), "crps_sektor": float(c1.mean()),
+            "delta_ungeschrumpft": float(np.mean(c_roh - c0)), "sigma_global_lern": sg, "bias_lern": bias,
+            "n_pruef_faelle": len(P), "n_pruef_firmen": len(summe), "je_sektor": je, "schaetzung_lern": sek}
+
+
 def plausibel_sektor(p: dict) -> list[str]:
     """Sektor-σ außerhalb GRENZEN_SEKTOR (leer = Sektor-Feld übernehmen; k und σ_global prüft plausibel)."""
     lo, hi = GRENZEN_SEKTOR

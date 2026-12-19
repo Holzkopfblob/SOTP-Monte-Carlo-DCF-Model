@@ -202,3 +202,25 @@ def test_sektor_zeilen():
     z = L.sektor_zeilen(p, "2027-01-03", True)
     assert z.to_dict("records") == [{"stand": "2027-01-03", "sektor": "A", "n_firmen": 40, "sigma_roh": 0.12,
                                      "w": 0.5, "sigma": 0.15, "uebernommen": True}]
+
+
+def _synth(sig: dict, seed=0, n_firmen=200):
+    rng = np.random.default_rng(seed)
+    rows = []
+    for j, (sek, s) in enumerate(sig.items()):
+        for i in range(n_firmen):
+            for t in range(2014, 2021):
+                rows.append({"cik": j * 10_000 + i, "t": t, "sektor": sek, "am_rand": 0.0, "re_p50": 0.06,
+                             "re_p5": 0.05, "re_p95": 0.07, "tsr_pa_vorsichtig": 0.06 + s * rng.standard_normal()})
+    return pd.DataFrame(rows)
+
+
+def test_pruefe_besteht_bei_echten_unterschieden():
+    r = L.pruefe(_synth({"A": 0.1, "B": 0.5}), n_boot=300)
+    assert r["bestanden"] and r["delta"] < 0 and r["hi"] < 0
+
+
+def test_pruefe_faellt_durch_ohne_unterschied():
+    r = L.pruefe(_synth({"A": 0.3, "B": 0.3}), n_boot=300)
+    assert not r["bestanden"]
+    assert set(r["je_sektor"]) == {"A", "B"}
