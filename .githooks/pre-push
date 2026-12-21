@@ -1,0 +1,43 @@
+#!/bin/sh
+# pre-push: Das Repo ist öffentlich. Weist Depotdateien ab und lässt die Testsuite laufen.
+# Einmalig pro Klon aktivieren: git config core.hooksPath .githooks
+# Grenze: geprüft werden Dateinamen, nicht Beträge im Text; die Tests laufen auf dem Arbeitsbaum.
+
+verboten='(^|/)(depot\.json|depot_journal\.csv|live_k\.json|[^/]*\.parquet)$'
+
+# Git liefert je Ref eine Zeile: lokaler Ref, lokaler SHA, entfernter Ref, entfernter SHA.
+hat_commits=0
+while read -r _ sha _ _; do
+    case "$sha" in *[!0]*) ;; *) continue ;; esac   # nur Nullen: Ref wird gelöscht
+    hat_commits=1
+    # Jeder noch nicht veröffentlichte Commit zählt: später Gelöschtes bliebe in der Historie sichtbar.
+    dateien=$(git -c core.quotePath=false log -m --name-only --format= --diff-filter=d "$sha" --not --remotes) || {
+        echo "pre-push: Commits nicht lesbar. Push abgebrochen."
+        exit 1
+    }
+    treffer=$(printf '%s\n' "$dateien" | grep -iE "$verboten" | sort -u)
+    if [ -n "$treffer" ]; then
+        echo "pre-push: Depotdateien in den Commits, Push abgebrochen:"
+        echo "$treffer"
+        exit 1
+    fi
+done
+[ "$hat_commits" = 1 ] || exit 0
+
+wurzel=$(git rev-parse --show-toplevel) || exit 1
+haupt=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
+python="$wurzel/.venv/Scripts/python.exe"
+[ -x "$python" ] || python="$haupt/.venv/Scripts/python.exe"   # Worktrees haben kein eigenes .venv
+if [ ! -x "$python" ]; then
+    echo "pre-push: .venv fehlt, Tests nicht möglich. Push abgebrochen."
+    exit 1
+fi
+
+[ -z "$(git status --porcelain)" ] || echo "pre-push: Hinweis: offene Änderungen, die Tests prüfen den Arbeitsbaum mit ihnen."
+
+cd "$wurzel" || exit 1
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
+"$python" -X utf8 -m pytest -q --no-header || {
+    echo "pre-push: Tests fehlgeschlagen. Push abgebrochen."
+    exit 1
+}

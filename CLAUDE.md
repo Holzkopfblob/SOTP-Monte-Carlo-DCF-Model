@@ -9,6 +9,7 @@
 
 ## Befehle
 - `.venv\Scripts\python.exe -X utf8 -m pytest -q` - ganze Suite (~30 s); Python immer mit `-X utf8`
+- `git config core.hooksPath .githooks` - einmalig pro Klon: `pre-push` weist Depotdateien ab und fährt die Suite
 - `scripts\start_app.ps1` - Pult (uvicorn ohne Reload, Port 8501): nach Änderungen an Python-Dateien (`web/`, `application/`) neu starten; Templates laden ohne Neustart
 - `scripts/nach_analyse.py "<Datei>.json" --stand "…"` - nach jeder Bewertung; meldet derzeit immer „PROBLEME: daten_check“ (bekannt: ANT-Stichtag, `MAKRO` in termine.csv), neue Fehler darunter prüfen
 - `scripts/sec_fetch.py <CIK> <Ordner> [--hole ACC=name]` - SEC-Filings holen

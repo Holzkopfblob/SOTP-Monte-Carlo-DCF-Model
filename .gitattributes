@@ -1,0 +1,2 @@
+# Shell-Hooks brechen mit CRLF
+.githooks/* text eol=lf
