@@ -22,6 +22,13 @@ SEKTOREN = [  # (SIC von, bis, Name) – erste passende Zeile gewinnt
     (3400, 3799, "Industrie"), (1500, 1799, "Industrie"), (4000, 4799, "Industrie"),
     (2000, 2399, "Konsum"), (5000, 5999, "Konsum"), (7000, 7369, "Konsum/Dienste"), (7380, 8999, "Konsum/Dienste"),
 ]
+# Depot-Gruppen für die Gruppengrenze (Nutzerentscheid 21.12.2026): was gemeinsam fällt. Unabhängig vom SIC-Sektor oben,
+# der Basisraten und Schocks steuert. Neue Gruppe hier eintragen, sonst meldet daten_check.py einen Fehler.
+GRUPPEN = {
+    "Auto", "Energie", "Gesundheit", "Halbleiter/Elektronik", "Immobilien", "Industrie", "Konsum Alltag",
+    "Konsum zyklisch", "Luftfahrt/Rüstung", "Rohstoffe/Chemie", "Software/IT", "Telko", "Versorger",
+    "Zahlungsverkehr/Börsen",
+}
 G_EDGES = [-np.inf, 0.0, 0.05, 0.10, 0.20, 0.40, np.inf]   # bisheriges Wachstum (1 J.)
 M_EDGES = [-np.inf, 0.10, 0.20, 0.30, 0.45, np.inf]        # EBITDA-Marge
 S_EDGES = [0, 1e9, 1e10, np.inf]                           # Umsatz in USD

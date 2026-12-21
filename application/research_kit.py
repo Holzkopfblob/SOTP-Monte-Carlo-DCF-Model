@@ -355,6 +355,12 @@ def aufnahme(ticker: str, firma: str, gruppe: str, *, isin: str, ir_url: str, or
     """Abschluss einer Erstanalyse: Depot-Beobachtung (Backup daneben), firmen/termine/fakten.csv.
     termine: (datum, ereignis, aktion); fakten: (periode, periode_ende, segment|"" , feld, wert, quellen-key)."""
     import shutil
+
+    from domain.base_rates import GRUPPEN, SEKTOREN
+    if gruppe not in GRUPPEN:
+        raise ValueError(f"Gruppe „{gruppe}“ steht nicht in GRUPPEN (domain/base_rates.py)")
+    if (sektor or gruppe) not in {n for *_, n in SEKTOREN} | {"Sonstige"}:
+        raise ValueError(f"„{sektor or gruppe}“ ist kein Sektor aus SEKTOREN: sektor= angeben")
     depot, r = paths.depot(), paths.research()
     shutil.copy(depot, FIN / f"depot_backup_{stichtag}_vor_{ticker.split('.')[0].lower()}.json")
     d = json.loads(depot.read_text(encoding="utf-8"))

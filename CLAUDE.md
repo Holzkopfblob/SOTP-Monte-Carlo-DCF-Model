@@ -24,8 +24,12 @@
 ## Daten
 - Pfade nur über Umgebung: `SOTP_DATA` (`infrastructure.sec_xbrl.data_dir()`), `SOTP_DEPOT`, `SOTP_RESEARCH`, `SOTP_BEWERTUNGEN`; nie Daten ins Repo
 - Test-Fixture `vault` setzt `SOTP_DATA` nicht: Tests, die `labor_parameter()`/`live_k.json` berühren, setzen es selbst
+- Gruppe ≠ Sektor: `gruppe` steuert nur die 20-%-Grenze (feste Liste `GRUPPEN` in `domain/base_rates.py`), `sektor` steuert Basisraten und Schocks (SIC, `SEKTOREN`). Sektoränderungen verschieben Ergebnisse ⇒ nur mit Vorher-Nachher-Vergleich
+- Unbewertete Firmen in `kandidaten.csv` (Branche wörtlich aus der Damodaran-Tabelle), nie in `depot.json`/`firmen.csv`: Ein Ticker in `firmen.csv` gilt als erledigt. Banken/Versicherer nur im Analyseplan unter „Bewusst ausgelassen“
+- Blöcke `<!-- …:start/end -->` im Analyseplan erzeugt `scripts/research_index.py`; nach Änderungen an den CSVs laufen lassen, dann `scripts/daten_check.py`
 
 ## Fallen
+- Wirkung einer Depot- oder Regeländerung: `rebalance` alt und neu im selben Prozess mit denselben Kursen und derselben Simulation rechnen (~2 min), nicht zwei Depotläufe vergleichen
 - Szenarien „… (Margen −3 pp)“ (Preiskampf) verschieben nur das erste Segment; nur „Margen −3 pp“ verschiebt alle
 - Ruhende Titel (`holdings_service.ruhende`) fehlen absichtlich in Terminlisten, außer zum Jahresabschluss
 - Tests, die `/` aufrufen, stubben `web.app._sprungkurse` (sonst Netzzugriff)

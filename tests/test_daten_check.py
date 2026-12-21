@@ -1,4 +1,4 @@
-from scripts.daten_check import mindestkasse_hinweis
+from scripts.daten_check import branchen_fehler, gruppen_fehler, mindestkasse_hinweis
 
 
 def _cfg(text, bridge):
@@ -17,3 +17,14 @@ def test_kein_hinweis_mit_bridge_mk_oder_ohne_text():
     assert mindestkasse_hinweis("X", _cfg("Schulden − Kasse", {})) is None
     null = {"bridge_mk_dtype": "Fest (Deterministisch)", "bridge_mk_fixed": 0.0}
     assert mindestkasse_hinweis("X", _cfg("Mindestkasse 1 Mrd.", null)) is not None
+
+
+def test_unbekannte_branche_ist_fehler():
+    f = branchen_fehler([{"ticker": "A", "branche": "Retail (General)"}, {"ticker": "B", "branche": "Retail (Online)"}])
+    assert len(f) == 1 and f[0].startswith("kandidaten.csv B:")
+
+
+def test_unbekannte_gruppe_ist_fehler():
+    f = gruppen_fehler("Depot", [{"ticker": "A", "gruppe": "Konsum Alltag"}, {"ticker": "B", "gruppe": "Konsum"},
+                                 {"ticker": "C", "gruppe": ""}])
+    assert len(f) == 1 and f[0].startswith("Depot B:")

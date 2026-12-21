@@ -272,7 +272,8 @@ TEIL 7 · ABSCHLUSS (ohne Rückfrage)
      (cpr/ronic/dcx) mit Herleitung ins Annahmen-Register, Check 13 im Bericht nennen.
      Neue Kürzel über segment(..., None, None, None, None, wacc, tvg, cpr=, ronic=, dcx=) schreiben (cx/nwc dann None).
   3. aufnahme(ticker, firma, gruppe, isin=, cik=, ir_url=, ordner=, quellen=QV, stichtag=, waehrung=,
-     sektor=, termine=[(Datum, Anlass, Aktion)], fakten=[…]) (Flag --aufnahme): Depot-Beobachtung
+     sektor= (Name aus SEKTOREN, Pflicht, wenn die Gruppe anders heißt; Gruppe aus GRUPPEN, domain/base_rates.py),
+     termine=[(Datum, Anlass, Aktion)], fakten=[…]) (Flag --aufnahme): Depot-Beobachtung
      (Stück 0), firmen/termine/fakten.csv. Danach die App neu starten (Speichern überschreibt sonst).
   4. Dossier `Firmen/<TICKER>.md`: These (Entwurf, P50/Kurs, Reverse DCF, Muster), Auslöser,
      Entscheidungslog (je Abweichung vom Regelwerk eine Zeile), offene Punkte.

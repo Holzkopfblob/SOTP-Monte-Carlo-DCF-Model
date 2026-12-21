@@ -17,7 +17,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from application.portfolio_service import STALE_DAYS, SUPPORTED_CCY, find_valuations  # noqa: E402
-from domain.base_rates import SEKTOREN  # noqa: E402
+from domain.base_rates import GRUPPEN, SEKTOREN  # noqa: E402
+from domain.beta import DAMODARAN_CSV  # noqa: E402
 from infrastructure import paths  # noqa: E402
 from infrastructure.market_data import DE_LISTING  # noqa: E402
 
@@ -43,6 +44,20 @@ def mindestkasse_hinweis(t: str, cfg: dict) -> str | None:
     if any(isinstance(v, (int, float)) and v for k, v in b.items() if k.startswith("bridge_mk_")):
         return None
     return f"Bewertung {t}: Mindestkasse in bridge_nd ohne bridge_mk (zählt sonst als Fremdkapital im Hebel)"
+
+
+def branchen_fehler(kandidaten: list[dict]) -> list[str]:
+    """Branche muss wörtlich in der Damodaran-Tabelle stehen, sonst findet die Analyse kein Beta."""
+    with open(DAMODARAN_CSV, encoding="utf-8-sig", newline="") as f:
+        ok = {r["branche"] for r in csv.DictReader(f)}
+    return [f"kandidaten.csv {r['ticker']}: Branche „{r['branche']}“ nicht in {DAMODARAN_CSV.name}"
+            for r in kandidaten if r["branche"] not in ok]
+
+
+def gruppen_fehler(quelle: str, zeilen: list[dict]) -> list[str]:
+    """Schreibvarianten teilen eine Gruppe und hebeln die Gruppengrenze aus. Leer meldet check() beim Depot selbst."""
+    return [f"{quelle} {r['ticker']}: Gruppe „{r['gruppe']}“ unbekannt (Liste: GRUPPEN in domain/base_rates.py)"
+            for r in zeilen if r.get("gruppe") and r["gruppe"] not in GRUPPEN]
 
 
 def check(depot_path: Path, today: date | None = None) -> tuple[list[str], list[str]]:
@@ -173,6 +188,11 @@ def check(depot_path: Path, today: date | None = None) -> tuple[list[str], list[
     for k, n in Counter(r["rang"] for r in kandidaten).items():
         if n > 1:
             fehler.append(f"kandidaten.csv: Rang {k} {n}×")
+    fehler += branchen_fehler(kandidaten)
+
+    # ── Gruppennamen ──
+    for quelle, zeilen in (("Depot", pos), ("firmen.csv", firmen), ("kandidaten.csv", kandidaten)):
+        fehler += gruppen_fehler(quelle, zeilen)
 
     # ── Annahmen-Register: jede aktuelle Bewertung eingetragen ──
     with open(folder / "annahmen_register.csv", encoding="utf-8-sig", newline="") as f:
