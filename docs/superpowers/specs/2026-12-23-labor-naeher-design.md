@@ -249,3 +249,49 @@ Wirkung auf k und a (Auswahl nach Ergebnis, kein korrigierter Schätzwert): ohne
 1. Erlös bei Abgang bis Ende des Horizonts im Index anlegen statt auf 5 Jahre verteilen. Betrifft `labor_auswertung.faelle_mit_ergebnis` und die Live-k-Pipeline; Änderung nur über das Abweichungs-Log der Live-k-Spec, datiert und vor dem Blick auf Ergebnisse. Hier gemessen: k 0,136 → 0,112 (vorsichtig), a −8,3 → −5,7 %.
 2. Stichprobe Dividenden (30–50 Fälle) gegen yfinance, um Nichtzahler von Lücken zu trennen.
 3. Gründe der Abgänge „unbekannt“ (352) genauer klassifizieren (Going private, Fusion ohne Item 2.01, Delisting).
+
+## 16. Arbeitsplan „k klarkriegen“ (23.12.2026, Nutzerentscheid, vor jedem weiteren Lauf)
+
+Nutzerentscheid: k hat jetzt Vorrang vor weiteren Bewertungen. Entweder das Labor wird als Messinstrument sauber, oder k kommt nur noch aus den eigenen Daten. Zwei Spuren, die parallel laufen. k selbst ändert sich weiterhin nur über das Abweichungs-Log der Live-k-Spec.
+
+**Ehrlicher Ausgangsstand.** Labor: 6.689 Fälle, k 0,136 (Intervall 0,03–0,23), über Abgangsvarianten 0,09–0,14, bekannte Messfehler (Abschnitt 15), Bewertung stark vereinfacht (Abschnitt 1). Eigene Daten: 341 Bewertungen, 185 Firmen, 95 % seit November 2026; `realisierungen.csv` 17 Zeilen; Live-k Rendite-Kanal n 104 bei mittlerem Horizont 0,03 Jahren, Prognose-Kanal n 13 und gesperrt. Eigene Daten tragen k heute nicht, sie tragen erst in Quartalen (Prognose) bzw. Jahren (Rendite). Das ist kein Argument gegen sie, nur gegen Erwartung schneller Antworten.
+
+### Spur 1: Labor sauber machen (Zeitbox: bis Ende Januar 2027)
+
+| Schritt | Inhalt | Ergebnis |
+|---|---|---|
+| L1 | Messfehler aus Abschnitt 15 beheben: Erlös bei Abgang bis Horizontende im Index anlegen; Abgänge im Jahr 0 nicht als 0 % zählen. Als neue Messvariante neben der alten, Standard bleibt bis zum Entscheid | k und a gepaart alt/neu auf denselben Fällen |
+| L2 | Stichprobe Dividenden und Rückkäufe (50 Fälle, davon 25 Großwerte) gegen eine zweite Quelle; fehlende Werte als Nichtzahler oder Lücke klassifizieren; Lücken nachladen oder Fall markieren statt 0 | Quote echter Lücken |
+| L3 | Abgang „unbekannt“ (352) klassifizieren (Going private, Fusion, Delisting) | Behandlung je Grund statt Pauschalfaktor 0,7 |
+| L4 | Stufe B wie Abschnitt 4: `light_config_v2` mit Damodaran-Betas (Prüfpunkt (a) erfüllt: Archiv betaGlobal14–21.xls abrufbar), LTM-Endmarge, cpr/RONIC, erweiterte Brücke | k_v2 gegen k_alt gepaart |
+| L5 | Stufe-A-Schnitte (Größe, Zeit, Sektor, Vorsprungsbereich) auf der bereinigten v2-Messung | k je Schnitt |
+
+**Das Labor gilt als k-Quelle, wenn alle drei zutreffen** (vorab festgelegt):
+1. k_v2 ist über die Abgangsvarianten stabil: Spanne höchstens 0,05.
+2. Das 90-%-Intervall von k_v2 ist höchstens 0,15 breit, und Lernjahre (2014–2017) und Prüfjahre (2018–2020) weichen höchstens 0,05 voneinander ab.
+3. Die Dividendenprüfung L2 findet bei Zahlern höchstens 5 % echte Lücken (sonst nachgeladen und neu gerechnet).
+
+Trifft eine nicht zu, gilt Spur 2 allein: Das Labor bleibt nur Prior für die ersten Quartale, ohne Anspruch auf eine eigene k-Aussage. Entscheid dazu beim Nutzer, mit den Zahlen.
+
+Hinweis zur Unabhängigkeit: Die Wiederanlage-Variante (k 0,112) wurde schon gesehen, bevor sie vorab festgelegt war. Sie zählt deshalb nicht als Beleg für eine Änderung von k, nur die gemeinsame Auswertung L1 bis L5 nach diesen Kriterien.
+
+### Spur 2: Eigene Daten kleinteilig ausbauen (läuft sofort an)
+
+Ziel: Für jede eigene Bewertung später sagen können, welcher Teil des Vorsprungs eintraf und warum. Zerlegung des Vorsprungs in vier Teile, die je einzeln messbar sind:
+1. **Umsatz Jahr 1** (Ist gegen Annahme je Segment, pro Quartal), automatisiert aus SEC-Quartalen bei US-Firmen.
+2. **Marge Jahr 1**, ebenso.
+3. **Annahmen Brücke und WACC** (Nettoschulden, Aktienzahl): Ist gegen Annahme beim nächsten Quartal.
+4. **Kursbewegung gegen P50** (Live-k Rendite-Kanal), pro Bewertung seit dem Bewertungstag, nicht erst nach Jahren.
+
+Schritte:
+- S1: Realisierungen je Quartal automatisch erzeugen (nicht von Hand): Ist-Umsatz und -Marge je Segment gegen `s*_rg` und `s*_em` der jüngsten Bewertung, in `realisierungen.csv` mit Prüfstatus. Start mit den 25 am längsten bewerteten US-Firmen.
+- S2: Je Bewertung eine feste Zeile in der Historie: P50, Kurs, IRR, Vorsprung roh und geschrumpft, Datum (existiert teilweise in `annahmen_register.csv` und Journal).
+- S3: Auswertung Prognose-Kanal ab n ≥ 60 Segmentquartalen (heute 13), Rendite-Kanal ab mittlerem Horizont ≥ 0,5 Jahre (heute 0,03). Die Sperre `PROGNOSE_KANAL_FREIGEGEBEN` bleibt, bis das Abweichungs-Log eine Freigabe datiert vorab festlegt.
+- S4: Monatsstand Live-k bleibt unverändert (Bericht, kein Eingriff).
+
+### Reihenfolge
+
+1. Diese Spec (heute).
+2. L1 und S1 zuerst (beide klein und unabhängig).
+3. L2/L3 parallel, dann L4 (Hintergrundlauf), dann L5.
+4. Entscheid zu Abschnitt 16 nach L5 oder spätestens Ende Januar 2027.
