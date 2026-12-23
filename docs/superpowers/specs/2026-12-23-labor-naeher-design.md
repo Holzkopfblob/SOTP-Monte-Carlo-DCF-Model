@@ -340,3 +340,21 @@ Zusatzbeobachtung: Die Stichtage 2021–2024 haben bei kurzen Horizonten niedrig
 **Folgerung für das Depot (Hypothese, keine Änderung):** Das Depot rechnet mit 10 Jahren Horizont und k = 0,14, das entspricht k × h = 1,4. Gemessen sind bis 5 Jahre 0,67–0,78. Gilt das Plateau weiter, wäre k bei 10 Jahren etwa 0,07–0,08. Über 5 Jahre hinaus ist nichts messbar; der Schritt bleibt Extrapolation.
 
 **Nächster Schritt (offen, Nutzerentscheid):** Vorschlag für einen datierten Eintrag im Abweichungs-Log der Live-k-Spec, vor dem Blick auf Depotergebnisse: Probelauf `rebalance` alt/neu im selben Prozess mit k_depot = k5 × 5 / h_depot (h_depot = 10), wie in Abschnitt 13. Danach L1–L5 und die Methodenprüfung aus Abschnitt 16.
+
+## 19. Probelauf Horizont-Skalierung (23.12.2026; Regeln vorab im Abweichungs-Log der Live-k-Spec)
+
+`scripts/probe_knick.py --satz horizont`: `rebalance` im selben Prozess mit denselben Kursen und derselben Simulation (20.000 Läufe, κ 0,01). Varianten: V0 linear mit `labor_parameter()` (k = 0,1417), H1 k = 0,5 × V0 (≈ 0,071), H2 k = 0,031, H3 k = 0,112. Ohne Mindestorder, Gebühr und Band von `depot_run`; Absolutwerte (z. B. Zielgewichte einzelner Titel) weichen deshalb von `depot_run` ab, verglichen wird nur untereinander. Depotwerte stehen nicht im Repo.
+
+| Kennzahl | V0 | H1 (k halbiert) | H2 (k 0,031) | H3 (k 0,112) |
+|---|---|---|---|---|
+| Titel > 0,5 % | 39 | 39 | 39 | 39 |
+| Orders | 29 | 28 | 28 | 29 |
+| Umschlag | Basis | −0,5 % | +0,3 % | 0,0 % |
+| 10-J.-P50 des Depots (intern) | Basis | −2,0 % | −3,1 % | −0,8 % |
+| 10-J.-P5 des Depots (intern) | Basis | −2,3 % | −4,2 % | −0,5 % |
+
+- Die Gewichte der Titel mit positivem Vorsprung ändern sich nur im Zehntel-Punkt-Bereich (Adobe, Intuit, Porsche, BP, AB InBev): Der Optimierer arbeitet mit Rangfolge und Verhältnis Vorsprung zu Restrisiko, nicht mit der absoluten Höhe, wie schon beim Knick-Probelauf (Abschnitt 14).
+- Größte Umschichtung bei H1: VINCI −2,4 Punkte (Vorsprung rutscht unter null), alle anderen höchstens 0,3 Punkte. Bei H2 fällt zusätzlich Sanofi unter die Grenze (4,2 → 0,6 %).
+- Die Depotvermögen-Werte sinken um 1–4 %, weil weniger Vorsprung geglaubt wird; sie sind keine Prognose.
+
+**Folgerung:** Die Frage k(10 J.) ≈ 0,07 statt 0,14 ist für das Depot praktisch folgenlos: gleiche Titelzahl, gleicher Umschlag, höchstens ein Titel wechselt die Seite. Die Horizontfrage verdient deshalb keine Eile im Depot. Sie ist wichtig für die Aussage, was der Vorsprung wert ist (Rendite-Erwartung, Berichte), nicht für die Gewichte. Kein Eintrag zur Änderung von `k_vorsprung`; Entscheidung beim Nutzer.

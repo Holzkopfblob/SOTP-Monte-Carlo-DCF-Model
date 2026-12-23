@@ -17,13 +17,16 @@ from application.portfolio_service import Params, find_valuations, load_depot, r
 from application.universe_simulation import simulate_universe  # noqa: E402
 from infrastructure.market_data import fetch_closes, fetch_damodaran_erp  # noqa: E402
 
-VARIANTEN = {"V0 linear": (None, None), "V1 Standard": (1.076, 0.010), "V2 ohne Abgänge": (0.350, 0.168)}
+SAETZE = {"knick": {"V0 linear": (None, None), "V1 Standard": (1.076, 0.010), "V2 ohne Abgänge": (0.350, 0.168)},
+          # Horizont (Spec labor-naeher Abschnitt 19): k_unten None ⇒ linear; zweiter Wert = Faktor auf das Labor-k aus labor_parameter()
+          "horizont": {"V0 linear": (None, 1.0), "H1 k×5/10": (None, 0.5), "H2 untere Grenze": (None, 0.031), "H3 obere Grenze": (None, 0.112)}}
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("depot")
     ap.add_argument("--n", type=int, default=20_000)
+    ap.add_argument("--satz", choices=SAETZE, default="knick")
     a = ap.parse_args()
     depot = load_depot(a.depot)
     pos = depot["positionen"]
@@ -39,8 +42,12 @@ def main() -> None:
     basis = Params(kappa=0.01, horizon_years=10, rf=rf, cash_zins=cash_zins, rf_usd=rf_usd, rf_jpy=rf_jpy, faktor_szenarien=True,
                    erp=erp, **lp)
     res, foot = {}, {}
-    for name, (ku, ko) in VARIANTEN.items():
-        p = basis if ku is None else replace(basis, k_unten=ku, k_vorsprung=ko)
+    for name, (ku, ko) in SAETZE[a.satz].items():
+        if a.satz == "horizont":       # H1 skaliert das Labor-k, H2/H3 setzen k absolut (Faktor ≥ 1 gilt nur für V0)
+            k_neu = basis.k_vorsprung * ko if ko in (1.0, 0.5) else ko
+            p = replace(basis, k_vorsprung=k_neu)
+        else:
+            p = basis if ku is None else replace(basis, k_unten=ku, k_vorsprung=ko)
         r = rebalance(pos, v, closes, depot["cash_eur"], p, date.today(), depot.get("verlusttopf_eur", 0.0),
                       etf_stueck=depot.get("etf_stueck", 0.0))
         t = r.table.set_index("Firma")
@@ -55,8 +62,9 @@ def main() -> None:
     tab = tab.sort_values(("V0 linear", "Ziel-Gewicht"), ascending=False)
     print(tab.map(lambda x: f"{x:6.2%}" if pd.notna(x) else "").to_string())
     print(pd.DataFrame(foot).to_string())
-    d1 = (tab[("V1 Standard", "Ziel-Gewicht")] - tab[("V0 linear", "Ziel-Gewicht")])
-    print("\nGrößte Änderungen V1 gegen V0 (Gewicht, Prozentpunkte):")
+    v1 = list(SAETZE[a.satz])[1]
+    d1 = (tab[(v1, "Ziel-Gewicht")] - tab[("V0 linear", "Ziel-Gewicht")])
+    print(f"\nGrößte Änderungen {v1} gegen V0 (Gewicht, Prozentpunkte):")
     print((d1.abs().sort_values(ascending=False).head(10).index.to_series().map(lambda f: f"{d1[f] * 100:+.1f}")).to_string())
 
 
