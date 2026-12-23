@@ -403,3 +403,37 @@ Abgangsvarianten: vorsichtig (Übernahme 1,0; unbekannt 0,7), günstig (1,3; 1,0
 **Kriterien** (unverändert aus 16 und 17): 1. Spanne über die vier Varianten ≤ 0,05. 2. 90-%-Intervall höchstens 0,15 breit und Lern-/Prüfjahre höchstens 0,05
 auseinander. 3. Dividendenlücken ≤ 5 %. 4. |k_v2 − k_v1| ≤ 0,05.
 Erwartung vorab: Kriterium 2 ist das schwerste. v1 hat auf fast denselben Fällen eine Breite von 0,20, und v2 bringt keine neuen Firmen.
+
+## 21. Ergebnis L1–L5 (23.12.2026)
+
+6.650 gleiche Fälle, 1.526 Firmen, 5 Jahre, 2.000 Ziehungen nach Firma. Bericht `<SOTP_DATA>/labor_v2_2026-12-23.md`, Fälle `labor_v2_faelle.parquet`.
+Kontrolle: v1 ohne Bausteine trifft die gespeicherten Bewertungen in allen 6.800 Fällen exakt.
+
+| Kriterium (vorab) | Grenze | Wert | erfüllt |
+|---|---|---|---|
+| 1 Spanne über Abgangsvarianten | 0,05 | 0,046 | ja (knapp) |
+| 2a Breite 90-%-Intervall | 0,15 | 0,154 (0,072 bis 0,225) | nein (knapp) |
+| 2b Lern- gegen Prüfjahre | 0,05 | 0,070 (0,080 gegen 0,150) | nein |
+| 3 Dividendenlücken bei Zahlern | 5 % | 1,2 % (vor den Zusatz-Tags 7,0 %) | ja |
+| 4 k v2 gegen v1 | 0,05 | 0,014 (0,122 gegen 0,108) | ja |
+
+**Entscheid nach Abschnitt 16: Kriterium 2 ist nicht erfüllt ⇒ Spur 2. Das Labor bleibt Prior ohne Anspruch auf eine eigene k-Aussage.** `k_vorsprung` bleibt unverändert.
+
+- **Handregeln:** Kein Baustein verschiebt k erkennbar. Voll +0,014 [−0,022; +0,038], nur Marge +0,012, nur Reinvestition +0,001, nur Brücke +0,003.
+  Eine Verzerrung durch die vereinfachte v1-Bewertung ist damit nicht belegt. Wachstum, Segmente und Einmaleffekte bildet auch v2 nicht nach.
+- **Messung:** L1 bis L3 zusammen ändern k(v1) auf diesen Fällen von 0,125 auf 0,108 und k(v2) von 0,121 auf 0,122; das Intervall von v2 wird von 0,27 auf 0,15 schmaler.
+- **Abgänge:** Von 349 „unbekannten“ Fällen sind 117 reine Float-Lücken, 84 Übernahmen, 32 Delistings, 116 bleiben offen. „Übernahme“ aus der alten Regel wurde nicht nachgeprüft.
+- **Übernahmeprämie** ist die empfindlichste Annahme: mit Faktor 1,3 statt 1,0 steigt k(v2) auf 0,165.
+- **Großwerte (≥ 10 Mrd. $):** k(v2) 0,038 [−0,273; +0,343], also keine Aussage. Gerade für Titel wie im Depot trägt das Labor am wenigsten.
+- **Horizont 1–5 J.:** k(v2) 0,47 / 0,45 / 0,29 / 0,16 / 0,12, k × h 0,47 / 0,90 / 0,87 / 0,64 / 0,61. k fällt weiter mit h.
+- **Quartile (v2):** Median-Überrendite −6,3 / −4,7 / −4,7 / −3,4 % p. a.: Rangfolge vorhanden, aber auch das beste Viertel liegt im Median unter dem Index.
+
+**Einordnung:** 2a und 2b sind knapp bzw. innerhalb des Rauschens: Die Intervalle von Lern- und Prüfjahren überlappen weit (−0,016 bis 0,279 gegen 0,111 bis 0,309).
+Gezeigt ist also nicht, dass k sich ändert, sondern dass die Daten es nicht genau genug bestimmen. Alle Punktwerte über alle Fälle liegen bei 0,10 bis 0,17, das heutige k passt dazu.
+
+**Abweichungen und Hinweise:** (a) Gleiche Fälle heißt Rand-Anteil ≤ 5 % in allen sechs Varianten, nicht nur in v1 und voll. (b) In der Beta-Datei für 2014 heißen einige Branchen anders;
+β dort aus weniger Branchen (Gesundheit nur Healthcare Products), wirkt nur über RONIC. (c) c ist in 39 % der Fälle der Sektormedian. (d) Vor dem Hauptlauf lief ein
+Techniktest mit 80 Ziehungen; Startwert, Ziehungszahl und Regeln blieben danach unverändert. (e) `lad` gegen exakte lineare Optimierung geprüft: Punktwerte auf ≤ 0,002 gleich;
+der Bootstrap mit 40 statt 100 Schritten streut je Ziehung bis 0,017, 2a kann deshalb um wenige Tausendstel falsch sein. Der Entscheid hängt daran nicht, weil 2b allein reicht.
+
+**Nächster Schritt:** Spur 2, S1 (Realisierungen je Quartal automatisch aus SEC-Daten, `realisierungen.csv`).
