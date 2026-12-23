@@ -358,3 +358,48 @@ Zusatzbeobachtung: Die Stichtage 2021–2024 haben bei kurzen Horizonten niedrig
 - Die Depotvermögen-Werte sinken um 1–4 %, weil weniger Vorsprung geglaubt wird; sie sind keine Prognose.
 
 **Folgerung:** Die Frage k(10 J.) ≈ 0,07 statt 0,14 ist für das Depot praktisch folgenlos: gleiche Titelzahl, gleicher Umschlag, höchstens ein Titel wechselt die Seite. Die Horizontfrage verdient deshalb keine Eile im Depot. Sie ist wichtig für die Aussage, was der Vorsprung wert ist (Rendite-Erwartung, Berichte), nicht für die Gewichte. Kein Eintrag zur Änderung von `k_vorsprung`; Entscheidung beim Nutzer.
+
+## 20. Festlegungen für L1–L5 (23.12.2026, vor dem ersten v2-Ergebnis)
+
+Umsetzung von Abschnitt 4, 16 und 17. Alles Folgende steht vor dem ersten Lauf fest; Abweichungen kommen datiert ins Abweichungs-Log. `labor_bewertungen.parquet`,
+`labor_faelle.parquet`, `labor_parameter.json` und `live_k.json` werden nicht verändert. `k_vorsprung` ändert sich durch keinen dieser Schritte.
+
+**Zwei Befunde vor dem Bau:**
+- Der WACC wirkt im Labor nur über RONIC = 2 × WACC. Die Rendite zum Kurs (`domain/irr.py`) löst nach dem Diskontsatz auf, der WACC kommt darin nicht vor.
+  Deshalb β je Labor-Sektor (Mittel passender Damodaran-Branchen) statt Zuordnung aller 321 SIC-Codes. Gegenprobe: Variante mit RONIC fest 16 %.
+- Damodarans Archivdatei `betaGlobal{JJ}.xls` hat den Datenstand Januar JJ+1 (Zelle „Date updated“). Für Stichtag 30.06.t gilt Datei t−1; Datei t wäre Vorausschau.
+
+**L1 Messung (Variante „anlage“):** Bei Abgang mit letztem Float im Jahr e zählt (Float_e × Faktor + Ausschüttungen t…e−1), ab 30.06.e bis 30.06.t+h im S&P 500 TR
+angelegt. Für e = t beginnt die Anlage am Stichtag. Fälle ohne Abgang unverändert.
+
+**L2 Ausschüttungen:** Dividenden und Rückkäufe mit zusätzlichen XBRL-Tags (nur wo der bisherige Tag fehlt; Dividenden: weitere Zahlungs-Tags, zuletzt beschlossene Dividenden).
+Stichprobe 50 überlebende Fälle mit Ticker (25 mit Float ≥ 10 Mrd. $, 25 darunter, Zufall mit festem Startwert) gegen Yahoo-Dividenden, Kalenderjahre t…t+4.
+Echte Lücke = Yahoo zeigt Dividende, SEC-Wert fehlt oder ist 0. Quote = Lücken / Zahler-Jahre, vor und nach den Zusatz-Tags; Kriterium 3 gilt für „nachher“.
+Rückkäufe sind so nicht prüfbar (Yahoo hat keine Historie bis 2014) und bleiben ungeprüft. Verschwundene Firmen fehlen in der Stichprobe.
+
+**L3 Abgang „unbekannt“:** Klassen aus den Einreichungen der letzten 24 Monate, erste zutreffende gilt:
+1. `meldet_weiter`: letztes 10-K/10-Q mehr als 18 Monate nach dem 30.06. des letzten Floats, also Float-Lücke statt Abgang. Faktor 1,0.
+2. `uebernahme_form`: SC 13E3, DEFM14A, PREM14A, DEFM14C, SC TO-T, SC 14D9, S-4 oder 425. Faktor wie Übernahme.
+3. `delisting`: 25, 25-NSE, 15-12B/G, 15-15D oder 8-K Item 3.01. Faktor wie unbekannt.
+4. Rest `unbekannt`.
+
+**L4 `light_config_v2`:**
+| Baustein | Festlegung |
+|---|---|
+| Endmarge | PERT um LTM-Marge m₀; Abstände nach unten/oben wie bisher (P5 und P95 der Basisrate gegen ihren Median) |
+| c | Σ(Capex + Zukäufe − D&A) / ΔUmsatz über GJ t−3…t−1, auf [0; 3] begrenzt, PERT ±25 %. ΔUmsatz ≤ 2 % des Umsatzes oder Daten fehlen: Sektormedian der übrigen Fälle desselben Stichtags, mit Flag |
+| RONIC, d | 2 × WACC; d = 0 |
+| WACC | rf am Stichtag, β je Sektor, ERP t−1, D/V aus Nettoschulden (≥ 0) und Float, Hamada/Blume wie `wacc`. Spread nach EBIT/Zinsaufwand: ≥ 8,5: 0,8; ≥ 4,25: 1,2; ≥ 2,5: 2,0; ≥ 1,5: 4,0; darunter 7,0; ohne Zinsangabe 1,5 (vereinfachte Tabelle, Annahme) |
+| Brücke | Minderheiten zum Buchwert; Pensionsdefizit × (1 − Steuer), zählt auch in D/E; fehlend = 0 mit Flag |
+| Wachstum, Steuer | wie v1 |
+
+Zuordnung der Bausteine: neben „voll“ laufen „nur Marge“, „nur Reinvestition“, „nur Brücke“ und „voll mit RONIC 16 %“. Alle werden berichtet.
+
+**L5 Auswertung:** Horizont 5 Jahre, gleiche Fälle in v1 und v2 (Rand-Anteil ≤ 5 % in beiden), Vorsprung je Version auf ihr 1.–99. Perzentil begrenzt,
+Median-Regression, Bootstrap nach Firma, 2.000 Ziehungen, gepaart. Hauptmessung = L1 + L2 + L3 mit Faktoren „vorsichtig“; die alte Messung steht daneben.
+Abgangsvarianten: vorsichtig (Übernahme 1,0; unbekannt 0,7), günstig (1,3; 1,0), unbekannt 0, unbekannt 1,0. Insolvenz immer 0. Dazu die Stufe-A-Schnitte
+(Größe, Zeit, Sektor; Vorsprung nur als Mediane je Quartil) und k je Horizont 1–5 auf Stichtagen 2014–2020.
+
+**Kriterien** (unverändert aus 16 und 17): 1. Spanne über die vier Varianten ≤ 0,05. 2. 90-%-Intervall höchstens 0,15 breit und Lern-/Prüfjahre höchstens 0,05
+auseinander. 3. Dividendenlücken ≤ 5 %. 4. |k_v2 − k_v1| ≤ 0,05.
+Erwartung vorab: Kriterium 2 ist das schwerste. v1 hat auf fast denselben Fällen eine Breite von 0,20, und v2 bringt keine neuen Firmen.
