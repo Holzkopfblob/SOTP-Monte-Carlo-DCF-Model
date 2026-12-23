@@ -14,9 +14,10 @@
 - `scripts/nach_analyse.py "<Datei>.json" --stand "…"` - nach jeder Bewertung; meldet derzeit immer „PROBLEME: daten_check“ (bekannt: ANT-Stichtag, `MAKRO` in termine.csv), neue Fehler darunter prüfen
 - `scripts/sec_fetch.py <CIK> <Ordner> [--hole ACC=name]` - SEC-Filings holen
 - `scripts/labor_run.py` - setzt in `labor_bewertungen.parquet` fort; für Neuberechnung Datei vorher wegsichern
+- Screenshot des Pults ohne Chrome-Erweiterung: `msedge --headless=new --window-size=1400,1800 --blink-settings=preferredColorScheme=1 --screenshot=<Datei> <URL>` (0 = dunkel, Breite 500 = schmal; Bilder zeigen Depotdaten ⇒ nur ins Scratchpad)
 
 ## Bewerten
-- Vor jeder Erst- oder Neubewertung `prompts/sotp_research_prompt.md` lesen und Teil 7 (7a neu, 7b Quartals-Update) Punkt für Punkt abarbeiten; Ausgelassenes nennen
+- Vor jeder Erst- oder Neubewertung `prompts/sotp_research_prompt.md` lesen und Teil 7 (7a neu, 7b Quartals-Update, 7c Neubau) Punkt für Punkt abarbeiten; bei bewerteten Firmen zuerst die 7c-Anlässe prüfen; Ausgelassenes nennen
 - `evaluate(..., ist_fcff=…)` immer mitgeben, sonst läuft Check 11 still nicht
 - Als „Annahme“/≈ markierte Zahlen mit großem Hebel gegen mehrere Jahre Historie halten
 - Beim Berichten Einzelbewertung und Depotlauf trennen: Order und Ziel folgen dem Journal-P50 (Faktor-Szenarien), das abweichen kann
@@ -29,6 +30,8 @@
 - Blöcke `<!-- …:start/end -->` im Analyseplan erzeugt `scripts/research_index.py`; nach Änderungen an den CSVs laufen lassen, dann `scripts/daten_check.py`
 
 ## Fallen
+- Die Engine besteuert je Segment: Ein Verlustsegment neben Gewinnsegmenten bekommt kein Steuerschild ⇒ Verlustmarge × (1 − t) eingeben und in `quellen` begründen
+- Versionen einer Firma können die Segmente anders ordnen: beim Vergleich über `seg_i_name` zuordnen, nie über den Index
 - Wirkung einer Depot- oder Regeländerung: `rebalance` alt und neu im selben Prozess mit denselben Kursen und derselben Simulation rechnen (~2 min), nicht zwei Depotläufe vergleichen
 - Szenarien „… (Margen −3 pp)“ (Preiskampf) verschieben nur das erste Segment; nur „Margen −3 pp“ verschiebt alle
 - Ruhende Titel (`holdings_service.ruhende`) fehlen absichtlich in Terminlisten, außer zum Jahresabschluss
