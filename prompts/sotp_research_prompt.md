@@ -75,7 +75,7 @@ TEIL 3 · ARBEITSABLAUF (feste Reihenfolge)
 ══════════════════════════════════════════════════════════════════════════════
 
  1. VORWISSEN: Dossier `SOTP-Research/Firmen/<TICKER>.md`, `termine.csv`, letzte Version im
-    `annahmen_register.csv`. Bei Folgeanalyse: Teil 7b statt Neubau.
+    `annahmen_register.csv`. Bei Folgeanalyse: Teil 7b, außer ein Anlass aus Teil 7c liegt vor (dann Neubau).
  2. QUELLEN HOLEN (Primärkanäle):
     • US/ADR: SEC EDGAR (data.sec.gov/submissions/CIK…json, UA „SOTP-Research-Tool
       contact@sotp-research.invalid“): 10-Q/10-K bzw. 6-K/20-F, 8-K Ex. 99 (Release + Ausblick).
@@ -295,6 +295,19 @@ TEIL 7 · ABSCHLUSS (ohne Rückfrage)
   3. Register, termine.csv (erledigt + nächster Termin), Dossier, research_index.
   3a. Mindestkasse noch in bridge_nd (Altbewertung)? Nach bridge_mk umziehen (R-24), Überleitung bleibt bei 0.
   4. PFLICHT wachstum_check wie 7a Punkt 5 (Begründung oder Annahme ändern).
+
+7c NEUBAU (schon bewertete Firma, statt 7b)
+  Anlass (einer genügt):
+    • Jahresabschluss (10-K/Geschäftsbericht), wenn der Titel gehalten wird oder sein Ziel > 0 ist.
+    • Segmente neu geschnitten, großer Zukauf, Verkauf oder Abspaltung.
+    • plan_check: Ist-Basis eines wesentlichen Segments weicht um mehr als 5 % vom Plan ab.
+  1. Zuerst wie eine Erstanalyse (Teil 3, Schritte 2–9): Segmente, Parameter, Beta/WACC, c, RONIC, d, Endmargen
+     und Brücke neu aus den Quellen herleiten. Alte Werte (JSON, Register, These) erst ansehen, wenn die neuen stehen.
+     Entscheidungen im Dossier-Entscheidungslog gelten weiter (Nutzerentscheide, Regelausnahmen).
+  2. Danach Vergleich mit der Vorversion: 7b Punkt 1 (realisierungen, fakten); P50 alt gegen neu und jede Annahme
+     mit großem Unterschied im Dossier begründen. Nicht an den alten Wert angleichen.
+  3. Abschluss wie 7a, ohne aufnahme (Firma ist schon im Depot): Register, termine.csv, Dossier (ergänzen),
+     research_index, wachstum_check. Stand mit „Neubau“ benennen.
 
 ══════════════════════════════════════════════════════════════════════════════
 TEIL 8 · AUSGABE
