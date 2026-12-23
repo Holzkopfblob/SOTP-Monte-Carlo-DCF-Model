@@ -169,6 +169,10 @@ class Params:
     # kommt im Median nur k an: Median-Regression der 5-J.-Überrendite auf den Vorsprung k 0,14 [0,03; 0,23] (Lernen 0,11,
     # Prüfen 0,15; Mittelwert 0,80 nur durch Ausreißer). Fluch des Gewinners: größte Lücke ≈ größter Modellfehler.
     k_vorsprung: float = 0.14
+    # Stückweise Schrumpfung (Probelauf, Spec 2026-12-23-labor-naeher A2): k_unten gesetzt ⇒ unter dem Knick k_unten, darüber k_vorsprung.
+    # None = linear wie bisher. Nur scripts/probe_knick.py setzt es; kurs_trigger rechnet weiter linear.
+    k_unten: float | None = None
+    knick: float = -0.0048
     # Achse der Regression −8,4 % p. a. (Aktie mit Vorsprung 0 gegen S&P 500 TR) überwiegend Zeitraum (Megacaps vs. kleinere
     # US-Werte 2014–25) und Messung ⇒ nicht angewandt (0); bewusst setzen, wer die Ära für dauerhaft hält.
     achse_vorsprung: float = 0.0
@@ -284,6 +288,13 @@ def je_aktie(positions: list[dict], valuations: list[dict],
     return vals, out
 
 
+def geschrumpft(x, k_oben: float, k_unten: float | None = None, knick: float = 0.0):
+    """Geglaubter Vorsprung: linear k_oben·x, oder stückweise (k_unten unter dem Knick, k_oben darüber; am Knick 0)."""
+    if k_unten is None:
+        return k_oben * x
+    return k_unten * np.minimum(x - knick, 0.0) + k_oben * np.maximum(x - knick, 0.0)
+
+
 def rebalance(positions: list[dict], valuations: list[dict], closes: pd.DataFrame,
               cash_eur: float, p: Params, today: date | None = None, verlusttopf_eur: float = 0.0,
               etf_stueck: float = 0.0) -> Result:
@@ -374,7 +385,7 @@ def rebalance(positions: list[dict], valuations: list[dict], closes: pd.DataFram
         # zurücknehmen; Form der Verteilung bleibt. In EUR (nach Parität), ETF-Rendite = rf EUR + ERP.
         etf = p.etf
         m = np.maximum(1 + np.median(R_model, axis=0), 1e-9) ** (1 / p.horizon_years) - 1
-        m_neu = etf + p.achse_vorsprung + p.k_vorsprung * (m - etf)
+        m_neu = etf + p.achse_vorsprung + geschrumpft(m - etf, p.k_vorsprung, p.k_unten, p.knick)
         R_model = (1 + R_model) * (np.maximum((1 + m_neu) / (1 + m), 0.0) ** p.horizon_years)[None, :] - 1
         rand = np.array([x["am_rand"] > RAND_MAX_ANTEIL for x in hr])
         if rand.any():   # Bridge > Börsenwert: IRR unbrauchbar ⇒ Marktrendite mit Kursvola, Gewicht eingefroren

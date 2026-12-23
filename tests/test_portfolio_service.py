@@ -351,3 +351,12 @@ def test_sigma_je_sektor_unbekannt_global_mit_warnung(monkeypatch):
     lr, res = _sigma_lauf(monkeypatch, ["A", "C", "A"], sigma_idio_5j=0.2, sigma_idio_sektor={"A": 0.0})
     assert np.std(lr[:, 1]) == pytest.approx(10 * 0.2 * (5 / 10) ** 0.5 / 1.12, rel=0.1)
     assert any("σ je Sektor" in w and "B" in w for w in res.warnings)
+
+
+def test_geschrumpft_linear_und_stueckweise():
+    import numpy as np
+    from application.portfolio_service import geschrumpft
+    x = np.array([-0.05, 0.0, 0.05])
+    assert np.allclose(geschrumpft(x, 0.14), 0.14 * x)
+    s = geschrumpft(x, 0.01, 1.0, knick=0.0)
+    assert np.allclose(s, [-0.05, 0.0, 0.0005])

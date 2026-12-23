@@ -1,0 +1,215 @@
+# Labor näher an die Handbewertungen (Design)
+
+Stand 23.12.2026 · Entwurf von Claude, Nutzer will das Labor „näher an unsere Bewertungen“ (23.12.2026). Noch nichts gerechnet:
+Schnitte, Kennzahlen und Entscheidungsregeln stehen hier vor dem ersten Ergebnis (wie in der Live-k-Spec).
+
+## 1. Ausgangslage
+
+`k_vorsprung` (0,14) bestimmt, wie viel vom Modell-Vorsprung das Depot glaubt. Er stammt aus 6.800 mechanisch gebauten US-Bewertungen
+(Stichtage 30.06.2014–2020, Ergebnis 3 und 5 Jahre später, `labor_bewertungen.parquet`), wird aber auf Handbewertungen angewendet.
+
+Die eigenen Bewertungen reichen für eine direkte Messung nicht: 341 Dateien, 185 Firmen, früheste vom 21.02.2026, 95 % seit November 2026.
+Der Rendite-Kanal von Live-k (Spec 14.12.) hat damit nur Monate an Kursen. Das Labor muss die Handbewertung nachbilden, nicht ersetzen.
+
+### Unterschiede Labor ↔ Handbewertung (Code: `application/labor.py::light_config`)
+
+| Baustein | Labor heute | Handbewertung |
+|---|---|---|
+| WACC | fest 8 % für alle | β_u der Branche, rf, Länderzuschlag, Spread (R-15, Kit `wacc`) |
+| Wachstum Jahr 1 | Basisrate der Kohorte (Median, Band aus P5/P95) | Ausblick, Backlog, Segmente |
+| Endmarge | Basisrate der Kohorte (Median-Änderung) | LTM-Niveau ohne Firmenziel (R-04) |
+| Reinvestition | Capex % Umsatz, Endwert D&A + halbe Lücke, NWC 10 % | c aus Historie, RONIC 1,5–3 × WACC, d (R-05, R-05a/b) |
+| Brücke | nur Nettoschulden | Leasing, Pensionen, Minderheiten, Mindestkasse, Sonstiges (R-21 bis R-27) |
+| Steuer | 30 % bis 2017, danach 24 % | effektive Quote mit Band |
+| Segmente | eines | SOTP |
+| Preis | Börsenwert des Streubesitzes (Public Float) | Börsenkurs × ausstehende Aktien |
+| Einmaleffekte | keine Bereinigung | R-07 |
+
+Wachstum Jahr 1 und Segmentwissen lassen sich nicht ohne Urteil nachbilden. WACC, Reinvestition, Brücke und Endmargen-Regel schon.
+
+## 2. Ziele, Nicht-Ziele, Anti-Ziele
+
+**Ziele**
+1. Messen, ob k für Titel wie die unseren (Großwerte, Handregeln) anders ausfällt als für das gesamte Labor.
+2. Das Labor mit den mechanisierbaren Handregeln wiederholen und k gepaart (gleiche Fälle) vergleichen.
+3. Jede Änderung von k auf eine Messung, einen Schnitt und eine Zahl zurückführen.
+
+**Nicht-Ziele**
+- Handbewertungen der Vergangenheit nachbauen (Abschnitt 5, Leck).
+- σ_idio, Exponent und Sektor-σ neu schätzen (bleiben im Labor-Ablauf, `labor_monat`).
+
+**Anti-Ziele** (Fehlschlag auch bei laufendem Code)
+- Schnitte, Kennzahl oder Grenzen werden nach dem Blick auf Ergebnisse gewählt.
+- k steigt, weil die Gewichte „zu klein wirken“.
+- Mehrere Schnitte werden gerechnet und der günstigste berichtet (alle werden berichtet, auch die ungünstigen).
+
+## 3. Stufe A: Teilstichproben (kein Neulauf, nur Auswertung)
+
+Ausgangsdaten: `labor_faelle.parquet` (Fälle mit Ergebnis über 3 und 5 Jahre).
+
+**Kennzahl:** k aus Median-Regression `Überrendite p. a. = a + k · Vorsprung p. a.` (`labor.lad`, wie `kalibriere`), 90-%-Intervall per Bootstrap,
+nach `cik` geklumpt (eine Firma über mehrere Jahre zählt als ein Beleg), 2.000 Ziehungen, Horizont 5 Jahre (Hauptwert) und 3 Jahre (Gegenprobe).
+
+**Schnitte (fest, vor dem ersten Lauf):**
+1. Größe: Public Float ≥ 10 Mrd. $ („Großwerte“, nähert unsere S&P-100-/DAX-Auswahl an) gegen Rest.
+2. Vorsprung: Quartile des Vorsprungs (prüft, ob k bei großem Vorsprung höher ist, also ob eine feste Schrumpfung falsch geformt ist).
+3. Zeit: Lernjahre 2014–2017 gegen Prüfjahre 2018–2020.
+4. Gruppe: Sektorgruppen mit mindestens 150 Fällen (Rest zusammengefasst).
+
+**Lesart:** Ein Schnitt weicht nur ab, wenn sein 90-%-Intervall den Gesamtwert 0,14 nicht enthält. Es gibt vier Schnitte, also wird die Schwelle nicht
+nachträglich verengt oder gelockert (keine Mehrfachtest-Korrektur, daher gilt jeder Treffer als Hinweis, nicht als Beleg).
+
+## 4. Stufe B: Labor v2 mit den Handregeln
+
+Neue Funktion `light_config_v2`, das alte Labor bleibt unverändert (Vergleich, Rückbau). Gleiche Fälle, gleiche Stichtage, gleiche Ergebnisse.
+
+| Baustein | v2 |
+|---|---|
+| WACC | rf am Stichtag (vorhanden), β_u der Damodaran-Branche zum Januar des Jahres (Archiv), Hamada/Blume wie `wacc`, Spread aus Zinsdeckung (feste Tabelle), Länderzuschlag 0 |
+| Endmarge | LTM-Marge des Vorjahres (R-04) statt Basisrate-Median; Band wie Labor |
+| Reinvestition | `cpr` aus dreijährigem Mittel (Capex + Zukäufe − Abschreibung) / Δ Umsatz, ≥ 0; RONIC 2 × WACC; d = 0 |
+| Brücke | Nettoschulden + Minderheiten + Pensionsdefizit aus XBRL (soweit tagbar), sonst 0 mit Flag |
+| Steuer | wie Labor |
+| Wachstum | wie Labor (kein Urteil nachbildbar) |
+
+**Messung:** gepaart: k_v2 gegen k_alt auf identischen Fällen (Differenz mit Bootstrap), Abdeckung des P5–P95-Bandes, mittlerer CRPS, Anteil Fälle mit
+Flag. Dazu die Stufe-A-Schnitte auf v2.
+
+**Prüfpunkte vorab:** (a) Damodaran-Betas Januar 2014–2020 müssen abrufbar sein, sonst entfällt der WACC-Baustein und v2 läuft nur mit den
+anderen. (b) Fälle ohne tagbare Brückenposten bleiben im Labor (Flag), werden nicht stillschweigend ausgelassen. (c) Rechenzeit: `labor_run` ist
+abbruchfest und setzt fort; Sicherung der Datei vorher.
+
+## 5. Stufe C: blinde Handbewertungen der Vergangenheit (nicht empfohlen)
+
+Bewertungen von Firmen zu Stichtagen 2014–2020 mit Handregeln nachbauen, ohne das Ergebnis zu kennen. Problem: Claude (auch ein Subagent) kennt viele
+Ausgänge. Anonymisierte Zahlenpakete (Name, Datum und Skala entfernt) mindern das Leck, aber Branche und Zahlenbild verraten die Firma oft. Ergebnis wäre
+bestenfalls eine Plausibilitätsprobe, keine Kalibrierung. Nur auf ausdrücklichen Wunsch.
+
+## 6. Stufe D: Vorwärtsmessung (läuft)
+
+Live-k misst laufend. Jede Bewertung hat Stichtag und Kurs. Sobald je Firma ein Jahr Haltedauer liegt, trägt der Rendite-Kanal. Das Labor ist bis
+dahin der Prior. Der Prognose-Kanal bleibt gesperrt, solange nicht belegt ist, dass Prognosegüte Überrendite vorhersagt.
+
+## 7. Entscheidungsregel für k
+
+k ändert sich nur, wenn alle drei gelten:
+1. Der Unterschied zwischen Schnitt/v2 und dem Gesamtlabor ist im 90-%-Intervall von Null verschieden,
+2. er bleibt in den Prüfjahren 2018–2020 bestehen (Lernjahre bestimmen die Richtung, Prüfjahre bestätigen),
+3. er beträgt mindestens 0,05 in k.
+
+Die Übernahme läuft über das Abweichungs-Log der Live-k-Spec (datiert, vor dem Blick auf Depotwirkung). Bleibt der Befund aus, bleibt k und die
+Aussage lautet: Das Labor-k gilt auch für Großwerte und Handregeln.
+
+## 8. Aufwand (Schätzung, nicht gemessen)
+
+| Stufe | Inhalt | Aufwand |
+|---|---|---|
+| A | Skript `labor_schnitte.py`, Bericht | etwa ein halber Tag |
+| B | `light_config_v2`, Damodaran-Archiv, XBRL-Brücke, Lauf, Vergleich | zwei bis drei Tage, davon Rechenzeit im Hintergrund |
+| C | nur auf Wunsch | – |
+
+## 9. Entscheidungen des Nutzers (23.12.2026)
+
+1. Schwelle „Großwerte“: **10 Mrd. $ Public Float**.
+2. **Stufe B erst nach dem Ergebnis von Stufe A entscheiden.**
+
+## Abweichungs-Log
+
+- 23.12.2026, vor dem ersten Lauf: Stufe A vergleicht jeden Schnitt mit dem Gesamt-k **desselben Horizonts** (5 J. ≈ 0,14, 3 J. Gegenprobe), Ausreißer-Begrenzung
+  des Vorsprungs (1.–99. Perzentil) mit den Grenzen der Gesamtstichprobe, Fallauswahl wie `kalibriere` (`am_rand ≤ 0,05`, Ergebnis vorhanden).
+  Skript `scripts/labor_schnitte.py`, Bericht `<SOTP_DATA>/labor_schnitte_2026-12-23.md`.
+- 23.12.2026, nach dem ersten Lauf (offen als Korrektur gekennzeichnet): Die Quartils-Regressionen (Schnitt „Vorsprung“) sind methodisch ungeeignet. Auf einen abgeschnittenen
+  Bereich der Erklärgröße gelegt, steigt die Steigung künstlich (Q1: k = 2,5). Ersatz: Median-Überrendite je Quartil gegen Median-Vorsprung (Bootstrap nach cik, 500 Ziehungen),
+  gleiche Fälle, gleiche Quartilsgrenzen. Beide Darstellungen stehen im Bericht; die Regressionsquartile zählen nicht für die Entscheidungsregel.
+
+## 10. Ergebnis Stufe A (23.12.2026)
+
+Bericht: `<SOTP_DATA>/labor_schnitte_2026-12-23.md`. Gesamt-k hier 0,136 (Parameterdatei 0,1417: Fallauswahl wie `kalibriere`, aber anderer Bootstrap-/Rundungsstand, Abweichung klein).
+
+| Schnitt | Befund (5 J.) | Regel erfüllt? |
+|---|---|---|
+| Großwerte (Float ≥ 10 Mrd. $, 1.579 Fälle) | k 0,22 (−0,03 bis 0,48) gegen Rest 0,16 | Nein: Intervall enthält 0,136 |
+| Zeit | Lernjahre 0,114, Prüfjahre 0,148 | Stabil, kein Unterschied |
+| Sektoren (13) | alle Intervalle enthalten 0,136 | Nein; bei 3 J. weicht Konsum/Dienste ab (0,70), ein Treffer aus 13 (bei 10 % wären ~1,3 zufällig) |
+| Vorsprung (Medianvergleich 5 J.) | Median-Überrendite −11,2 / −8,2 / −6,4 / −7,3 % bei Median-Vorsprung −4,8 / −1,7 / +0,9 / +7,7 % | Konkav: steil von Q1 nach Q2, flach von Q3 nach Q4 |
+
+Folgerung: **k bleibt**. Keiner der Schnitte erfüllt die Entscheidungsregel (Abschnitt 7). Nebenbefunde (keine Entscheidungsgrundlage):
+- Die Beziehung ist konkav: Im oberen Vorsprungsbereich, in dem Handbewertungen meist liegen, bringt mehr Vorsprung im Labor keine zusätzliche Überrendite (Q3 → Q4 im Median −6,4 → −7,3 %).
+- Die Median-Überrendite gegen den S&P 500 ist in allen Quartilen negativ (−6 bis −11 % p. a.): Der typische Fall blieb hinter dem kapitalgewichteten Index zurück. Das ist der Achsenabschnitt a, nicht k.
+- k fällt mit dem Horizont (3 J.: 0,33, 5 J.: 0,14); das Depot rechnet mit 5-J.-k bei 10 Jahren Horizont (`horizon_years` 10 im Faktor-Modus).
+
+Stufe B: Entscheidung nach diesem Ergebnis offen (Nutzer).
+
+## 11. Stufe A2: Form der Beziehung, Horizont, Achsenabschnitt (23.12.2026, vor dem ersten Lauf)
+
+Gleiche Daten wie A (`labor_faelle`, Fälle wie `kalibriere`), kein Neulauf der Bewertungen. Skript `scripts/labor_schnitte2.py`, 1.000 Bootstrap-Ziehungen nach `cik`
+(weniger als in A, damit der Lauf unter einer Stunde bleibt), Bericht `<SOTP_DATA>/labor_schnitte2_2026-12-23.md`.
+
+**Frage 1: Ist die Beziehung konkav?** Stückweise lineare Median-Regression mit Knick beim Gesamt-Median des Vorsprungs m₀:
+`y = a + k_u · min(x − m₀, 0) + k_o · max(x − m₀, 0)`, x wie in A begrenzt (1.–99. Perzentil). Ausgewiesen: k_u, k_o, Differenz k_u − k_o, je mit 90-%-Intervall; auch getrennt für
+Lernjahre 2014–2017 und Prüfjahre 2018–2020. *Konkav bestätigt*, wenn k_u − k_o im Gesamtlauf und in Lern- und Prüfjahren das Intervall ohne 0 hat.
+
+**Frage 2: Wie hängt k vom Horizont ab?** k (lineare Median-Regression wie in A) für h = 1, 2, 3, 4, 5 Jahre auf **denselben Fällen** (Schnitt der Fälle mit Ergebnis in allen fünf Horizonten),
+damit nur der Horizont variiert. Ein Horizont von 10 Jahren ist mit Stichtagen bis 2020 nicht messbar; es wird nichts extrapoliert.
+
+**Frage 3: Wie groß ist der Achsenabschnitt a?** Aus denselben Regressionen, für h = 3 und 5, gesamt und Großwerte (Float ≥ 10 Mrd. $), mit Intervall. a ist die Median-Überrendite gegen den S&P 500 bei Vorsprung 0.
+
+**Entscheidungsregeln:**
+- k ändert sich nicht aufgrund von A2. Befunde gehen als Vorschlag an den Nutzer, jede Änderung über das Abweichungs-Log der Live-k-Spec.
+- Ist *konkav bestätigt* und k_o im 5-J.-Lauf höchstens 0,14: Vorschlag, den Vorsprung stückweise statt linear zu schrumpfen (Entwurf mit Wirkung auf das Depot, vorher Probelauf mit `rebalance` alt/neu im selben Prozess).
+- Fällt k mit dem Horizont (k(1) > k(5), Intervalle ohne Überlapp): Vorschlag, das Verhältnis Labor-Horizont (5 J.) zu Depot-Horizont (10 J.) zu klären, nicht k zu verändern.
+- a nur berichten; Verwendung (z. B. `achse_vorsprung`) nur auf Nutzerwunsch.
+
+### Abweichungs-Log (Fortsetzung)
+
+- 23.12.2026, nach dem A2-Lauf (Zusatz, nicht vorab festgelegt, offen gekennzeichnet): Robustheit der Knick-Regression gegen die Behandlung von Abgängen (22 % der Fälle, im untersten Vorsprungs-Quartil 29 %).
+  Varianten: Abgangswert „günstig“ statt „vorsichtig“ (Spec-Varianten in `labor_auswertung.VARIANTEN`) und Fälle ohne Abgänge, 500 Ziehungen. Ergebnis in Abschnitt 12; keine Entscheidungsregel hängt daran.
+
+## 12. Ergebnis Stufe A2 (23.12.2026)
+
+Bericht: `<SOTP_DATA>/labor_schnitte2_2026-12-23.md`.
+
+| Frage | Befund |
+|---|---|
+| 1 Konkav? | Ja, in Gesamt, Lern- und Prüfjahren: k_u ≈ 1,08 (0,82–1,36), k_o ≈ 0,01 (−0,13–0,12), Differenz +1,07 (0,75–1,42) |
+| 2 Horizont | k fällt von 0,61 (1 J.) über 0,53, 0,33, 0,18 auf 0,14 (5 J.) auf identischen Fällen; 1 J. und 5 J. ohne Überlapp der Intervalle |
+| 3 Achsenabschnitt a | −6,6 % (3 J.) und −8,3 % (5 J.) gesamt; Großwerte −4,0 % und −5,7 %, alle Intervalle ohne 0 |
+
+Robustheit (Zusatz, 5 J.):
+
+| Variante | k_u | k_o |
+|---|---|---|
+| Abgänge „vorsichtig“ (Standard) | 1,08 (0,85–1,36) | 0,01 (−0,12–0,11) |
+| Abgänge „günstig“ | 0,75 (0,43–1,01) | 0,005 (−0,07–0,10) |
+| ohne Abgänge (5.219 Fälle) | 0,35 (−0,06–0,75) | 0,17 (0,07–0,36) |
+
+Lesart: Die Konkavität kommt überwiegend aus der negativen Seite und der Behandlung von Abgängen (Insolvenz = Totalverlust). Ohne Abgänge bleibt k_u unter 1 und k_o steigt auf 0,17, ohne Konkavität.
+Ohne Abgänge fehlen aber die Verlierer (Überlebensverzerrung in die Gegenrichtung); der wahre Wert liegt dazwischen. Für die Positiv-Seite, in der Handbewertungen meist liegen, gilt k_o ≈ 0 bis 0,17; 0,14 liegt am oberen Ende.
+Folgerung nach den Regeln aus Abschnitt 11: k ändert sich nicht. Die Regel „konkav bestätigt und k_o ≤ 0,14“ ist **formal erfüllt** (k_o 0,01) und löst den Vorschlag
+einer stückweisen Schrumpfung aus. Der Vorschlag steht unter Vorbehalt, weil die Konkavität an der Abgangsbehandlung hängt (ohne Abgänge keine Konkavität, k_o 0,17). Er ist nur mit
+Probelauf (`rebalance` alt/neu im selben Prozess) und Nutzerentscheid umzusetzen. Horizontbefund: Differenz 5 J. (Labor) zu 10 J. (Depot) klären, k nicht verändern.
+
+## 13. Probelauf stückweise Schrumpfung (23.12.2026, vor dem ersten Lauf)
+
+Code: `Params.k_unten`, `Params.knick`, Funktion `geschrumpft` in `application/portfolio_service.py` (Standard aus, Wirkung nur im Probelauf). Skript `scripts/probe_knick.py` rechnet alle Varianten
+**im selben Prozess mit denselben Kursen und derselben Simulation** (`rebalance` je Variante, κ 0,01, übrige Regler wie `depot_run`). Ausgabe nur auf die Konsole und ins Job-Verzeichnis (Depotwerte).
+
+| Variante | k_unten | k_oben | Quelle |
+|---|---|---|---|
+| V0 linear (heute) | – | Labor-k aus `labor_parameter()` | Status quo |
+| V1 stückweise Standard | 1,076 | 0,010 | A2, Gesamtlauf, Abgänge „vorsichtig“ |
+| V2 stückweise ohne Abgänge | 0,350 | 0,168 | A2 Zusatz, Obergrenze für die Positiv-Seite |
+
+Knick bei −0,0048 (Median des Labor-Vorsprungs). Beide Segmente gelten ohne Achsenabschnitt (wie das heutige Depot, `achse_vorsprung` 0).
+Berichtet werden Ziel-Gewichte, Vorsprung p. a., Orders, Titel > 0,5 %, 10-J.-P5/P50 und Umschlag je Variante. Kein Ergebnis ändert Parameter im Depot. `kurs_trigger` bleibt linear (nicht Teil des Probelaufs).
+
+## 14. Ergebnis Probelauf (23.12.2026, Zahlen nur qualitativ, Depotwerte stehen nicht im Repo)
+
+Gleicher Prozess, gleiche Kurse, gleiche Simulation, κ 0,01, 30 Orders in allen Varianten.
+- Die Ziel-Gewichte der Titel mit positivem Vorsprung ändern sich kaum, obwohl ihr Vorsprung in V1 auf etwa ein Zehntel fällt (k_oben 0,01 statt 0,14). Der Optimierer reagiert auf die Rangfolge und
+  das Verhältnis Vorsprung zu Restrisiko, nicht auf die absolute Höhe. Die Stückelung ändert sich im Wesentlichen bei Titeln um den Knick: Sanofi und VINCI fallen in V1 unter den Knick (Vorsprung leicht negativ) und von
+  etwa 4 % bzw. 3 % auf etwa 0,6 %, DHL, Vodafone, Brenntag, Fresenius SE steigen um 1 bis 2 Punkte. Titel > 0,5 %: 39 (V0), 42 (V1), 40 (V2).
+- Der Umschlag ist in allen drei Varianten praktisch gleich.
+- Die internen 10-J.-Vermögenswerte P5/P50 fallen in V1 um 3 bis 4 % gegenüber V0 und steigen in V2 um 2 %. Sie sind keine Prognosegüte, nur die Folge der niedrigeren bzw. höheren geglaubten Rendite.
+- Folgerung: Die stückweise Schrumpfung würde das Depot nicht umbauen, sondern vor allem Titel mit kleinem oder leicht negativem Vorsprung härter behandeln. Der Nutzen hängt an der negativen Seite
+  (k_unten 0,35 bis 1,08, je nach Abgangsbehandlung), also genau an der unsichersten Messung. Keine Umsetzung im Standardlauf. Entscheidung beim Nutzer.
