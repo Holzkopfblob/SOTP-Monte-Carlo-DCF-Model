@@ -11,13 +11,13 @@
   <div class="karte kennzahl" title="Größter Abstand des Ergebnisses in € zu seinem bisherigen Hoch; % vom bis dahin höchsten netto eingesetzten Geld.">
     <span>Größter Rückgang</span><b>{{ rueck["Rückgang vom Hoch €"]|eur }}</b><small>{{ rueck["Rückgang vom Hoch"]|pct }} am {{ tief.strftime("%d.%m.") }}</small></div>
 </div>
-<h2>Depotwert gegen dieselben Käufe im ETF · seit {{ start.strftime("%d.%m.%Y") }}</h2>
+<h2>Depotwert gegen dieselben Käufe im ETF seit {{ start.strftime("%d.%m.%Y") }}</h2>
 <div class="karte fig" data-fig="{{ verlauf }}"></div>
 <p class="leise">Grau gestrichelt: was dasselbe Geld an denselben Tagen im Weltmarkt-ETF wert wäre. Hellgraue Stufen: netto investiert. Unten: Rückgang des Ergebnisses vom bisherigen Hoch in €.</p>
 <h2>Ergebnis in €: Depot gegen dasselbe Geld im ETF</h2>
 <div class="karte fig" data-fig="{{ ergebnis }}"></div>
 <p class="leise">Abstand der Linien = Gewinn oder Kosten deiner Auswahl. Yahoo-Schlusskurse in EUR ohne Dividenden; gebuchte Dividenden zählen als Rückfluss.</p>
-<h2>Wer hat das Ergebnis gemacht? · {{ b_summe|eur }}</h2>
+<h2>Wer hat das Ergebnis gemacht? ({{ b_summe|eur }})</h2>
 <div class="karte fig" data-fig="{{ beitrag }}"></div>
 <p class="leise">Ergebnis je Titel seit dem ersten Kauf: Wert heute − Käufe + Verkaufserlöse (+ Dividenden), auch für verkaufte Titel.</p>
 {% if gewichte %}

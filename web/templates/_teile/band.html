@@ -1,0 +1,5 @@
+{# Wertband: Achse = Wert ÷ Kurs von 0 bis 2,5, der Kurs steht in jeder Zeile an derselben Stelle. #}
+{% macro band(b) %}{% if b %}{% set x = [[b[0], 2.5]|min * 40, [b[1], 2.5]|min * 40, [b[2], 2.5]|min * 40] %}
+<span class="band {{ 'guenstig' if b[1] > 1 else 'teuer' }}" title="Fairer Wert zum Kurs: P5 {{ b[0]|num(2) }}×, P50 {{ b[1]|num(2) }}×, P95 {{ b[2]|num(2) }}×">
+  <i class="spanne" style="left:{{ x[0] }}%; width:{{ x[2] - x[0] }}%"></i><i class="mitte" style="left:{{ x[1] }}%"></i><i class="kurs"></i>
+</span>{% endif %}{% endmacro %}

@@ -69,6 +69,15 @@
     zeilen.forEach((tr) => tr.parentElement.appendChild(tr));
   });
 
+  // Suchfeld: filtert die Zeilen im Ziel; eingeklappte Teile öffnen sich während der Suche.
+  document.addEventListener("input", (e) => {
+    const ziel = e.target.dataset.suche && document.querySelector(e.target.dataset.suche);
+    if (!ziel) return;
+    const q = e.target.value.trim().toLowerCase();
+    ziel.querySelectorAll("tbody tr").forEach((tr) => { tr.hidden = !tr.cells[0].textContent.toLowerCase().includes(q); });
+    ziel.querySelectorAll("details").forEach((d) => { d.open = q !== ""; });
+  });
+
   window.pultTheme = function () {
     const jetzt = root.dataset.theme || (dunkel() ? "dark" : "light");
     root.dataset.theme = jetzt === "dark" ? "light" : "dark";

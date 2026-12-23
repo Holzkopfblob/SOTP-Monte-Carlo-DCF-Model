@@ -4,25 +4,32 @@
 {% block inhalt %}
 <div class="kopf">
   <div>
-    <p class="eyebrow">{{ f.ticker }}{% if j %} · {{ j.stand }} · Datenstand {{ (j.bilanzstichtag or j.stichtag)|tm }} · {{ j.waehrung }}{% endif %}
-      · {{ f.position.stueck|num(2) if f.position.stueck else "Beobachtung" }}{% if f.position.stueck %} Stück{% endif %}</p>
     <h1>{{ f.firma }}</h1>
-    {% if f.these %}<p class="lede">{{ f.these }}</p>{% endif %}
+    <p class="unter">{{ f.ticker }}, {% if f.position.stueck %}{{ f.position.stueck|num(2) }} Stück{% else %}Beobachtung{% endif %}{% if j %}. Bewertung: {{ j.stand }}, Datenstand {{ (j.bilanzstichtag or j.stichtag)|tm }}{% endif %}</p>
   </div>
   <a href="/">← Lagebild</a>
 </div>
 
 {% if not j %}
 <p class="hinweis">Keine Bewertung gefunden. Analyse per <code>build_and_run.py</code> anlegen; danach erscheint sie hier.</p>
+{% if f.these %}<p class="these">{{ f.these }}</p>{% endif %}
 {% else %}
-<div class="raster">
-  <div class="karte kennzahl"><span>Fairer Wert P50</span><b>{{ j.p50|num(2) }}</b><small>P5 {{ j.p5|num(2) }} · P95 {{ j.p95|num(2) }}</small></div>
-  <div class="karte kennzahl"><span>Kurs bei Recherche</span><b>{{ j.kurs|num(2) }}</b><small>{{ j.stichtag|tm }}</small></div>
-  {% if j.kurs %}{% set pot = j.p50 / j.kurs - 1 %}
-  <div class="karte kennzahl"><span>Potenzial</span><b class="{{ 'pos' if pot > 0 else 'neg' }}">{{ pot|pct(1, True) }}</b><small>P50 / Kurs − 1</small></div>
-  {% endif %}
-  <div class="karte kennzahl"><span>Versionen</span><b>{{ f.versionen|length }}</b><small>seit {{ f.versionen[0].stichtag|tm }}</small></div>
+{% if j.p5 and j.p50 and j.p95 %}
+{% set lo = [j.p5, j.kurs or j.p5]|min * 0.85 %}{% set hi = [j.p95, j.kurs or j.p95]|max * 1.1 %}{% set w = hi - lo %}
+<div class="band gross {{ 'guenstig' if j.kurs and j.p50 > j.kurs else 'teuer' }}" aria-hidden="true">
+  <i class="spanne" style="left:{{ (j.p5 - lo) / w * 100 }}%; width:{{ (j.p95 - j.p5) / w * 100 }}%"></i><i class="mitte" style="left:{{ (j.p50 - lo) / w * 100 }}%"></i>
+  {% if j.kurs %}<i class="kurs" style="left:{{ (j.kurs - lo) / w * 100 }}%"></i>{% endif %}
 </div>
+{% endif %}
+<div class="raster">
+  <div class="kennzahl"><span>Fairer Wert P50 ({{ j.waehrung }})</span><b>{{ j.p50|num(2) }}</b><small>Strich im Band</small></div>
+  <div class="kennzahl"><span>Kurs bei Recherche</span><b>{{ j.kurs|num(2) }}</b><small>Linie im Band, {{ j.stichtag|tm }}</small></div>
+  {% if j.kurs %}{% set pot = j.p50 / j.kurs - 1 %}
+  <div class="kennzahl"><span>Potenzial</span><b class="{{ 'pos' if pot > 0 else 'neg' }}">{{ pot|pct(1, True) }}</b><small>P50 zum Kurs</small></div>
+  {% endif %}
+  <div class="kennzahl"><span>Spanne P5 bis P95</span><b>{{ j.p5|num(0) }} – {{ j.p95|num(0) }}</b><small>{{ f.versionen|length }} Versionen seit {{ f.versionen[0].stichtag|tm }}</small></div>
+</div>
+{% if f.these %}<p class="these">{{ f.these }}</p>{% endif %}
 
 <h2>Wert gegen Kurs</h2>
 <div id="simulation" hx-get="/firma/{{ f.ticker }}/simulation" hx-trigger="load" hx-swap="innerHTML">

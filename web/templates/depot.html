@@ -15,8 +15,8 @@
 {% block inhalt %}
 <div class="kopf">
   <div>
-    <p class="eyebrow">Depot · {{ d.positionen|length }} Positionen · {{ tx|length }} Transaktionen</p>
-    <h1>Depot pflegen</h1>
+    <h1>Depot</h1>
+    <p class="unter">{{ d.positionen|length }} Positionen, {{ tx|length }} Transaktionen</p>
     <p class="lede">Jede Änderung wird sofort gespeichert. Hat ein Skript depot.json inzwischen geändert, wird nichts überschrieben.</p>
   </div>
 </div>

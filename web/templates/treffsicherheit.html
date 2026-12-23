@@ -3,13 +3,12 @@
 {% block inhalt %}
 <div class="kopf">
   <div>
-    <p class="eyebrow">Treffsicherheit · Prognose gegen Ist</p>
     <h1>Lag das Modell richtig?</h1>
     <p class="lede">Jede Bewertung ist eine Wahrscheinlichkeitsaussage. Geprüft wird, ob „90 % sicher“ auch 90 % bedeutet, und ob die Läufe den ETF geschlagen haben.</p>
   </div>
 </div>
 {% if fehlt %}
-<h2>Ist-Werte fällig · {{ fehlt|length }} Meldung(en) ohne Eintrag</h2>
+<h2>Ist-Werte fällig ({{ fehlt|length }} ohne Eintrag)</h2>
 <div class="karte tabelle"><table>
   <tr><th>Ticker</th><th>Termin</th><th>Meldung</th><th>Letzter Ist-Eintrag</th><th>Aktion</th></tr>
   {% for r in fehlt %}<tr><td>{{ r.ticker }}</td><td data-sort="{{ r.datum }}">{{ r.datum|tm }}</td><td>{{ r.ereignis }}</td><td data-sort="{{ r.letzter_ist or '' }}">{{ r.letzter_ist|tm if r.letzter_ist }}</td><td class="leise">{{ r.aktion }}</td></tr>{% endfor %}

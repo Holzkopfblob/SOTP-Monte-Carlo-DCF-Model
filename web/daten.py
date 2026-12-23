@@ -83,9 +83,12 @@ def lagebild(heute: date | None = None, closes: pd.DataFrame | None = None) -> d
     stand = str(j["datum"].max()) if not j.empty else None
     letzte = (j[(j["datum"].astype(str) == stand) & j["firma"].isin(je_firma)] if stand else j.iloc[0:0]).to_dict("records")
 
+    vals = find_valuations(depot.get("bewertungen_ordner", "")) if stand else {}
+    juengste = {firma: _lies(files[-1]) for firma, files in vals.items()}
     zeilen = [{"ticker": je_firma[r["firma"]]["ticker"], "firma": r["firma"], "kurs": float(r["kurs_eur"]),
                "p50": float(r["p50_eur"]),
                "potenzial": float(r["p50_eur"]) / float(r["kurs_eur"]) - 1 if r["kurs_eur"] else None,
+               "band": _band(float(r["kurs_eur"]), float(r["p50_eur"]), juengste.get(r["firma"])),
                "ist_w": float(r["ist_w"]), "ziel_w": float(r["ziel_w"]), "rendite_pa": float(r["rendite_pa"])}
               for r in letzte]
     zeilen.sort(key=lambda z: max(z["ist_w"], z["ziel_w"]), reverse=True)
@@ -98,10 +101,9 @@ def lagebild(heute: date | None = None, closes: pd.DataFrame | None = None) -> d
         spruenge = {}
         table = pd.DataFrame({"Firma": [z["firma"] for z in zeilen], "Ist-Gewicht": [z["ist_w"] for z in zeilen],
                               "Ziel-Gewicht": [z["ziel_w"] for z in zeilen]})
-        vals = find_valuations(depot.get("bewertungen_ordner", ""))
         datenstand = {}
-        for firma, files in vals.items():
-            meta = _lies(files[-1]).get("metadata") or {}
+        for firma, cfg in juengste.items():
+            meta = cfg.get("metadata") or {}
             datenstand[firma] = meta.get("bilanzstichtag") or meta.get("stichtag", "")
             t = je_firma.get(firma, {}).get("ticker")
             if closes is not None and t in closes:
@@ -118,16 +120,31 @@ def lagebild(heute: date | None = None, closes: pd.DataFrame | None = None) -> d
                for t in _termine(research, heute) if t["ticker"] in tick and t["datum"] <= bis and termin_zaehlt(t["ereignis"], t["ticker"] in ruht)]
 
     rechtecke = None
+    abweichung: list[dict] = []
     if stand:   # Gruppe wie im Optimierer: eigene Gruppe, sonst Branche; Cash = Rest zu 100 %
         zl = [{"Firma": z["firma"], "Gruppe": je_firma[z["firma"]].get("gruppe") or je_firma[z["firma"]].get("sektor"),
                "Ist-Gewicht": z["ist_w"], "Ziel-Gewicht": z["ziel_w"]} for z in zeilen]
         zl.append({"Firma": CASH, "Gruppe": CASH, "Ist-Gewicht": max(0.0, 1 - sum(z["ist_w"] for z in zeilen)),
                    "Ziel-Gewicht": max(0.0, 1 - sum(z["ziel_w"] for z in zeilen))})
         rechtecke = group_treemaps(pd.DataFrame(zl)).to_json()
+        abweichung = [{**z, "betrag": (z["ziel_w"] - z["ist_w"]) * depotwert} for z in zeilen]
 
-    return {"rechtecke": rechtecke, "stand": stand, "depotwert": depotwert, "ziel_rendite": ziel_rendite, "cash": cash,
+    return {"rechtecke": rechtecke,
+            "ueber": sorted((a for a in abweichung if a["betrag"] < -0.5), key=lambda a: a["betrag"]),
+            "unter": sorted((a for a in abweichung if a["betrag"] > 0.5), key=lambda a: a["betrag"], reverse=True),
+            "stand": stand, "depotwert": depotwert, "ziel_rendite": ziel_rendite, "cash": cash,
             "zeilen": zeilen, "aufgaben": aufgaben, "termine": termine,
             "spruenge_geprueft": closes is not None, "ruhend": len(ruht)}
+
+
+def _band(kurs: float, p50: float, cfg: dict | None) -> tuple[float, float, float] | None:
+    """(P5, P50, P95) als Vielfaches des Kurses. Die Spanne stammt aus der Einzelbewertung (deren Währung) und wird
+    relativ auf das P50 des Laufs übertragen."""
+    pj = ((cfg or {}).get("ergebnis") or {}).get("preis_je_aktie") or {}
+    if not kurs or not all(pj.get(k) for k in ("p5", "p50", "p95")):
+        return None
+    mitte = p50 / kurs
+    return mitte * pj["p5"] / pj["p50"], mitte, mitte * pj["p95"] / pj["p50"]
 
 
 def _abschnitt(text: str, titel: str) -> list[str]:

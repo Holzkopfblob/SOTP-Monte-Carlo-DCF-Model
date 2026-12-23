@@ -150,7 +150,7 @@ def test_zweiter_start_abgewiesen(vault, gate_stub):
     gate_stub.set()
     _warte_bis_fertig()
     html = c.get("/orders").text
-    assert "KAUF" in html and "VERKAUF" in html and "Testhinweis" in html
+    assert "Kaufen" in html and "Verkaufen" in html and "Testhinweis" in html
 
 
 def test_fehler_gibt_sperre_frei(monkeypatch):
@@ -195,7 +195,7 @@ def test_orders_zeigt_journal_fehler(vault, monkeypatch):
     monkeypatch.setitem(lauf_job._z, "ergebnis", erg)
     monkeypatch.setattr("web.lauf_job.kurs_trigger", lambda *a: pd.DataFrame())
     html = TestClient(app).get("/orders").text
-    assert "Journal nicht geschrieben" in html and "KAUF" in html
+    assert "Journal nicht geschrieben" in html and "Kaufen" in html
 
 
 def test_kein_streamlit_mehr():
@@ -225,7 +225,7 @@ def test_kursalarme_einmal_im_lauf_nicht_im_seitenaufruf(vault, monkeypatch):
     while not aufrufe and time.time() < ende:
         time.sleep(0.02)
     html = c.get("/orders").text            # Orders stehen schon, Alarme rechnen noch
-    assert "KAUF" in html and "Kursalarme werden berechnet" in html
+    assert "Kaufen" in html and "Kursalarme werden berechnet" in html
     tor.set()
     _warte_bis_fertig()
     html = c.get("/orders").text + c.get("/orders").text

@@ -11,7 +11,7 @@
 
 {% if jn.hinweis %}<h2>Entscheidungsjournal</h2><p class="hinweis">{{ jn.hinweis }}</p>
 {% elif jn.laeufe %}
-<h2>Entscheidungsjournal · {{ jn.zeilen|length }} festgehaltene Läufe</h2>
+<h2>Entscheidungsjournal ({{ jn.zeilen|length }} Läufe)</h2>
 <div class="raster">
   <div class="karte kennzahl"><span>Ziel-Depot seit {{ jn.erst["Datum"]|string|tm }}</span><b>{{ jn.erst["Ziel-Depot"]|pct(1, true) }}</b><small>{{ jn.erst["Tage"]|int }} Tage</small></div>
   <div class="karte kennzahl"><span>Weltmarkt-ETF im selben Zeitraum</span><b>{{ jn.erst["ETF"]|pct(1, true) }}</b></div>

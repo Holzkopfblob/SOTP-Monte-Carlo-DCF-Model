@@ -21,10 +21,16 @@ def test_lagebild_kennzahlen_und_nur_aktuelle_positionen(vault):
     assert a["potenzial"] == pytest.approx(0.2) and lb["zeilen"][0]["ticker"] == "A"   # sortiert nach max(Ist, Ziel)
 
 
-def test_lagebild_rechtecke_ist_und_ziel(vault):
-    fig = json.loads(lagebild(heute=HEUTE)["rechtecke"])
-    assert [t["name"] for t in fig["data"]] == ["Ist", "Ziel"]
-    assert "Cash" in fig["data"][0]["labels"] and len(fig["data"][0]["labels"]) > 1
+def test_lagebild_rechtecke_band_und_abweichung(vault):
+    lb = lagebild(heute=HEUTE)
+    fig = json.loads(lb["rechtecke"])
+    assert [t["name"] for t in fig["data"]] == ["Ist", "Ziel"] and "Cash" in fig["data"][0]["labels"]
+    a = next(z for z in lb["zeilen"] if z["ticker"] == "A")
+    lo, mitte, hi = a["band"]
+    assert mitte == pytest.approx(a["p50"] / a["kurs"]) and lo < mitte < hi
+    assert next(z for z in lb["zeilen"] if z["ticker"] == "C")["band"] is None   # ohne Bewertung
+    u = next(x for x in lb["unter"] if x["ticker"] == "A")
+    assert u["betrag"] == pytest.approx((u["ziel_w"] - u["ist_w"]) * lb["depotwert"])
 
 
 def test_termine_offen_bis_14_tage_ueberfaellige_bleiben(vault):

@@ -1,22 +1,19 @@
 {% extends "base.html" %}
 {% block title %}Orders · SOTP Pult{% endblock %}
 {% macro puffer(x) %}{{ "unter −15" if x < -15 else "über 15" if x > 15 else x|num(1) }}{% endmacro %}
-{% macro ticket(r, kauf, p=none) %}
-<div class="ticket">
-  <span class="seite {{ 'kauf' if kauf else 'verkauf' }}">{{ 'KAUF' if kauf else 'VERKAUF' }}</span>
-  <span class="name">{{ r["Firma"]|kurz }}</span>
-  <span class="betrag">{{ (r["Order €"] if kauf else -r["Order €"])|eur }}</span>
-  <span class="meta">Kurs <b>{{ r["Kurs €"]|num(2) }} €</b> · Gewicht {{ r["Ist-Gewicht"]|pct }} → <b>{{ r["Ziel-Gewicht"]|pct }}</b>
-    {% if r.get("Wert P50 €") %} · P50 {{ r["Wert P50 €"]|num(2) }} €{% endif %}
-    {% if p is not none %} · Margenpuffer <b>{{ puffer(p) }} pp</b>{% endif %}</span>
-</div>
+{% macro auftraege(zeilen, puffer_je, leer) %}
+{% if zeilen %}<div class="scroll"><table>
+  <thead><tr><th>Firma</th><th class="n">Betrag</th><th class="n">Kurs €</th><th class="n">Ist → Ziel</th><th class="n">Wert P50 €</th><th class="n">Margenpuffer pp</th></tr></thead>
+  <tbody>{% for r in zeilen %}<tr><td>{{ r["Firma"]|kurz }}</td><td class="n stark" data-sort="{{ r['Order €']|abs }}">{{ r["Order €"]|abs|eur }}</td>
+    <td class="n">{{ r["Kurs €"]|num(2) }}</td><td class="n" data-sort="{{ r['Ziel-Gewicht'] }}">{{ r["Ist-Gewicht"]|pct }} → <b>{{ r["Ziel-Gewicht"]|pct }}</b></td>
+    <td class="n">{{ r.get("Wert P50 €")|num(2) }}</td><td class="n">{{ puffer(puffer_je[r["Firma"]]) if r["Firma"] in puffer_je else "–" }}</td></tr>{% endfor %}</tbody>
+</table></div>{% else %}<p class="leise">{{ leer }}</p>{% endif %}
 {% endmacro %}
 {% block inhalt %}
 <div class="kopf">
   <div>
-    <p class="eyebrow">Orders{% if o %} · Kurse von {{ o.kurse_zeit.strftime("%H:%M") }} Uhr (Yahoo, deutsche Plätze ≈ 15 Min. verzögert){% endif %}</p>
-    <h1>Zielgewichte und Orders</h1>
-    <p class="lede">Rechnet mit den festen Reglern aus application/lauf.py und schreibt den Lauf ins Journal.</p>
+    <h1>Orders</h1>
+    <p class="unter">{% if o %}Kurse von {{ o.kurse_zeit.strftime("%H:%M") }} Uhr (Yahoo, deutsche Plätze ≈ 15 Min. verzögert). {% endif %}Gerechnet mit den festen Reglern, jeder Lauf steht im Journal.</p>
   </div>
   <button class="knopf" hx-post="/orders/lauf" hx-target="#lauf-status" hx-swap="outerHTML" {% if z.laeuft %}disabled{% endif %}>Neu rechnen</button>
 </div>
@@ -26,13 +23,15 @@
 <p class="hinweis">Noch nicht gerechnet seit dem Start des Pults. Der letzte Lauf steht im Lagebild.</p>
 {% else %}
 {% if o.journal_fehler %}<p class="hinweis fehler">Journal nicht geschrieben ({{ o.journal_fehler }}). Orders unten gelten trotzdem; Datei schließen und neu rechnen.</p>{% endif %}
-<div class="zwei">
-  <section><h2>Verkaufen · {{ (o.verkaeufe|sum(attribute="Order €") * -1)|eur }}</h2>
-    {% for r in o.verkaeufe %}{{ ticket(r, False, o.puffer.get(r["Firma"])) }}{% else %}<p class="leise">–</p>{% endfor %}</section>
-  <section><h2>Kaufen · {{ (o.kaeufe|sum(attribute="Order €"))|eur }}</h2>
-    {% for r in o.kaeufe %}{{ ticket(r, True, o.puffer.get(r["Firma"])) }}{% else %}<p class="leise">–</p>{% endfor %}</section>
+<div class="raster">
+  <div class="kennzahl"><span>Verkaufen</span><b>{{ (o.verkaeufe|sum(attribute="Order €") * -1)|eur }}</b><small>{{ o.verkaeufe|length }} Orders</small></div>
+  <div class="kennzahl"><span>Kaufen</span><b>{{ (o.kaeufe|sum(attribute="Order €"))|eur }}</b><small>{{ o.kaeufe|length }} Orders</small></div>
+  {% if o.cash %}<div class="kennzahl"><span>Cash danach</span><b>{{ o.cash[0]["Ziel-Gewicht"]|pct }}</b><small>heute {{ o.cash[0]["Ist-Gewicht"]|pct }}</small></div>{% endif %}
 </div>
-{% if o.cash %}<p class="leise">Cash {{ o.cash[0]["Ist-Gewicht"]|pct }} → {{ o.cash[0]["Ziel-Gewicht"]|pct }}.</p>{% endif %}
+<h2>Verkaufen</h2>
+{{ auftraege(o.verkaeufe, o.puffer, "Keine Verkäufe.") }}
+<h2>Kaufen</h2>
+{{ auftraege(o.kaeufe, o.puffer, "Keine Käufe.") }}
 
 {% if o.sparplaene %}
 <h2>Sparpläne</h2>

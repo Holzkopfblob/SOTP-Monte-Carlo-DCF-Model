@@ -1,58 +1,31 @@
 {% extends "base.html" %}
+{% from "_teile/band.html" import band %}
 {% block title %}Lagebild · SOTP Pult{% endblock %}
-{% block inhalt %}
-<div class="kopf">
-  <div>
-    <p class="eyebrow">Lagebild{% if lb.stand %} · Stand {{ lb.stand|tm }} (letzter Lauf){% endif %}</p>
-    <h1>Was heute ansteht</h1>
-  </div>
-  <a class="knopf" href="/orders">Orders &amp; neu rechnen</a>
+{% macro abweichungen(liste, titel, n) %}
+<div>
+  <h3>{{ titel }} <span class="zahl">{{ (liste|sum(attribute="betrag"))|abs|eur }}</span></h3>
+  <table>
+    {% for a in liste[:n] %}
+    <tr><td><a href="/firma/{{ a.ticker }}">{{ a.firma|kurz }}</a></td><td class="n leise">{{ a.ist_w|pct }} → {{ a.ziel_w|pct }}</td>
+        <td class="n stark">{{ a.betrag|abs|eur }}</td></tr>
+    {% else %}<tr><td class="leise">Nichts</td></tr>{% endfor %}
+  </table>
+  {% if liste|length > n %}<p class="leise">und {{ liste|length - n }} weitere</p>{% endif %}
 </div>
-
-{% if lb.stand %}
-<div class="raster">
-  <div class="karte kennzahl"><span>Depotwert</span><b>{{ lb.depotwert|eur }}</b><small>Kurse vom {{ lb.stand|tm }}</small></div>
-  <div class="karte kennzahl"><span>Ziel-Rendite p. a.</span><b>{{ lb.ziel_rendite|pct }}</b><small>Titel-Renditen nach Zielgewicht gewichtet, Cash mit 0 %</small></div>
-  <div class="karte kennzahl"><span>Cash</span><b>{{ lb.cash|eur }}</b><small>{{ (lb.cash / lb.depotwert)|pct if lb.depotwert else "–" }} des Depots</small></div>
-  <div class="karte kennzahl"><span>Titel</span><b>{{ lb.zeilen|length }}</b><small>mit Bewertung im Lauf</small></div>
-</div>
-{% endif %}
-
-<h2>Heute zu tun</h2>
-{% if lb.ruhend %}<p class="leise">{{ lb.ruhend }} Titel ruhen (nicht gehalten, Ziel 0, Kurs über 130 % des Werts): nur Jahresabschluss.</p>{% endif %}
-{% if not lb.spruenge_geprueft %}<p class="leise">Kurssprünge nicht geprüft (keine Kurse abrufbar).</p>{% endif %}
-<section class="karte streifen">
-  {% if lb.aufgaben or lb.termine %}
-  <ul>
-    {% for a in lb.aufgaben %}
-    <li><span class="marker nach">NACHZIEHEN</span>
-        <span><a href="/firma/{{ a.ticker }}">{{ a.firma|kurz }}</a> · {{ a.grund }}{% if a.aktion %}<br><span class="leise">{{ a.aktion }}</span>{% endif %}</span>
-        <span class="zahl leise">{{ a.betrag|eur }}</span></li>
-    {% endfor %}
-    {% for t in lb.termine %}
-    <li><span class="marker {{ 'ueberfaellig' if t.ueberfaellig else 'termin' }}"{% if t.ueberfaellig %} title="überfällig: in termine.csv noch nicht erledigt"{% endif %}>{{ t.datum|tm }}{% if t.ueberfaellig %} · ÜBERFÄLLIG{% endif %}</span>
-        <span><a href="/firma/{{ t.ticker }}">{{ t.firma|kurz }}</a> · {{ t.ereignis }}</span><span></span></li>
-    {% endfor %}
-  </ul>
-  {% else %}
-  <p class="leise">Nichts offen.</p>
-  {% endif %}
-</section>
-
-<h2>Bestand</h2>
-{% if lb.stand %}
-<div class="karte fig" data-fig="{{ lb.rechtecke }}"></div>
-<div class="karte" style="padding:0; overflow-x:auto">
-<table>
-  <thead><tr><th>Firma</th><th class="n">Kurs €</th><th class="n">Fairer Wert P50</th><th class="n">Potenzial</th>
+{% endmacro %}
+{% macro titel_tabelle(zeilen) %}
+<div class="scroll">
+<table class="titel">
+  <thead><tr><th>Firma</th><th class="n">Kurs €</th><th class="n">Wert P50 €</th><th class="n">Potenzial</th><th>Wert zum Kurs</th>
     <th class="n">Rendite p. a.</th><th class="n">Ist → Ziel</th><th>90 Tage</th></tr></thead>
   <tbody>
-  {% for z in lb.zeilen %}
+  {% for z in zeilen %}
   <tr>
     <td><a href="/firma/{{ z.ticker }}">{{ z.firma|kurz }}</a> <span class="leise">{{ z.ticker }}</span></td>
     <td class="n">{{ z.kurs|num(2) }}</td>
     <td class="n">{{ z.p50|num(2) }}</td>
     <td class="n {{ 'pos' if (z.potenzial or 0) > 0 else 'neg' }}">{{ z.potenzial|pct(1, True) }}</td>
+    <td data-sort="{{ z.potenzial if z.potenzial is not none else '' }}">{{ band(z.band) }}</td>
     <td class="n">{{ z.rendite_pa|pct }}</td>
     <td class="n" data-sort="{{ z.ziel_w }}">{{ z.ist_w|pct }} → <b>{{ z.ziel_w|pct }}</b></td>
     <td id="spark-{{ z.ticker|sid }}"></td>
@@ -60,6 +33,68 @@
   {% endfor %}
   </tbody>
 </table>
+</div>
+{% endmacro %}
+{% block inhalt %}
+<div class="kopf">
+  <div>
+    <h1>Lagebild</h1>
+    {% if lb.stand %}<p class="unter">Stand {{ lb.stand|tm }}, letzter Lauf</p>{% endif %}
+  </div>
+  <a class="knopf" href="/orders">Orders &amp; neu rechnen</a>
+</div>
+
+{% if lb.stand %}
+<div class="raster">
+  <div class="kennzahl"><span>Depotwert</span><b>{{ lb.depotwert|eur }}</b></div>
+  <div class="kennzahl"><span>Cash</span><b>{{ lb.cash|eur }}</b><small>{{ (lb.cash / lb.depotwert)|pct if lb.depotwert else "–" }} des Depots</small></div>
+  <div class="kennzahl"><span>Ziel-Rendite p. a.</span><b>{{ lb.ziel_rendite|pct }}</b><small>nach Zielgewicht, Cash mit 0 %</small></div>
+  <div class="kennzahl"><span>Titel im Lauf</span><b>{{ lb.zeilen|length }}</b></div>
+</div>
+
+<h2>Abstand zum Ziel</h2>
+<p class="leise">Ist gegen Ziel aus dem letzten Lauf. Die Orders mit Mindestgrößen und Sparplänen stehen unter <a href="/orders">Orders</a>.</p>
+<div class="zwei">
+  {{ abweichungen(lb.ueber, "Über Ziel", 5) }}
+  {{ abweichungen(lb.unter, "Unter Ziel", 5) }}
+</div>
+{% endif %}
+
+<h2>Heute zu tun</h2>
+{% if lb.ruhend %}<p class="leise">{{ lb.ruhend }} Titel ruhen (nicht gehalten, Ziel 0, Kurs über 130 % des Werts): nur Jahresabschluss.</p>{% endif %}
+{% if not lb.spruenge_geprueft %}<p class="leise">Kurssprünge nicht geprüft (keine Kurse abrufbar).</p>{% endif %}
+<section class="streifen">
+  {% if lb.aufgaben or lb.termine %}
+  <ul>
+    {% for a in lb.aufgaben %}
+    <li><span class="marker nach">Nachziehen</span>
+        <span><a href="/firma/{{ a.ticker }}">{{ a.firma|kurz }}</a>: {{ a.grund }}{% if a.aktion %}<br><span class="leise">{{ a.aktion }}</span>{% endif %}</span>
+        <span class="zahl leise">{{ a.betrag|eur }}</span></li>
+    {% endfor %}
+    {% for t in lb.termine %}
+    <li><span class="marker {{ 'ueberfaellig' if t.ueberfaellig else 'termin' }}"{% if t.ueberfaellig %} title="überfällig: in termine.csv noch nicht erledigt"{% endif %}>{{ t.datum|tm }}{% if t.ueberfaellig %} überfällig{% endif %}</span>
+        <span><a href="/firma/{{ t.ticker }}">{{ t.firma|kurz }}</a>: {{ t.ereignis }}</span><span></span></li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="leise">Keine Meldungen oder Termine offen.</p>
+  {% endif %}
+</section>
+
+{% if lb.stand %}
+<h2>Bestand</h2>
+<div class="karte fig" data-fig="{{ lb.rechtecke }}"></div>
+
+<div class="titelkopf">
+  <h2>Titel</h2>
+  <input type="search" data-suche="#titel" placeholder="Firma oder Ticker suchen" aria-label="Firma oder Ticker suchen">
+</div>
+<p class="leise">Wertband: Spanne P5 bis P95 des fairen Werts, Strich P50. Die senkrechte Linie ist der heutige Kurs.</p>
+<div id="titel">
+  {% set aktiv = [] %}{% set rest = [] %}
+  {% for z in lb.zeilen %}{% if z.ist_w > 0.0001 or z.ziel_w > 0.0001 %}{% set _ = aktiv.append(z) %}{% else %}{% set _ = rest.append(z) %}{% endif %}{% endfor %}
+  {{ titel_tabelle(aktiv) }}
+  {% if rest %}<details><summary>{{ rest|length }} Titel ohne Bestand und Ziel</summary>{{ titel_tabelle(rest) }}</details>{% endif %}
 </div>
 <div hx-get="/teil/sparks" hx-trigger="load" hx-swap="none"></div>
 {% else %}
