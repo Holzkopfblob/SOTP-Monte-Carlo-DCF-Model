@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from scripts.wertkorrekturen import auswertung, je_firma, klassen
+from scripts.wertkorrekturen import auswertung, gespeicherter_p50, je_firma, klassen
 
 
 def _schritte():
@@ -28,3 +28,13 @@ def test_urteil(b, n, urteil):
     L = r.normal(0, .4, n)
     t = pd.DataFrame({"firma": [f"F{i}" for i in range(n)], "luecke": L, "korrektur": b * L + r.normal(0, .02, n)})
     assert auswertung(t, 200)["urteil"] == urteil
+
+
+def test_tausenderkomma():
+    assert gespeicherter_p50("A auf heutigem Modell (gespeichert 1,128.06)") == 1128.06
+
+
+def test_startluecke_aus_der_fruehesten_ausgangsversion():
+    s = _schritte()[:2].reset_index(drop=True)
+    s.loc[1, ["von", "datum", "p50_a", "klasse"]] = ["2026-10-01", "2026-12-20", 200.0, "I"]
+    assert je_firma(s)["luecke"][0] == pytest.approx(np.log(2))

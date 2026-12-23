@@ -20,8 +20,12 @@ from application.labor import lad  # noqa: E402
 from infrastructure import paths  # noqa: E402
 
 MIN_FIRMEN, STABIL, SPUERBAR = 20, -0.25, 0.01
-IMMER_METHODE = re.compile(r"^(Beta nach Damodaran|Beta \(Einzelentscheid|ERP |Telko-Konsistenz|Netz-Konsistenz|Frequenzen als dauer)")
+IMMER_METHODE = re.compile(r"^(Blume-Anpassung|Beta nach Damodaran|Beta \(Einzelentscheid|ERP |Telko-Konsistenz|Netz-Konsistenz|Frequenzen als dauer)")
 ZAHL = re.compile(r"[-+−]?\d[\d.,]*")
+
+
+def gespeicherter_p50(schritt: str) -> float:
+    return float(re.search(r"gespeichert (-?[\d.,]+)", schritt).group(1).replace(",", ""))
 
 
 def ueberleitungen(ordner: Path) -> tuple[pd.DataFrame, list[str]]:
@@ -31,17 +35,18 @@ def ueberleitungen(ordner: Path) -> tuple[pd.DataFrame, list[str]]:
         c = json.loads(f.read_text(encoding="utf-8"))
         m, e = c.get("metadata") or {}, c.get("ergebnis") or {}
         if m.get("company") and e.get("preis_je_aktie"):
-            alle.append((f.name, m, e))
+            alle.append((f.name, m, e, str((c.get("ueberleitung") or [{}])[0].get("von") or "")[:10]))
     rows, ohne = [], []
-    for name, m, e in alle:
+    for name, m, e, von in alle:
         u = e.get("ueberleitung")
         if not u:
             continue
         z = u["zeilen"]
-        gespeichert = float(re.search(r"gespeichert (-?[\d.]+)", z[0]["schritt"]).group(1))
-        a = [x for x in alle if x[1]["company"] == m["company"] and x[0] != name and str(x[1]["stichtag"]) <= str(m["stichtag"])
+        gespeichert = gespeicherter_p50(z[0]["schritt"])
+        a = [x for x in alle if x[1]["company"] == m["company"] and x[0] != name
+             and (str(x[1]["stichtag"])[:10] == von if von else str(x[1]["stichtag"]) <= str(m["stichtag"]))
              and abs(x[2]["preis_je_aktie"]["p50"] - gespeichert) < 0.006]
-        if not a or not u["schliesst"]:
+        if not a or not u["schliesst"] or min(x["p50"] for x in z) <= 0:   # negativer Wert ⇒ kein Logarithmus
             ohne.append(name)
             continue
         am = max(a, key=lambda x: str(x[1]["stichtag"]))[1]
@@ -60,7 +65,7 @@ def klassen(s: pd.DataFrame, datei: Path) -> pd.Series:
 
 def je_firma(s: pd.DataFrame) -> pd.DataFrame:
     """Firma × Kalenderquartal: Startlücke, Summen je Klasse, Kursbewegung. Nur Einheiten mit I, U oder X."""
-    s = s.assign(quartal=pd.PeriodIndex(s["datum"], freq="Q").astype(str)).sort_values(["datum", "von", "datei", "nr"])
+    s = s.assign(quartal=pd.PeriodIndex(s["datum"], freq="Q").astype(str)).sort_values(["von", "datum", "datei", "nr"])
     rows = []
     for (firma, q), g in s.groupby(["firma", "quartal"]):
         if not set(g["klasse"]) & {"I", "U", "X"}:
@@ -100,7 +105,7 @@ def main() -> None:
         for r in offen.itertuples():
             print(f"  {r.datei};{r.nr};  {ZAHL.sub('#', r.schritt)[:150]}")
     if ohne:
-        print("Ohne eindeutige Ausgangsversion oder Überleitung offen:", ", ".join(ohne))
+        print("Schritte fehlen (keine Ausgangsversion, Überleitung offen oder P50 ≤ 0):", ", ".join(ohne))
     t = je_firma(s[~s["firma"].isin(offen["firma"])])
     t.round(4).to_csv(ordner / "wertkorrekturen.csv", sep=";", index=False)
     p = t.assign(**{c: (100 * t[c]).round(1) for c in ["luecke", "I", "U", "M", "K", "X", "korrektur", "kurs"]})

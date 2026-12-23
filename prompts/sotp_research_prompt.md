@@ -297,6 +297,9 @@ TEIL 7 · ABSCHLUSS (ohne Rückfrage)
   2. Update-Skript: plan_check, roll_quarter (bei LTM-Update IMMER), update_config(alt, [benannte
      Schritte], …) – die Überleitung muss auf den Cent schließen –, evaluate(old=alt), save, ui_check.
   3. Register, termine.csv (erledigt + nächster Termin), Dossier, research_index.
+  2a. Überleitungsschritte nie mischen: neue Information, eigene Korrektur, Methode und Kapitalmarkt je eigener Schritt
+     (auch beim Neubau, statt „Segment n“). Danach `scripts/wertkorrekturen.py`: zeigt neue Schritte mit maskierten Zahlen,
+     Klasse I/U/M/K VOR dem Blick auf die Beträge in wertkorrekturen_klassen.csv eintragen (Spec Modellzeugnis, Abschnitt 6).
   3a. Mindestkasse noch in bridge_nd (Altbewertung)? Nach bridge_mk umziehen (R-24), Überleitung bleibt bei 0.
   4. PFLICHT wachstum_check wie 7a Punkt 5 (Begründung oder Annahme ändern).
 

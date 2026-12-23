@@ -50,3 +50,14 @@ Je Kennzahl den Jahr-1-Wert der alten Version auf das Ist verschieben (Endwerte 
 | Datum | Änderung | Grund |
 |---|---|---|
 | 23.12.2026 | Erste Einordnung der Schritte vor dem ersten Lauf festgelegt, SHA-256 `aed5578a860c7f3a…` | Nachweis der blinden Einordnung |
+| 23.12.2026 | Nur Technik, **nach** dem ersten Blick: Blume-Schritt in die feste Methodenliste (Beta, wie in Abschnitt 6 definiert), Ausgangsversion über das gespeicherte Datum, Tausenderkomma, Kette nach Ausgangsdatum sortiert, P50 ≤ 0 ausgeschlossen. Klassen, Maß und Schwellen unverändert | Erster Lauf erfasste nur 2 statt 11 Firmen |
+
+## 8. Teil 4, erster Lauf (23.12.2026)
+11 Firmen mit neuer Information oder eigener Korrektur (14 mit nicht trennbaren) ⇒ **kein Urteil**, Schwelle 20.
+
+- b = −0,47, Intervall [−0,57; +0,01]. Von 9 Firmen mit spürbarer Korrektur ging der Wert bei 6 Richtung Kurs. Rangkorrelation Lücke/Korrektur −0,58.
+- **Nicht robust:** ohne Stellantis b = −0,02, ohne Broadcom oder ohne Marvell −0,19. Wenige große Korrekturen tragen das Bild.
+- Neue Information und eigene Korrekturen einzeln: b −0,02 und −0,03, also auch dort kein klarer Befund.
+- Alle Firmen liegen in einem Quartal, und die Updates häufen sich bei Titeln mit Nachrichten (Auswahl).
+
+Lesart: Verdacht, kein Befund. Nächster Lauf nach der Meldewelle Januar/Februar 2027.
