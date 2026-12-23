@@ -213,3 +213,39 @@ Gleicher Prozess, gleiche Kurse, gleiche Simulation, κ 0,01, 30 Orders in allen
 - Die internen 10-J.-Vermögenswerte P5/P50 fallen in V1 um 3 bis 4 % gegenüber V0 und steigen in V2 um 2 %. Sie sind keine Prognosegüte, nur die Folge der niedrigeren bzw. höheren geglaubten Rendite.
 - Folgerung: Die stückweise Schrumpfung würde das Depot nicht umbauen, sondern vor allem Titel mit kleinem oder leicht negativem Vorsprung härter behandeln. Der Nutzen hängt an der negativen Seite
   (k_unten 0,35 bis 1,08, je nach Abgangsbehandlung), also genau an der unsichersten Messung. Keine Umsetzung im Standardlauf. Entscheidung beim Nutzer.
+
+## 15. Prüfung der Labor-Messung: Dividenden, fehlende Werte, Abgänge (23.12.2026, nach A2, ungeplant)
+
+Anlass: Frage, ob das Labor Dividenden berücksichtigt. Messungen am bestehenden Datenstand (5-J.-Horizont, 6.689 Fälle), Skripte nur im Job-Verzeichnis, kein Code geändert, keine Entscheidungsregel berührt. Zahlen sind Befunde, keine Parameteränderung.
+
+**Ausschüttungen.** Die Aktionärsrendite im Labor enthält Dividenden und Rückkäufe minus Kapitalerhöhungen (`labor.ergebnisse`), Vergleich mit S&P 500 TR. Näherungen:
+- Keine Wiederanlage der Ausschüttungen. Gemessen an überlebenden Fällen: Median-Effekt +0,07 Punkte p. a. (P10/P90 −2,7/+2,2). Vernachlässigbar.
+- Kalenderjahre der Ausschüttung gegen Stichtag 30.06.: nicht gemessen.
+- Public Float statt Marktkapitalisierung, Insider- und Indexeffekte nicht bereinigt: nicht gemessen.
+
+**Fehlende Werte** (`fillna(0)` im Panel): Dividenden fehlen in 38 % der Fall-Jahre (alle Jahre fehlend bei 38,5 % der Fälle, bei Großwerten 22 %), Rückkäufe 26 %, Emissionen 72 %. In 9,9 % der Fälle fehlen alle drei Felder, davon 75 % Abgänge. Anteil über die Stichtagsjahre konstant (37–40 %), nach Vorsprungs-Quartil 6–15 %. Nichtzahler und Datenlücke sind aus den SEC-Daten nicht zu trennen; Stichprobe gegen eine zweite Quelle offen.
+Wirkung auf k und a (Auswahl nach Ergebnis, kein korrigierter Schätzwert): ohne Fälle mit allen drei Feldern fehlend k 0,188 / a −7,1 %; nur Fälle mit Dividendenwert k 0,179 / a −6,3 %; zusätzlich ohne Abgänge k 0,228 / a −5,0 %; nur Abgänge k −0,023 / a −15,2 %.
+
+**Abgänge** (1.470 Fälle, 22 %: Übernahme 927, unbekannt 352, Insolvenz 191; gleichmäßig über Jahr 0 bis 4 verteilt):
+- Fehler 1: 307 Übernahmen/Unbekannte mit Ende im Jahr 0 haben keinen späteren Float und zählen mit 0 % Rendite über 5 Jahre (≈ 0 % p. a. gegen etwa 10 % Index). Insolvenzen sind nicht betroffen.
+- Fehler 2: Bei Abgang in Jahr 1–4 wird die Rendite bis zum Abgang auf 5 Jahre verteilt, der Erlös nicht angelegt.
+- Übernahmeaufschlag fehlt im letzten Float (Variante „günstig“ 1,3 ist geschätzt).
+
+| Variante (alle Fälle, 5 J.) | a | k |
+|---|---|---|
+| vorsichtig (Standard) | −8,3 % | 0,136 |
+| unbekannt = 1,0 | −8,0 % | 0,133 |
+| unbekannt = 0 | −8,5 % | 0,131 |
+| günstig (Übernahme 1,3, unbekannt 1,0) | −6,6 % | 0,088 |
+| vorsichtig, Erlös bis Jahr 5 im Index angelegt | −5,7 % | 0,112 |
+| günstig, Erlös im Index angelegt | −4,2 % | 0,144 |
+
+**Folgerungen.**
+- k bleibt unverändert; über alle Varianten 0,09–0,14 (Gesamtintervall A: 0,03–0,23).
+- Der Achsenabschnitt ist abgangsabhängig: etwa die Hälfte der −8,3 % kommt aus der Abgangsbehandlung, belastbar sind −4 bis −6 %. Das Depot nutzt ihn nicht (`achse_vorsprung` 0), keine Wirkung.
+- Die Konkavität aus Abschnitt 12 hängt an derselben Behandlung (ohne Abgänge keine Konkavität) und steht unter diesem Vorbehalt; Abschnitt 14 (Probelauf) bleibt Entscheidungshilfe, nicht Empfehlung.
+
+**Offene Punkte (kein Code geändert, Entscheidung beim Nutzer):**
+1. Erlös bei Abgang bis Ende des Horizonts im Index anlegen statt auf 5 Jahre verteilen. Betrifft `labor_auswertung.faelle_mit_ergebnis` und die Live-k-Pipeline; Änderung nur über das Abweichungs-Log der Live-k-Spec, datiert und vor dem Blick auf Ergebnisse. Hier gemessen: k 0,136 → 0,112 (vorsichtig), a −8,3 → −5,7 %.
+2. Stichprobe Dividenden (30–50 Fälle) gegen yfinance, um Nichtzahler von Lücken zu trennen.
+3. Gründe der Abgänge „unbekannt“ (352) genauer klassifizieren (Going private, Fusion ohne Item 2.01, Delisting).
