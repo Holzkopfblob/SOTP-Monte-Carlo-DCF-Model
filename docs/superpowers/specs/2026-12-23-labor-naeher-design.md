@@ -437,3 +437,23 @@ Techniktest mit 80 Ziehungen; Startwert, Ziehungszahl und Regeln blieben danach 
 der Bootstrap mit 40 statt 100 Schritten streut je Ziehung bis 0,017, 2a kann deshalb um wenige Tausendstel falsch sein. Der Entscheid hängt daran nicht, weil 2b allein reicht.
 
 **Nächster Schritt:** Spur 2, S1 (Realisierungen je Quartal automatisch aus SEC-Daten, `realisierungen.csv`).
+
+## 22. Spur 2, S1: Realisierungen aus SEC-Daten (23.12.2026)
+
+`scripts/realisierungen_sec.py` rechnet Umsatz und Marge je Quartal (Konzern) aus companyfacts, vergleicht mit der jüngsten Bewertung vor der Meldung und schreibt
+`realisierungen_auto.csv` (Vorschläge, von der App nicht gelesen) und `realisierungen_definition.csv` (passt die SEC-Rechnung zur Bewertung?). `realisierungen.csv` bleibt unverändert.
+
+**Ausgangslage:** 90 US- bzw. SEC-Firmen, älteste Bewertung November 2026. Seither sind 7 Firmen-Quartale gemeldet, 6 davon waren schon von Hand erfasst; neu ist nur Paychex.
+Die Auswahl „25 am längsten bewertete Firmen“ entfällt deshalb, das Skript läuft über alle.
+
+**Definitionsprüfung** (LTM zum Bilanzstichtag; Umsatz auf 2 %, Marge auf 1,5 Punkte gegen den Jahr-1-Median): 13 passen, 23 nur beim Umsatz, 8 nur bei der Marge, 15 bei beidem nicht,
+31 ohne nutzbare Daten (IFRS-Melder, fehlende Tags oder Historie). Der Jahr-1-Median ist nur ein Ersatz für die LTM-Marge der Bewertung, die nirgends als Zahl gespeichert ist:
+Eine Abweichung kann also auch eine bewusst andere Jahr-1-Marge sein.
+
+**Gegenprobe an den Handwerten (Konzernmarge):** Micron 87,0 / 87,0, Marvell 30,3 / 30,3, NVIDIA 68,0 / 70,4, Salesforce 30,8 / 29,7, Oracle 53,5 / 56,0 (SEC / Hand).
+Broadcom ist von Hand nur je Segment erfasst. NVIDIA hat trotz 2,4 Punkten Abweichung den Status „passt“: Der Status ist ein Filter, kein Beleg. Übernahme nach `realisierungen.csv` nur nach Prüfung.
+
+**Grenzen:** keine Segmente (companyfacts kennt sie nicht; Weg wäre die XBRL-Instanz der Einreichung). Ein Quartal enthält Saison; die Notiz nennt den Abstand des Vorjahresquartals zur LTM-Marge.
+
+**Offen (Nutzerentscheid):** LTM-Marge der Bewertung als Zahl in den Metadaten speichern. Dann ließe sich der Definitionsabstand abziehen, und die Marge wäre auch bei Firmen
+mit eigener Definition automatisch vergleichbar.

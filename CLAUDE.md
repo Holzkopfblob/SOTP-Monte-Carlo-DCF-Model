@@ -13,6 +13,7 @@
 - `scripts\start_app.ps1` - Pult (uvicorn ohne Reload, Port 8501): nach Änderungen an Python-Dateien (`web/`, `application/`) neu starten; Templates laden ohne Neustart
 - `scripts/nach_analyse.py "<Datei>.json" --stand "…"` - nach jeder Bewertung; meldet derzeit immer „PROBLEME: daten_check“ (bekannt: ANT-Stichtag, `MAKRO` in termine.csv), neue Fehler darunter prüfen
 - `scripts/sec_fetch.py <CIK> <Ordner> [--hole ACC=name]` - SEC-Filings holen
+- `scripts/realisierungen_sec.py [--ticker …]` - nach Quartalsmeldungen: Ist-Umsatz/-Marge (Konzern) als Vorschlag in `realisierungen_auto.csv`; Status „passt“ ist nur ein Filter, vor Übernahme in `realisierungen.csv` gegen die Definition der Analyse prüfen
 - `scripts/labor_run.py` - setzt in `labor_bewertungen.parquet` fort; für Neuberechnung Datei vorher wegsichern
 - Screenshot des Pults ohne Chrome-Erweiterung: `msedge --headless=new --window-size=1400,1800 --blink-settings=preferredColorScheme=1 --screenshot=<Datei> <URL>` (0 = dunkel, Breite 500 = schmal; Bilder zeigen Depotdaten ⇒ nur ins Scratchpad)
 
