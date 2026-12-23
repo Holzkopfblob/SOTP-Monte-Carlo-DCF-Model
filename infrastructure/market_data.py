@@ -55,6 +55,7 @@ DE_LISTING = {"GOOGL": "ABEA.DE", "VZ": "BAC.DE", "CHKP": "CPW.F", "NVDA": "NVD.
               "CRM": "FOO.DE",  # geprüft 03.12.2026: Xetra 177,76 € vs. 192,37 $ / 1,09 (+0,7 %)
               # je Aktie (Verhältnis unten), geprüft 02.12.2026 gegen ADR/FX/Verhältnis (±1,5 %); BHP ohne deutsches Listing
               "SHEL": "R6C0.DE", "BP": "BPE5.DE",
+              "PAYX": "PCX.DE",  # geprüft 21.12.2026: Xetra 104,04 € vs. 109,81 $ / 1,073 (+1,7 %)
               "MU": "MTE.DE",  # geprüft 18.12.2026: Xetra 730,90 € vs. 801,79 $ / 1,076 (−1,9 %)
               # geprüft 18.12.2026: Median 10 Tage je Platz gegen US-Schluss/EURUSD < ±3 %; TSFA = ADR (Verhältnis 1).
               # LUMN wird dünn gehandelt (Einzeltage bis 12 % daneben).
