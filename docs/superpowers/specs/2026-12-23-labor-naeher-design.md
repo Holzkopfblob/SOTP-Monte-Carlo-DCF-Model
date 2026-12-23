@@ -319,3 +319,24 @@ Befund vor dem Plan (keine Entscheidungsregel berührt): Statistisch ist k im La
 **Zusätzliche Kriterien zu Abschnitt 16 (vorab):**
 - k(h) muss auf dem erweiterten Datensatz dasselbe Muster zeigen (k fällt mit h, k × h flach ab h = 2), sonst gilt H-Plateau als nicht bestätigt und k bleibt für 10 Jahre bei 0,14 ohne Horizontkorrektur.
 - Die Methodenprüfung (Labor v2) darf k um höchstens 0,05 gegenüber v1 verschieben; sonst gilt v1 nicht als Maß für die Handbewertung.
+
+## 18. Ergebnis Stufe D/H: erweiterte Stichtage und Horizont (23.12.2026)
+
+Daten: Stichtage 2021–2024 neu bewertet (4.112 Fälle, `labor_bewertungen_ext.parquet`, Hauptdatei und Live-k unberührt), Regel t + h ≤ 2025. Skript `scripts/labor_horizont.py`, Bericht `<SOTP_DATA>/labor_horizont_2026-12-23.md`, 1.000 Ziehungen nach Firma, Vorsprung 1.–99. Perzentil.
+
+| Horizont | k, alle Stichtage (Fälle) | k × h | k, gemeinsame Fälle 2014–2020 | k × h |
+|---|---|---|---|---|
+| 1 J. | 0,43 (10.912) | 0,43 | 0,57 | 0,57 |
+| 2 J. | 0,33 (9.880) | 0,66 | 0,48 | 0,96 |
+| 3 J. | 0,26 (8.825) | 0,78 | 0,30 | 0,90 |
+| 4 J. | 0,19 (7.786) | 0,77 | 0,18 | 0,72 |
+| 5 J. | 0,13 (6.800) | 0,67 | 0,13 | 0,67 |
+
+Intervalle von k × h ab h = 2 überlappen vollständig (z. B. 5 J.: 0,31–1,12 bzw. 0,32–1,03).
+
+**Prüfung der vorab festgelegten Kriterien (Abschnitt 17):** k fällt mit h (erfüllt, streng monoton in beiden Stichproben). k × h ist ab h = 2 flach: in der Stichprobe „alle Stichtage“ ja (0,66/0,78/0,77/0,67), in den gemeinsamen Fällen nur grob (0,96 → 0,67, leicht fallend). H-Plateau ist damit **teilweise bestätigt, nicht gesichert**. Gegen eine konstante jährliche Realisierung (k × h wüchse mit h) spricht, dass k × h von 3 auf 5 Jahre nicht steigt.
+Zusatzbeobachtung: Die Stichtage 2021–2024 haben bei kurzen Horizonten niedrigere k als 2014–2020 (h = 1: 0,57 → 0,43 über alle Stichtage), der Befund trägt also nicht nur auf der alten Stichprobe.
+
+**Folgerung für das Depot (Hypothese, keine Änderung):** Das Depot rechnet mit 10 Jahren Horizont und k = 0,14, das entspricht k × h = 1,4. Gemessen sind bis 5 Jahre 0,67–0,78. Gilt das Plateau weiter, wäre k bei 10 Jahren etwa 0,07–0,08. Über 5 Jahre hinaus ist nichts messbar; der Schritt bleibt Extrapolation.
+
+**Nächster Schritt (offen, Nutzerentscheid):** Vorschlag für einen datierten Eintrag im Abweichungs-Log der Live-k-Spec, vor dem Blick auf Depotergebnisse: Probelauf `rebalance` alt/neu im selben Prozess mit k_depot = k5 × 5 / h_depot (h_depot = 10), wie in Abschnitt 13. Danach L1–L5 und die Methodenprüfung aus Abschnitt 16.

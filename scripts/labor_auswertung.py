@@ -30,9 +30,13 @@ def index_pa(h: int = H, jahre=range(2014, 2021)) -> dict[int, float]:
     return {t: (at(t + h) / at(t)) ** (1 / h) - 1 for t in jahre}
 
 
-def faelle_mit_ergebnis(h: int = H) -> pd.DataFrame:
-    b = pd.read_parquet(data_dir() / "labor_bewertungen.parquet")
+def faelle_mit_ergebnis(h: int = H, dateien=("labor_bewertungen.parquet",), bis: int | None = None) -> pd.DataFrame:
+    """*dateien*: Bewertungsdateien (Standard nur die Hauptdatei); *bis*: letztes Jahr mit vollständigem Float, Fälle mit t + h > bis entfallen
+    (fehlender Float zählte sonst als Abgang)."""
+    b = pd.concat([pd.read_parquet(data_dir() / f) for f in dateien], ignore_index=True)
     b = b[b.get("fehler").isna()] if "fehler" in b else b
+    if bis is not None:
+        b = b[b.t + h <= bis]
     panel = pd.read_parquet(data_dir() / "panel.parquet")
     lab = build_lab_panel()
     o = pd.concat([ergebnisse(panel, lab, t, h) for t in sorted(b.t.unique())], ignore_index=True)
