@@ -1,6 +1,7 @@
 """Rückblick-Labor: alle Fälle bewerten (abbruchfest, setzt fort). Ergebnis: <SOTP_DATA>/labor_bewertungen.parquet.
 
-Aufruf:  python scripts/labor_run.py [--jahre 2014-2020] [--n-sim 2000] [--limit N]
+Aufruf:  python scripts/labor_run.py [--jahre 2014-2020] [--n-sim 2000] [--limit N] [--datei labor_bewertungen.parquet]
+--datei: andere Ausgabedatei (z. B. labor_bewertungen_ext.parquet für Stichtage ab 2021, deren 5-J.-Ergebnis noch nicht vollständig vorliegt)
 Wichtig: ungefiltertes Panel (load_panel filtert Firmen mit < 6 Jahren ⇒ Abgänge fielen raus = Überlebensverzerrung).
 """
 from __future__ import annotations
@@ -33,6 +34,7 @@ def main() -> None:
     ap.add_argument("--jahre", default="2014-2020")
     ap.add_argument("--n-sim", type=int, default=2000)
     ap.add_argument("--limit", type=int, default=0)
+    ap.add_argument("--datei", default="labor_bewertungen.parquet")
     a = ap.parse_args()
     y0, y1 = (int(x) for x in a.jahre.split("-"))
     panel = pd.read_parquet(data_dir() / "panel.parquet")
@@ -40,7 +42,7 @@ def main() -> None:
     panel = panel.assign(sic=panel.cik.map(fetch_sic(panel[panel.umsatz >= 5e8].cik.unique())))
     lab = build_lab_panel()
     rf = rf_am_stichtag()
-    out = data_dir() / "labor_bewertungen.parquet"
+    out = data_dir() / a.datei
     done = pd.read_parquet(out) if out.exists() else pd.DataFrame()
     if len(done):   # Fälle mit anderem Zins (z. B. 3 J. vor dem 04.12.2026) exakt umrechnen statt neu simulieren
         neu = auf_zins_umrechnen(done, rf)

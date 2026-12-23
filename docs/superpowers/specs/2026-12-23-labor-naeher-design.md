@@ -295,3 +295,27 @@ Schritte:
 2. L1 und S1 zuerst (beide klein und unabhängig).
 3. L2/L3 parallel, dann L4 (Hintergrundlauf), dann L5.
 4. Entscheid zu Abschnitt 16 nach L5 oder spätestens Ende Januar 2027.
+
+## 17. Erweiterung des Arbeitsplans: Übertragbarkeit statt Messfehler (23.12.2026, Nutzerentscheid „größer denken“)
+
+Befund vor dem Plan (keine Entscheidungsregel berührt): Statistisch ist k im Labor stabil. 5 J.: k je einzelnes Stichtagsjahr −0,01 bis +0,27, Leave-one-Stichtag-out 0,115–0,143, je Stichtag zentriert 0,137, Block-Bootstrap über Stichtage 0,09–0,16. Das Problem ist nicht die Genauigkeit, sondern die Übertragbarkeit auf das Depot.
+
+**Drei Übertragungslücken:** (1) Methode: ein Segment, fester WACC gegen Handregeln. (2) Universum und Zeit: US 2014–2020 gegen europalastiges Depot 2026. (3) Horizont: Labor 5 Jahre, Depot 10 Jahre.
+
+**Horizontbefund (Hypothese H-Plateau, vorab ausformuliert, bevor sie am erweiterten Datensatz geprüft wird).** Auf identischen Fällen: k = 0,61 / 0,53 / 0,33 / 0,18 / 0,14 für 1–5 Jahre, also k × Horizont = 0,61 / 1,06 / 0,98 / 0,73 / 0,68. Der Vorsprung wird möglicherweise einmalig über ein bis zwei Jahre nachbewertet und nicht jährlich kassiert. Gilt das, wäre k bei 10 Jahren etwa 0,07–0,10, nicht 0,14. Die Intervalle sind breit (k(5) 0,03–0,23, also k × 5 = 0,17–1,17): nicht gesichert.
+
+**Korrektur zu früheren Annahmen im Plan:**
+- Stichtage vor 2014 sind **nicht** machbar: Die Basisraten (H_BASIS = 3, Panel bis t−1, ab 2009) tragen 2013 nur einen Startjahrgang, 2012 keinen. Das Panel beginnt 2009.
+- Stichtag 2021 hat für 5 Jahre noch keinen Float 2026 (nur 409 Firmen, Rest meldet ab Frühjahr 2027). Fehlender Float würde als Abgang gezählt. Deshalb gilt für jeden Fall die Regel **t + h ≤ 2025** (letztes vollständiges Float-Jahr 2025: 5.261 Firmen).
+- Machbar: Stichtage 2021 (h ≤ 4), 2022 (h ≤ 3), 2023 (h ≤ 2), 2024 (h ≤ 1). Neue Bewertungen liegen in `labor_bewertungen_ext.parquet`, damit `labor_bewertungen.parquet`, Live-k und `labor_monat` unberührt bleiben (`labor_run.py --datei`).
+
+**Neue Reihenfolge:**
+1. **D (Datenausweitung):** Stichtage 2021–2024 bewerten (3 min je Stichtag), Ergebnisse mit der Regel t + h ≤ 2025, k je Horizont h = 1–4 auf allen Stichtagen, die den Horizont tragen.
+2. **H (Horizont):** Prüfung H-Plateau am erweiterten Datensatz (k × h gegen h, je Horizont mit Intervall). Ergebnis ist die Grundlage für einen möglichen Vorschlag k(h) im Depot; Änderung nur über das Abweichungs-Log.
+3. **L1–L5 wie Abschnitt 16**, danach **Methodenprüfung** (Labor v2 gegen Labor v1 gepaart).
+4. **E (Entscheidungstest):** Depot-Optimierer über die Labor-Stichtage mit k ∈ {0,05, 0,14, 0,30, 0,60}, tatsächliche Portfolio-Überrendite gegen Index. Schwach in der Statistik (7–11 Stichtage), zeigt aber die Wirkung auf das Ergebnis.
+5. **S (Spur 2 wie Abschnitt 16, ausgeweitet):** Realisierungen für alle US-Firmen automatisch aus SEC-Quartalen; Europa bleibt Handarbeit in `fakten.csv` (XBRL-Automatik erst ab etwa 2021).
+
+**Zusätzliche Kriterien zu Abschnitt 16 (vorab):**
+- k(h) muss auf dem erweiterten Datensatz dasselbe Muster zeigen (k fällt mit h, k × h flach ab h = 2), sonst gilt H-Plateau als nicht bestätigt und k bleibt für 10 Jahre bei 0,14 ohne Horizontkorrektur.
+- Die Methodenprüfung (Labor v2) darf k um höchstens 0,05 gegenüber v1 verschieben; sonst gilt v1 nicht als Maß für die Handbewertung.
