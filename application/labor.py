@@ -89,9 +89,9 @@ def light_config(fall: pd.Series, ob: pd.DataFrame, t: int, n_sim: int = 2000) -
                         corr={}, quellen={}, qv={}, szenarien=[], kd=(KD_SPREAD, KD_TAX * 100), n_sim=n_sim)
 
 
-def bewerte(fall: pd.Series, ob: pd.DataFrame, t: int, rf: float, n_sim: int = 2000) -> dict:
+def bewerte(fall: pd.Series, ob: pd.DataFrame, t: int, rf: float, n_sim: int = 2000, cfg: dict | None = None) -> dict:
     """Engine-Lauf und Kennzahlen eines Falls (Anteile, nicht %). *rf*: US-Treasury 10 J. am Stichtag."""
-    cfg = light_config(fall, ob, t, n_sim)
+    cfg = cfg or light_config(fall, ob, t, n_sim)          # Labor v2 gibt seine eigene Konfiguration mit
     res = MonteCarloEngine(build_simulation_config(cfg)).run()
     preis = fall.public_float / 1e6
     r = implied_irr(res, preis)
