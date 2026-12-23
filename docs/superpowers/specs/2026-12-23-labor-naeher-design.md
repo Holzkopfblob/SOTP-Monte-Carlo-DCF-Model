@@ -457,3 +457,20 @@ Broadcom ist von Hand nur je Segment erfasst. NVIDIA hat trotz 2,4 Punkten Abwei
 
 **Offen (Nutzerentscheid):** LTM-Marge der Bewertung als Zahl in den Metadaten speichern. Dann ließe sich der Definitionsabstand abziehen, und die Marge wäre auch bei Firmen
 mit eigener Definition automatisch vergleichbar.
+
+## 23. Basismarge als Feld (23.12.2026, Nutzerentscheid zu Abschnitt 22)
+
+`metadata.basis_marge` = gemessene Konzernmarge in der Definition der Analyse: `pct`, `quartale` (Zahl der belegten Quartale), `einmal_mio` (herausgerechnete Einmalposten),
+`ende` (Bilanzstichtag), `quelle`. Gesetzt über `evaluate(…, basis_marge={…})`, das ohne passendes Feld warnt. Es gilt nur an seinem Bilanzstichtag, weil `update_config` alte Metadaten übernimmt.
+
+Definitionsabstand = Basismarge − SEC-Marge desselben Zeitraums − Einmalposten / Umsatz. `realisierungen_sec.py` rechnet ihn in die Marge neuer Quartale ein, wenn er höchstens
+5 Punkte beträgt (Grenze vor dem ersten Lauf festgelegt); darüber gilt er als ungeklärt ⇒ von Hand.
+
+**Nachtrag** in den jüngsten Bewertungen der 23 Firmen, bei denen nur der Umsatz passte (nur dieses Feld, Rest geprüft unverändert; Skript und Sicherung `Documents/KALIBRIERUNG-2026-12/basis_marge/`):
+18 passen jetzt, damit 31 statt 13 von 90. Bei Colgate, Coca-Cola, Meta und Sandisk ist der Abstand 0,0, die Einmalposten erklären dort den ganzen Unterschied.
+Nicht: Broadcom (8,2, Aktienvergütung steht in `bridge_cc`), Johnson & Johnson (6,1), McDonald's (5,2), Pfizer (10,9), Kraft Heinz (30,4, Goodwill-Abschreibung nicht beziffert).
+Nur neun Monate belegt: Bristol, DuPont, 3M, Pfizer; AbbVie nur Q3. Geschätzte Anteile: Colgate (Restrukturierung 250), Qualcomm (Einmalposten 632).
+
+**Gegenprobe Oracle:** SEC 53,5 + Abstand 2,1 (aus der Folgebewertung) = 55,6 gegen 56,0 von Hand. Ein Fall, kein Beleg für die übrigen.
+
+**Grenzen:** Der Abstand wird als konstant angenommen. Einmalposten im neuen Quartal selbst stecken weiter im SEC-Wert. Ältere Versionen haben das Feld nicht und liefern rohe Werte (gekennzeichnet).

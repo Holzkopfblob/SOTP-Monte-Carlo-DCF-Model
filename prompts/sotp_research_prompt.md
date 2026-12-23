@@ -267,6 +267,10 @@ TEIL 7 · ABSCHLUSS (ohne Rückfrage)
 ══════════════════════════════════════════════════════════════════════════════
 
 7a ERSTANALYSE
+  0. PFLICHT (7a, 7b, 7c): `evaluate(…, basis_marge={…})` mit der GEMESSENEN Konzernmarge in der Definition der Analyse
+     (EBITDA/Umsatz, kein Jahr-1-Wert). quartale = Zahl der belegten Quartale (9M ⇒ 3); einmal = herausgerechnete
+     Einmalposten in Mio. (+ = Aufwand entfernt), laufend herausgerechnete Posten (Amortisation, SBC) gehören NICHT hinein.
+     Beim Update neu setzen: Das Feld gilt nur für seinen Bilanzstichtag, evaluate warnt sonst.
   1. save(cfg, out, "<Firma>_<JJJJ-MM-TT>_<stand>.json") ins Bewertungsarchiv (Flag --vault), ui_check.
   2. Register: im Bewertungsordner `python -X utf8 annahmen_register.py "<json>" --stand "<Stand>"`; c, RONIC und d
      (cpr/ronic/dcx) mit Herleitung ins Annahmen-Register, Check 13 im Bericht nennen.
@@ -286,7 +290,7 @@ TEIL 7 · ABSCHLUSS (ohne Rückfrage)
   6. Analyseordner in ~/Documents committen.
 
 7b QUARTALS-UPDATE (gleiche Firma)
-  1. VOR der Neubewertung Ist-Werte gegen die alte Version: realisierungen.csv (Wachstum/Marge J1, nur
+  1. VOR der Neubewertung (US-Firmen: Vorschlag aus `scripts/realisierungen_sec.py --ticker <T>`) Ist-Werte gegen die alte Version: realisierungen.csv (Wachstum/Marge J1, nur
      in der Definition der Analyse, nie 0 für „fehlt“), fakten.csv.
   1a. Firma beim Update auf die neuen Kürzel umstellen: Startwerte aus domain/reinvestment.translate_legacy
      (Flags nennen: c_1 gekappt/Rest in d), dann gegen Historie (R-05) und Check 13 prüfen, RONIC/d begründen.
@@ -332,7 +336,8 @@ WEG A – Skript (Gerüst; Vorlagen: RTX-, GE-, LMT-SOTP-2026-11 für SEC, HEI-/
   QV = {"Q1": "Vollzitat, Fundstelle/Datei [primär geprüft]", …}
   cfg = build_config(company=, ccy=, kurs=, stichtag=, stand=, basis=, bilanz=, segments=, bridge=,
                      corr={(i, j): ρ}, quellen=Q, qv=QV, szenarien=standard_szenarien(n, cpr=True), sektor=, kd=(SPREAD, TXD))
-  cfg = evaluate(cfg, KURS, rdcf=[("WACC alle Segmente + Holding", None, -4, 10),
+  cfg = evaluate(cfg, KURS, ist_fcff=…, basis_marge={"pct": Σ(OP + D&A) / ΣREV · 100, "quartale": 4, "einmal": 0, "quelle": "… [Qn]"},
+                 rdcf=[("WACC alle Segmente + Holding", None, -4, 10),
                                   ("Endmargen", ["s*_em_term"], -15, 25)])
   Flags: --vault (Archiv), --ui (ui_check), --aufnahme (Teil 7a.3).
 

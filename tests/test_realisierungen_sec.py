@@ -3,7 +3,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from scripts.realisierungen_sec import kennzahlen, marge, quartal, summe, wachstum
+from scripts.realisierungen_sec import abstand, kennzahlen, marge, quartal, summe, wachstum
 
 
 def _facts(luecke=False):
@@ -53,3 +53,21 @@ def test_ersatz_summiert_nur_wo_haupttag_fehlt():
     assert quartal(kennzahlen(f)["da"], pd.Timestamp("2026-06-30")) == pytest.approx(16.5)
     g["DepreciationDepletionAndAmortization"] = {"units": {"USD": da}}
     assert quartal(kennzahlen(f)["da"], pd.Timestamp("2026-06-30")) == pytest.approx(11)
+
+
+def test_abstand_ohne_einmalposten():
+    k = kennzahlen(_facts())                         # SEC-Marge 30 %, LTM-Umsatz 2025 = 400 USD
+    b = {"pct": 36.0, "quartale": 4, "einmal_mio": 16e-6, "ende": "2025-12-31"}     # 16 USD Einmalposten = 4 Punkte
+    assert abstand(k, b) == pytest.approx(2.0)
+    assert np.isnan(abstand(k, None))
+
+
+def test_basis_marge_gilt_nur_am_eigenen_bilanzstichtag():
+    from application.research_kit import basis_marge_von, setze_basis_marge
+    cfg = {"metadata": {"bilanzstichtag": "2026-09-30"}}
+    setze_basis_marge(cfg, 30.123, "10-Q [Q1]", quartale=3)
+    assert basis_marge_von(cfg)["pct"] == 30.12 and basis_marge_von(cfg)["quartale"] == 3
+    cfg["metadata"]["bilanzstichtag"] = "2026-12-31"                                 # Update ohne neues Feld
+    assert basis_marge_von(cfg) is None
+    with pytest.raises(ValueError):
+        setze_basis_marge(cfg, 30.0, "")

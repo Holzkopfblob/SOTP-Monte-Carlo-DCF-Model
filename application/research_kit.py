@@ -241,12 +241,34 @@ def plan_check(old: dict, base_old: list[float], base_new: list[float], quarters
 
 # ── Rechnen, prüfen, speichern ──────────────────────────────────────────────────────────────────────────
 
+def setze_basis_marge(cfg: dict, pct: float, quelle: str, quartale: int = 4, einmal: float = 0.0) -> None:
+    """Gemessene Konzernmarge (EBITDA in % vom Umsatz, Definition der Analyse, KEINE Jahr-1-Annahme) über die letzten
+    *quartale* bis zum Bilanzstichtag. *einmal*: darin herausgerechnete Einmalposten in Mio. (+ = Aufwand entfernt).
+    ``scripts/realisierungen_sec.py`` leitet daraus den Definitionsabstand zur SEC-Marge ab."""
+    if not quelle or quartale not in (1, 2, 3, 4):
+        raise ValueError("basis_marge braucht eine Quelle und 1–4 Quartale")
+    cfg["metadata"]["basis_marge"] = {"pct": round(float(pct), 2), "quartale": quartale, "einmal_mio": float(einmal),
+                                      "ende": str(cfg["metadata"]["bilanzstichtag"])[:10], "quelle": quelle}
+
+
+def basis_marge_von(cfg: dict) -> dict | None:
+    """Feld nur, wenn es zum Bilanzstichtag gehört: update_config übernimmt die Metadaten der alten Version."""
+    m = cfg.get("metadata") or {}
+    b = m.get("basis_marge")
+    return b if b and b["ende"] == str(m.get("bilanzstichtag"))[:10] else None
+
+
 def evaluate(cfg: dict, kurs: float, *, old: dict | None = None, rdcf: list[tuple] | None = None,
-             ist_fcff: float | None = None, verbose: bool = True) -> dict:
+             ist_fcff: float | None = None, basis_marge: dict | None = None, verbose: bool = True) -> dict:
     """Import-Check wie die App, Engine-Lauf, Checks, Szenarien, Reverse DCF und (mit *old*) Überleitung.
     *rdcf*: [(Name, Muster | None für alle WACC, lo, hi)]; Standard WACC −6…+20 pp. Schreibt ``ergebnis``.
-    *ist_fcff*: Ist-FCFF Jahr 1 (Mio.) für C11, landet wie in der App in ``metadata.ist_fcff_jahr1``."""
+    *ist_fcff*: Ist-FCFF Jahr 1 (Mio.) für C11, landet wie in der App in ``metadata.ist_fcff_jahr1``.
+    *basis_marge*: gemessene EBITDA-Marge des Konzerns in der Definition der Analyse, siehe ``setze_basis_marge``."""
     out = print if verbose else (lambda *a, **k: None)
+    if basis_marge:
+        setze_basis_marge(cfg, **basis_marge)
+    elif not basis_marge_von(cfg):
+        out("  ⚠ basis_marge fehlt oder gehört zu einem anderen Bilanzstichtag: Ist-Margen später nicht automatisch vergleichbar")
     if ist_fcff:
         cfg["metadata"]["ist_fcff_jahr1"] = float(ist_fcff)
     parse_config_text(f"```json\n{json.dumps(cfg, ensure_ascii=False)}\n```")

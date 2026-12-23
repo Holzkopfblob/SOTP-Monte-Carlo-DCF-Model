@@ -19,7 +19,7 @@
 
 ## Bewerten
 - Vor jeder Erst- oder Neubewertung `prompts/sotp_research_prompt.md` lesen und Teil 7 (7a neu, 7b Quartals-Update, 7c Neubau) Punkt für Punkt abarbeiten; bei bewerteten Firmen zuerst die 7c-Anlässe prüfen; Ausgelassenes nennen
-- `evaluate(..., ist_fcff=…)` immer mitgeben, sonst läuft Check 11 still nicht
+- `evaluate(..., ist_fcff=…)` immer mitgeben, sonst läuft Check 11 still nicht; `basis_marge={pct, quartale, einmal, quelle}` ebenso, sonst sind Ist-Margen später nicht automatisch vergleichbar
 - Als „Annahme“/≈ markierte Zahlen mit großem Hebel gegen mehrere Jahre Historie halten
 - Beim Berichten Einzelbewertung und Depotlauf trennen: Order und Ziel folgen dem Journal-P50 (Faktor-Szenarien), das abweichen kann
 

@@ -22,7 +22,7 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from application.research_kit import parallel  # noqa: E402
+from application.research_kit import basis_marge_von, parallel  # noqa: E402
 from infrastructure import paths  # noqa: E402
 from infrastructure.sec_xbrl import _get_json  # noqa: E402
 
@@ -40,6 +40,7 @@ ERSATZ = {"da": (["Depreciation", "OtherDepreciationAndAmortization"], ["Amortiz
                  ["InterestExpense", "InterestExpenseNonoperating", "InterestAndDebtExpense"])}
 QTAGE = (80, 118)                        # Quartalslänge; PepsiCo hat 12- und 16-Wochen-Quartale
 TOL_UMSATZ, TOL_MARGE = 0.02, 1.5        # Basisumsatz auf 2 %, LTM-Marge auf 1,5 Punkte gegen Jahr-1-Median der Bewertung
+ABSTAND_MAX = 5.0                        # größerer Rest-Abstand ist eher Einmaleffekt als Definition ⇒ von Hand
 TAKT, SPERRE = 0.15, threading.Lock()
 
 
@@ -92,6 +93,15 @@ def marge(k: dict, ende: pd.Timestamp, n: int) -> float:
     return 100 * (summe(k["oi"], ende, k["enden"], n) + summe(k["da"], ende, k["enden"], n)) / summe(k["umsatz"], ende, k["enden"], n)
 
 
+def abstand(k: dict, b: dict | None) -> float:
+    """Definitionsabstand in Punkten: Basismarge der Analyse − SEC-Marge über denselben Zeitraum, ohne die von der Analyse
+    herausgerechneten Einmalposten (die wiederholen sich nicht). NaN ohne Feld."""
+    if not b:
+        return np.nan
+    e = pd.Timestamp(b["ende"])
+    return b["pct"] - marge(k, e, b["quartale"]) - 100 * b["einmal_mio"] * 1e6 / summe(k["umsatz"], e, k["enden"], b["quartale"])
+
+
 def wachstum(k: dict, ende: pd.Timestamp, n: int) -> float:
     """Umsatz der *n* Quartale bis *ende* gegen dieselben Quartale des Vorjahrs, in %."""
     vj = [e for e in k["enden"] if 350 <= (ende - e).days <= 378]
@@ -108,7 +118,7 @@ def bewertungen() -> pd.DataFrame:
         m, t = c.get("metadata") or {}, ticker.get((c.get("metadata") or {}).get("company"))
         if str(cik.get(t, "")).isdigit() and m.get("bilanzstichtag") and m.get("stichtag"):
             zeilen.append({"ticker": t, "cik": int(cik[t]), "firma": m["company"], "stichtag": m["stichtag"], "bilanz": str(m["bilanzstichtag"])[:10],
-                           "waehrung": m.get("report_currency"), "datei": f.name,
+                           "waehrung": m.get("report_currency"), "datei": f.name, "basis_marge": basis_marge_von(c),
                            "basis_mio": sum(s[f"seg_{i}_basrev"] for i, s in enumerate(c["ui_state"]["segments"]))})
     return pd.DataFrame(zeilen).sort_values(["ticker", "stichtag"])
 
@@ -161,10 +171,11 @@ def main() -> None:
         r, k = g.iloc[-1], kz[g.cik.iloc[0]]
         ende = pd.Timestamp(r.bilanz)
         u, m, p = summe(k["umsatz"], ende, k["enden"]) / 1e6, marge(k, ende, 4), mod.get(r.datei, {}).get("marge_p50", np.nan)
-        ok_u, ok_m = abs(r.basis_mio / u - 1) <= TOL_UMSATZ, abs(m - p) <= TOL_MARGE
+        ab = abstand(k, r.basis_marge)             # mit Feld zählt der Abstand, sonst ersatzweise der Jahr-1-Median
+        ok_u, ok_m = abs(r.basis_mio / u - 1) <= TOL_UMSATZ, abs(ab) <= ABSTAND_MAX if np.isfinite(ab) else abs(m - p) <= TOL_MARGE
         fehlt = [n for n in TAGS if not np.isfinite(summe(k[n], ende, k["enden"]))]
         dfn.append({"ticker": t, "datei": r.datei, "bilanz": r.bilanz, "umsatz_modell": r.basis_mio, "umsatz_sec": round(u, 0), "marge_p50_modell": round(p, 1),
-                    "marge_sec_ltm": round(m, 1), "status": "daten_fehlen: " + ",".join(fehlt) if fehlt else
+                    "marge_sec_ltm": round(m, 1), "abstand": round(ab, 1), "status": "daten_fehlen: " + ",".join(fehlt) if fehlt else
                     "passt" if ok_u and ok_m else "+".join(n for n, ok in (("umsatz", ok_u), ("marge", ok_m)) if not ok) + " weicht ab"})
     dfn = pd.DataFrame(dfn)
     dfn.to_csv(paths.bewertungen() / "realisierungen_definition.csv", sep=";", index=False)
@@ -178,13 +189,16 @@ def main() -> None:
             continue
         ltm, vj = marge(k, pd.Timestamp(r.bilanz), 4), [x for x in k["enden"] if 350 <= (e - x).days <= 378]
         saison = marge(k, vj[0], 1) - ltm if vj and n == 1 else np.nan
-        werte = [("marge", marge(k, e, n))] + ([("wachstum", wachstum(k, e, n))] if n >= 3 else [])
+        ab = abstand(k, r.basis_marge)
+        ab = ab if abs(ab) <= ABSTAND_MAX else 0.0                    # auch ohne Feld (NaN): roher SEC-Wert
+        werte = [("marge", marge(k, e, n) + ab)] + ([("wachstum", wachstum(k, e, n))] if n >= 3 else [])
         for feld, w in werte:
             if np.isfinite(w):
                 zeilen.append({"firma": r.firma, "datei": r.datei, "ebene": "konzern", "segment": "", "feld": feld, "ist_pct": round(w, 1),
                                "zeitraum": f"{n} Quartal(e) von Jahr 1 bis {e.date()}", "quelle": f"SEC companyfacts, {acc} ({filed}): (OperatingIncomeLoss + D&A) / Umsatz",
-                               "pruefstatus": "automatisch, " + status[r.ticker], "erfasst_am": str(date.today()),
+                               "pruefstatus": "automatisch, " + status[r.ticker] + ("" if r.basis_marge or feld != "marge" else " (roher SEC-Wert, Version ohne basis_marge)"), "erfasst_am": str(date.today()),
                                "notiz": f"Jahr-1-Median {mod[r.datei][feld + '_p50']:.1f}; LTM vor Bewertung {ltm:.1f}"
+                                        + (f"; Definitionsabstand {ab:+.1f} eingerechnet" if ab and feld == "marge" else "")
                                         + (f"; Vorjahresquartal {saison:+.1f} Punkte gegen LTM (Saison)" if np.isfinite(saison) else ""), "ticker": r.ticker})
     auto = pd.DataFrame(zeilen)
     auto.to_csv(paths.bewertungen() / "realisierungen_auto.csv", sep=";", index=False)
