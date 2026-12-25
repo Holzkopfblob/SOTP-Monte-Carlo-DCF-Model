@@ -31,9 +31,25 @@ def interval_chart(ev: pd.DataFrame) -> go.Figure:
                     textfont=dict(color=MUTED, size=11),
                     customdata=d["pit"], hovertemplate="%{y}<br>Ist %{x:.1f} % · Rang %{customdata:.2f}<extra></extra>")
     fig.update_layout(legend=dict(orientation="h", y=1.08, x=0, title=None), bargap=0.45)
-    fig.update_xaxes(title="Umsatzwachstum Jahr 1 (%)", ticksuffix=" %")
+    fig.update_xaxes(title="Jahr 1 (%)", ticksuffix=" %")
     fig.update_yaxes(categoryorder="array", categoryarray=labels, title=None)
     return _layout(fig, max(320, 34 * len(labels) + 90))
+
+
+def sammel_chart(belegt: int, kommend: dict[str, list[str]], today: str, schwelle: int) -> go.Figure:
+    """Firmen mit Ist-Marge heute und, wenn jede Meldung erfasst wird, an den kommenden Terminen; gestrichelt die Schwelle."""
+    tage = [today, *kommend]
+    summe = belegt + np.cumsum([0, *(len(t) for t in kommend.values())])
+    text = ["heute", *(", ".join(t[:8]) + (f" und {len(t) - 8} weitere" if len(t) > 8 else "") for t in kommend.values())]
+    fig = go.Figure(go.Scatter(x=tage, y=summe, mode="lines", line=dict(color=MODEL, width=2, shape="hv"), customdata=text,
+                               hovertemplate="%{x|%d.%m.%Y}<br>%{y} Firmen<br>%{customdata}<extra></extra>", showlegend=False))
+    fig.add_hline(y=schwelle, line=dict(color=MUTED, width=1, dash="dash"))
+    fig.add_annotation(x=1, xref="paper", y=schwelle, text=f"Urteil möglich ab {schwelle}", showarrow=False, xanchor="right",
+                       yanchor="bottom", font=dict(color=MUTED, size=11))
+    fig.update_xaxes(type="date", tickformat="%d.%m.%y")
+    fig.update_yaxes(title="Firmen mit Ist-Marge", rangemode="tozero")
+    fig.update_layout(hovermode="x")
+    return _layout(fig, 300)
 
 
 def pit_histogram(pits: list[float]) -> go.Figure:

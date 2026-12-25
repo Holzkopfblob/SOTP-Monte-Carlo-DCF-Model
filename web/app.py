@@ -27,9 +27,11 @@ from application.holdings_service import CASH
 from application.portfolio_service import (
     find_valuations, journal_auswertung, journal_path, journal_titel, kurse_eur_tr, load_depot, load_journal,
 )
-from application.calibration_service import convergence, evaluate, load_realisierungen, missing_actuals
+from application.calibration_service import (
+    URTEIL_AB, convergence, evaluate, load_realisierungen, missing_actuals, sammelstand,
+)
 from domain.calibration import summarize
-from presentation.charts.calibration import interval_chart, pit_histogram
+from presentation.charts.calibration import interval_chart, pit_histogram, sammel_chart
 from domain.base_rates import SEKTOREN
 from domain.ledger import TYPEN
 from infrastructure import paths
@@ -394,8 +396,11 @@ def treffsicherheit(request: Request):
         fehlt = missing_actuals(pd.read_csv(termine, sep=";", dtype=str, keep_default_na=False),
                                 load_realisierungen(_ordner() / "realisierungen.csv"), depot.get("positionen", []),
                                 date.today().isoformat())
+    heute = date.today().isoformat()
+    s = sammelstand(_ordner(), heute)
     return templates.TemplateResponse(request, "treffsicherheit.html", {
-        "seite": "treffsicherheit", "fehlt": fehlt.to_dict("records"), "live_k": _live_k()})
+        "seite": "treffsicherheit", "fehlt": fehlt.to_dict("records"), "live_k": _live_k(), "sammel": s, "schwelle": URTEIL_AB,
+        "sammel_fig": sammel_chart(s["belegt"], s["kommend"], heute, URTEIL_AB).to_json() if s and s["kommend"] else None})
 
 
 def _live_k() -> dict | None:

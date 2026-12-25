@@ -1,4 +1,4 @@
-"""Einfrieren: Prüfsummen erkennen Änderungen, vorhandene Stände bleiben, nächster Termin stimmt."""
+"""Einfrieren: Prüfsummen erkennen Änderungen, nur Neues wird eingefroren, vorhandene Stände bleiben."""
 import json
 from datetime import date
 
@@ -30,7 +30,29 @@ def test_einfrieren_und_pruefen(ordner, capsys):
     z = pd.read_csv(ziel, sep=";").iloc[0]
     assert (z.p5, z.p50, z.p95, z.naechster_termin) == (5, 50, 95, "2027-02-03")
     assert "Ohne: keine Bewertung" in capsys.readouterr().out and pe.pruefen(ordner) == []
-    with pytest.raises(SystemExit):
-        pe.einfrieren(date(2026, 12, 25))
+    assert pe.einfrieren(date(2026, 12, 25)) is None                       # nichts geändert ⇒ kein neuer Stand
+    assert pe.einfrieren(date(2026, 12, 25), alle=True).name == "2026-12-25_02.csv"
     ziel.write_text(ziel.read_text(encoding="utf-8").replace("50.0", "51.0"), encoding="utf-8")
     assert pe.pruefen(ordner) == ["2026-12-25.csv"]
+
+
+def test_nur_geaenderte_bewertung_und_notiz(ordner, monkeypatch, tmp_path):
+    bew = tmp_path / "Vault" / "05_PRIVAT" / "Finanzen" / "bew"
+    bew.parent.mkdir(parents=True), ordner.parent.rename(bew)
+    monkeypatch.setenv("SOTP_BEWERTUNGEN", str(bew))
+    notiz = tmp_path / "Vault" / "06_INVEST" / "SOTP-Modell" / "Prognoseregister.md"
+    notiz.parent.mkdir(parents=True)
+    notiz.write_text("vor\n<!-- pruefsummen:start -->\n<!-- pruefsummen:end -->\nnach\n", encoding="utf-8")
+    pe.einfrieren(date(2026, 12, 25))
+    a = bew / "A.json"
+    a.write_text(a.read_text(encoding="utf-8").replace("2026-12-01", "2026-12-02"), encoding="utf-8")
+    neu = pe.einfrieren(date(2026, 12, 26))
+    t = notiz.read_text(encoding="utf-8")
+    assert neu.name == "2026-12-26.csv" and pe.sha(neu) in t and "2026-12-25.zip" in t and t.endswith("nach\n")
+
+
+def test_rechenfehler_wird_gemeldet(ordner, monkeypatch):
+    monkeypatch.setattr(pe, "parallel", lambda fn, items: ((i, ValueError("kaputt")) for i in items))
+    with pytest.raises(SystemExit, match="kaputt"):
+        pe.einfrieren(date(2026, 12, 25))
+    assert not list(ordner.glob("*.csv"))

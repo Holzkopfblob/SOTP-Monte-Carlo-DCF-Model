@@ -15,6 +15,25 @@ def test_seite_steht_sofort(vault):
     assert 'hx-get="/treffsicherheit/kalibrierung"' in html and 'hx-get="/treffsicherheit/kurse"' in html
 
 
+def test_sammelstand_zaehlt_firmen_einmal_und_ohne_altes_modell(tmp_path):
+    import json
+    from application.calibration_service import sammelstand
+    from presentation.charts.calibration import sammel_chart
+    assert sammelstand(tmp_path, "2027-01-10") is None
+    (tmp_path / "prognosen").mkdir()
+    kopf = "eingefroren;ticker;firma;naechster_termin\n"
+    (tmp_path / "prognosen" / "2026-12-25.csv").write_text(kopf + "2026-12-25;A;A AG;2027-01-05\n2026-12-25;B;B AG;2027-02-01\n"
+                                                           "2026-12-25;C;C AG;2027-01-08\n", encoding="utf-8")
+    (tmp_path / "prognosen" / "2026-12-25_02.csv").write_text(kopf + "2026-12-25;A;A AG;2027-04-05\n", encoding="utf-8")
+    for n, f, d in (("a", "A AG", "2026-12-01"), ("b", "B AG", "2026-02-21")):
+        (tmp_path / f"{n}.json").write_text(json.dumps({"metadata": {"company": f, "stichtag": d}}), encoding="utf-8")
+    (tmp_path / "realisierungen.csv").write_text("firma;datei;ebene;feld;ist_pct\nA;a.json;konzern;marge;1\nA;a.json;konzern;marge;2\n"
+                                                 "B;b.json;konzern;marge;3\n", encoding="utf-8")
+    s = sammelstand(tmp_path, "2027-01-10")
+    assert (s["firmen"], s["belegt"], s["faellig"], s["kommend"], s["urteil_ab"]) == (3, 1, ["C"], {"2027-02-01": ["B"]}, "")
+    assert list(sammel_chart(1, s["kommend"], "2027-01-10", 20).data[0].y) == [1, 2]
+
+
 def test_ohne_realisierungen(vault):
     assert "Noch keine realisierten Werte" in TestClient(app).get("/treffsicherheit/kalibrierung").text
 

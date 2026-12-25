@@ -195,6 +195,11 @@ def _write_back(old: dict, state: dict) -> dict:
 def update_config(old: dict, steps: list[tuple[str, list]], *, stichtag: str, kurs: float, stand: str,
                   metadata: dict | None = None, quellen: dict | None = None, qv: dict | None = None) -> dict:
     """Neue Version = alte + benannte Schritte (Ops). Die Schritte landen als ``ueberleitung`` (mit ``von``) im JSON."""
+    falsch = {"bilanz", "basis"} & set(metadata or {})      # MRVL/CRM 12/2026: alter Bilanzstichtag galt still weiter
+    if falsch:
+        raise ValueError(f"metadata: {sorted(falsch)} unbekannt, gemeint sind bilanzstichtag und basis_periode")
+    if stichtag < str(old["metadata"]["stichtag"])[:10]:   # sonst gilt die alte Version weiter als jüngste
+        raise ValueError(f"Stichtag {stichtag} liegt vor dem der Ausgangsversion ({old['metadata']['stichtag']})")
     st = state_of(old)
     for _, ops in steps:
         st, _ = apply_ops(st, ops)

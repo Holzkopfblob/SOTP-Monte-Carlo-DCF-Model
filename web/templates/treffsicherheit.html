@@ -26,6 +26,21 @@
 </table></div>
 <p class="leise">Lauf {{ live_k.datum|tm }} · Code {{ live_k.commit }} · ρ {{ z(live_k.rho) }}. Ins Depot geht k erst bei einer Änderung über 0,02 (Spec 2026-12-14).</p>
 {% else %}<p class="leise">Bisher noch kein Live-k-Lauf; er startet mit dem Labor am 3. des Monats.</p>{% endif %}
+{% if sammel %}
+<h2>Datensammlung</h2>
+<div class="raster">
+  <div class="karte kennzahl"><span>Prognosen eingefroren</span><b>{{ sammel.firmen }}</b><small>zuletzt {{ sammel.zuletzt|tm }}</small></div>
+  <div class="karte kennzahl"><span>Firmen mit Ist-Marge</span><b>{{ sammel.belegt }}</b><small>Urteil ab {{ schwelle }}</small></div>
+  {% if sammel.urteil_ab %}<div class="karte kennzahl"><span>Urteil frühestens</span><b>{{ sammel.urteil_ab|tm }}</b><small>wenn jede Meldung erfasst wird</small></div>{% endif %}
+</div>
+{% if sammel_fig %}<div class="karte fig" style="margin-top:16px" data-fig="{{ sammel_fig }}"></div>
+<details><summary>Termine als Tabelle</summary><div class="karte tabelle"><table>
+  <tr><th>Termin</th><th>Firmen</th></tr>
+  {% for d, t in sammel.kommend.items() %}<tr><td data-sort="{{ d }}">{{ d|tm }}</td><td>{{ t|join(", ") }}</td></tr>{% endfor %}
+</table></div></details>{% endif %}
+<p class="leise">Eingefroren wird automatisch nach jeder Bewertung und im Monatslauf.{% if sammel.faellig %} Termin erreicht, Ist-Marge fehlt: {{ sammel.faellig|join(", ") }}.{% endif %}
+  Der Prognose-Kanal von k bleibt gesperrt, bis der Test mit dem Labor-Jahrgang 2021 besteht (ab April 2027).</p>
+{% endif %}
 <div id="kalibrierung" hx-get="/treffsicherheit/kalibrierung" hx-trigger="load" hx-swap="innerHTML">
   <p class="laedt">Bewertungen werden neu simuliert …</p>
 </div>

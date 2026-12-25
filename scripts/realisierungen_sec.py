@@ -120,7 +120,7 @@ def bewertungen() -> pd.DataFrame:
             zeilen.append({"ticker": t, "cik": int(cik[t]), "firma": m["company"], "stichtag": m["stichtag"], "bilanz": str(m["bilanzstichtag"])[:10],
                            "waehrung": m.get("report_currency"), "datei": f.name, "basis_marge": basis_marge_von(c),
                            "basis_mio": sum(s[f"seg_{i}_basrev"] for i, s in enumerate(c["ui_state"]["segments"]))})
-    return pd.DataFrame(zeilen).sort_values(["ticker", "stichtag"])
+    return pd.DataFrame(zeilen).sort_values(["ticker", "stichtag", "bilanz"])   # gleicher Tag: neuere Bilanz gilt (MRVL 02.12.)
 
 
 def modell(datei: str) -> dict:

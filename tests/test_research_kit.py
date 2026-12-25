@@ -56,6 +56,12 @@ def test_update_config_schreibt_ueberleitung_und_metadaten():
     assert old["ui_state"]["segments"][0]["seg_0_basrev"] == 1000.0           # alte Version unverändert
 
 
+@pytest.mark.parametrize("stichtag, metadata", [("2026-10-31", {}), ("2026-11-18", {"bilanz": "2026-09-30"})])
+def test_update_config_lehnt_falsche_metadaten_ab(stichtag, metadata):
+    with pytest.raises(ValueError):
+        update_config(_cfg(), [], stichtag=stichtag, kurs=11.0, stand="x", metadata=metadata)
+
+
 def test_evaluate_reicht_ist_fcff_an_c11(capsys):
     from application.research_kit import evaluate
     cfg = evaluate(_cfg(), 10.0, ist_fcff=1.0, rdcf=[("WACC", None, -2.0, 2.0)])

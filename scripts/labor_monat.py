@@ -50,8 +50,18 @@ def auffrischen(heute: date) -> None:
         raise
 
 
+def prognosen_nachziehen() -> None:
+    """Prognosen einfrieren (Netz unter nach_analyse.py) und gemeldete Ist-Werte als Vorschlag holen. Steht vorn und
+    kippt den Laborlauf nie: Ein verpasster Stand vor einer Meldung ist nicht nachholbar."""
+    for skript in ("prognosen_einfrieren.py", "realisierungen_sec.py"):
+        r = subprocess.run([sys.executable, "-X", "utf8", str(ROOT / "scripts" / skript)], capture_output=True, text=True,
+                           encoding="utf-8", errors="replace")
+        print(f"{skript}: " + (r.stdout.strip() if r.returncode == 0 else f"FEHLER {r.stdout[-300:]} {r.stderr[-300:]}"), flush=True)
+
+
 def main() -> None:
     heute = date.today()
+    prognosen_nachziehen()
     t1 = letzter_jahrgang(heute)
     print(f"{heute}: abgeschlossene Jahrgänge 2014–{t1}", flush=True)
     if "--ohne-auffrischen" not in sys.argv:

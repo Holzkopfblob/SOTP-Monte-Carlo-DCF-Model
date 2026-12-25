@@ -14,6 +14,7 @@
 - `scripts/nach_analyse.py "<Datei>.json" --stand "…"` - nach jeder Bewertung; meldet derzeit immer „PROBLEME: daten_check“ (bekannt: ANT-Stichtag, `MAKRO` in termine.csv), neue Fehler darunter prüfen
 - `scripts/sec_fetch.py <CIK> <Ordner> [--hole ACC=name]` - SEC-Filings holen
 - `scripts/realisierungen_sec.py [--ticker …]` - nach Quartalsmeldungen: Ist-Umsatz/-Marge (Konzern) als Vorschlag in `realisierungen_auto.csv`; Status „passt“ ist nur ein Filter, vor Übernahme in `realisierungen.csv` gegen die Definition der Analyse prüfen
+- `scripts/prognosen_einfrieren.py` - friert neue/geänderte Jahr-1-Prognosen ein; läuft in `nach_analyse.py` und `labor_monat.py` von selbst, nach Änderungen am Rechenkern von Hand mit `--alle`
 - `scripts/labor_run.py` - setzt in `labor_bewertungen.parquet` fort; für Neuberechnung Datei vorher wegsichern
 - Screenshot des Pults ohne Chrome-Erweiterung: `msedge --headless=new --window-size=1400,1800 --blink-settings=preferredColorScheme=1 --screenshot=<Datei> <URL>` (0 = dunkel, Breite 500 = schmal; Bilder zeigen Depotdaten ⇒ nur ins Scratchpad)
 
@@ -31,6 +32,7 @@
 - Blöcke `<!-- …:start/end -->` im Analyseplan erzeugt `scripts/research_index.py`; nach Änderungen an den CSVs laufen lassen, dann `scripts/daten_check.py`
 
 ## Fallen
+- Alle jüngsten Bewertungen neu rechnen: `ergebnis.ueberleitung` und jede Version, auf die eine andere Überleitung verweist, unverändert lassen (`wertkorrekturen.py` findet sie über den gespeicherten P50)
 - Die Engine besteuert je Segment: Ein Verlustsegment neben Gewinnsegmenten bekommt kein Steuerschild ⇒ Verlustmarge × (1 − t) eingeben und in `quellen` begründen
 - Versionen einer Firma können die Segmente anders ordnen: beim Vergleich über `seg_i_name` zuordnen, nie über den Index
 - Wirkung einer Depot- oder Regeländerung: `rebalance` alt und neu im selben Prozess mit denselben Kursen und derselben Simulation rechnen (~2 min), nicht zwei Depotläufe vergleichen

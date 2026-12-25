@@ -1,7 +1,7 @@
 """Schritte nach einer Bewertung in fester Reihenfolge (nach build_and_run.py --vault --ui --aufnahme und Dossier):
 
   1. Annahmen-Register   2. research_index (Historie/Termine/Analyseplan)   3. daten_check (nur FEHLER)
-  4. depot_run κ 0,01 (Zeile des Titels + Cash, Lauf ins Journal)   5. Hinweis, ob das Pult läuft (kein Neustart mehr nötig)
+  4. depot_run κ 0,01 (Zeile des Titels + Cash, Lauf ins Journal)   5. Prognosen einfrieren   6. Hinweis, ob das Pult läuft (kein Neustart mehr nötig)
 
 Aufruf (aus dem Repo, mit .venv):
   python scripts/nach_analyse.py <Bewertungs-JSON im Vault (Dateiname genügt)> --stand "nach Q3 2026" [--notiz "…"]
@@ -79,8 +79,12 @@ def main() -> int:
     ok["wachstum_check"] = r.returncode == 0
     print(r.stdout.strip() or r.stderr.strip()[-300:])
 
+    r = py("scripts/prognosen_einfrieren.py")
+    ok["einfrieren"] = r.returncode == 0
+    print(f"5 Prognosen: {r.stdout.strip() or r.stderr.strip()[-300:]}")
+
     if not a.kein_neustart:   # Flag-Name historisch; überspringt nur den Hinweis
-        print("5 Pult: " + ("läuft auf http://localhost:8501" if pult_erreichbar()
+        print("6 Pult: " + ("läuft auf http://localhost:8501" if pult_erreichbar()
                             else "nicht erreichbar, bei Bedarf scripts\\start_app.ps1 starten"))
 
     schlecht = [k for k, v in ok.items() if not v]

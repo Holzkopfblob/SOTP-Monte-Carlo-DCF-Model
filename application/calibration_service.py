@@ -90,6 +90,34 @@ def missing_actuals(termine: pd.DataFrame, real: pd.DataFrame, positions: list[d
     return t[t["letzter_ist"] < t["datum"]][["ticker", "datum", "ereignis", "letzter_ist", "aktion"]].sort_values("datum")
 
 
+URTEIL_AB = 20      # Firmen je Kennzahl, vorher kein Urteil (Spec 2026-12-23-modellzeugnis, Abschnitt 2)
+
+
+def sammelstand(folder: str | Path, today: str) -> dict | None:
+    """Wie weit ist die Datensammlung? Eingefrorene Firmen, Firmen mit Ist-Marge (Konzern, ohne Februar-Modell) und die
+    kommenden Meldetermine der übrigen. None ohne eingefrorenen Stand."""
+    folder = Path(folder)
+    staende = sorted((folder / "prognosen").glob("*.csv"))          # Name sortiert nach Tag, dann _02, _03 …
+    if not staende:
+        return None
+    x = pd.concat([pd.read_csv(f, sep=";", dtype=str, keep_default_na=False, encoding="utf-8") for f in staende])
+    x = x.drop_duplicates("firma", keep="last")[["firma", "ticker", "eingefroren", "naechster_termin"]]
+    real = load_realisierungen(folder / "realisierungen.csv")
+    belegt = set()
+    for d in real.loc[(real.ebene == "konzern") & (real.feld == "marge"), "datei"]:
+        if (folder / d).exists():
+            m = json.loads((folder / d).read_text(encoding="utf-8")).get("metadata") or {}
+            if str(m.get("stichtag", "")) >= "2026-03":
+                belegt.add(m.get("company"))
+    offen = x[~x.firma.isin(belegt) & (x.naechster_termin != "")].sort_values("naechster_termin")
+    faellig = offen[offen.naechster_termin <= today]
+    kommend = offen[offen.naechster_termin > today]
+    ab = kommend.naechster_termin.iloc[max(URTEIL_AB - len(belegt) - 1, 0)] if len(belegt) + len(kommend) >= URTEIL_AB else ""
+    return {"firmen": len(x), "zuletzt": x.eingefroren.max(), "belegt": len(belegt), "faellig": faellig.ticker.tolist(),
+            "urteil_ab": "" if len(belegt) >= URTEIL_AB else ab,
+            "kommend": kommend.groupby("naechster_termin").ticker.agg(list).to_dict()}
+
+
 def convergence(register_csv: str | Path, prices_now: dict[str, float]) -> pd.DataFrame:
     """Je Firma und Stand: Lücke ln(P50/Kurs) damals und heute (heutiger Kurs) und geschlossener Anteil."""
     reg = pd.read_csv(register_csv, dtype=str, encoding="utf-8-sig")
