@@ -14,6 +14,7 @@ from functools import lru_cache, partial
 from urllib.parse import parse_qsl, quote
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import plotly
 import plotly.graph_objects as go
@@ -153,6 +154,8 @@ def firma_simulation(request: Request, ticker: str):
     if j is None:
         return HTMLResponse("")
     r = daten.simuliere(j["pfad"], os.path.getmtime(j["pfad"]))
+    neu = float(np.median(r.price_per_share))   # gespeichertes Ergebnis kann vor einer Änderung am Rechenkern entstanden sein
+    abw = neu / j["p50"] - 1 if j["p50"] else 0.0
     vlines = {"Kurs bei Recherche": (j["kurs"], CHART_COLORS["negative"], "dash")} if j["kurs"] else None
     verteilung = histogram_kde(r.price_per_share, "Fairer Wert je Aktie", "Wert je Aktie", vlines=vlines).to_json()
     bruecke = waterfall_chart(
@@ -162,7 +165,8 @@ def firma_simulation(request: Request, ticker: str):
         minimum_cash=getattr(r, "base_minimum_cash", 0.0),   # Test-Stubs/ältere Ergebnisse ohne das Feld
         subsidiary_minorities=r.base_subsidiary_minorities, ownership=r.segment_ownership).to_json()
     return templates.TemplateResponse(request, "_teile/simulation.html", {
-        "verteilung": verteilung, "bruecke": bruecke, "kurs": _kursverlauf(f["ticker"], j["p50"])})
+        "verteilung": verteilung, "bruecke": bruecke, "kurs": _kursverlauf(f["ticker"], neu),
+        "neu": neu, "abw": abw})
 
 
 @app.get("/firma/{ticker}/bruecke", response_class=HTMLResponse)

@@ -230,3 +230,13 @@ def test_kursalarme_einmal_im_lauf_nicht_im_seitenaufruf(vault, monkeypatch):
     _warte_bis_fertig()
     html = c.get("/orders").text + c.get("/orders").text
     assert "Kauflimit" in html and len(aufrufe) == 1
+
+
+def test_simulation_weist_alten_rechenkern_aus(vault, stub_sim):
+    alt = TestClient(app).get("/firma/A/simulation").text
+    p50 = __import__("web.daten", fromlist=["firma"]).firma("A")["jetzt"]["p50"]
+    stub_sim.price_per_share = np.full(1000, p50)
+    gleich = TestClient(app).get("/firma/A/simulation").text
+    stub_sim.price_per_share = np.full(1000, p50 * 1.1)
+    neu = TestClient(app).get("/firma/A/simulation").text
+    assert "heutigen Rechenkern" not in gleich and "heutigen Rechenkern" in neu and "+10,0" in neu and alt
