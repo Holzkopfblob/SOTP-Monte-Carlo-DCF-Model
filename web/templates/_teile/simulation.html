@@ -1,3 +1,4 @@
+{% if abw|abs > 0.005 %}<p class="hinweis">Mit dem heutigen Rechenkern liegt der P50 bei {{ neu|num(2) }} ({{ abw|pct(1, True) }} zur Kennzahl oben). Kennzahl, Band, Szenarien und Reverse DCF stammen aus dem gespeicherten Lauf, der Depotlauf rechnet neu.</p>{% endif %}
 <div class="zwei">
   <div class="karte fig" data-fig="{{ verteilung }}"></div>
   {% if kurs %}<div class="karte fig" data-fig="{{ kurs }}"></div>
