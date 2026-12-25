@@ -571,22 +571,20 @@ class MonteCarloEngine:
         3. Use the inverse CDF (ppf) of each parameter's distribution to
            map the uniform draws back to the desired marginal.
 
-        When a segment also has ``intra_param_correlation`` set, the
-        inter-segment uniform is used as the *shared factor* and the
-        intra-segment copula adds within-segment dependency across the
-        7 value drivers.  This means cross-segment correlation is
-        maintained **and** intra-segment parameter dependencies are
-        captured simultaneously.
+        When a segment also has ``intra_param_correlation`` set, each of the
+        7 value drivers gets its own normals, correlated across segments by
+        *corr_matrix*; the intra-segment matrix is applied on top. With equal
+        intra matrices the same driver correlates by exactly *corr_matrix*
+        between segments. Terminal draws (fade targets, TV growth) stay
+        independent.
         """
         m = len(segments)
         L = np.linalg.cholesky(corr_matrix)   # (m, m)
 
-        # Draw independent standard normals  →  (m, n)
-        z_indep = self.rng.standard_normal(size=(m, n))
-        # Apply Cholesky to correlate  →  (m, n)
-        z_corr = L @ z_indep
-        # Map to uniform [0, 1] via Φ
-        u_corr = sp_stats.norm.cdf(z_corr)    # (m, n)
+        # Independent standard normals per driver, correlated across segments  →  (m, 7, n)
+        z_corr = np.einsum("ij,jpn->ipn", L, self.rng.standard_normal(size=(m, 7, n)))
+        # Segments without intra matrix use one shared uniform for all drivers  →  (m, n)
+        u_corr = sp_stats.norm.cdf(z_corr[:, 0])
 
         all_samples: list[dict[str, np.ndarray]] = []
 
@@ -605,13 +603,10 @@ class MonteCarloEngine:
             distributions = {k: create_distribution(v) for k, v in dist_map.items()}
 
             if seg.intra_param_correlation is not None:
-                # Combine inter-segment + intra-segment copula:
-                # Use the inter-segment z as a shared factor, then build
-                # 7 correlated normals around it via the intra-segment matrix.
+                # Combine inter-segment + intra-segment copula
                 intra_corr = np.asarray(seg.intra_param_correlation, dtype=np.float64)
                 L_intra = np.linalg.cholesky(intra_corr)
-                z_inner_indep = self.rng.standard_normal(size=(7, n))
-                z_inner_corr = L_intra @ z_inner_indep  # (7, n)
+                z_inner_corr = L_intra @ z_corr[idx]  # (7, n)
                 u_inner = sp_stats.norm.cdf(z_inner_corr)  # (7, n)
 
                 raw: dict[str, np.ndarray] = {}
