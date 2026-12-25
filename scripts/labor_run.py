@@ -23,8 +23,20 @@ DGS10 = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS10&cosd=2013-01-0
 
 
 def rf_am_stichtag() -> dict[int, float]:
-    req = urllib.request.Request(DGS10, headers={"User-Agent": UA})
-    s = pd.read_csv(io.StringIO(urllib.request.urlopen(req, timeout=60).read().decode()), na_values=".")
+    """Zins je 30.06. Fällt FRED aus (403 am 19.12.2026), gilt die letzte gespeicherte Reihe: vergangene Stichtage ändern sich nicht."""
+    cache = data_dir() / "dgs10.csv"
+    try:
+        req = urllib.request.Request(DGS10, headers={"User-Agent": UA})
+        text = urllib.request.urlopen(req, timeout=60).read().decode()
+        if not text.startswith("observation_date"):
+            raise ValueError("FRED lieferte keine CSV")
+        cache.write_text(text, encoding="utf-8")
+    except (OSError, ValueError) as e:
+        if not cache.exists():
+            raise
+        print(f"FRED nicht erreichbar ({e}); nutze {cache.name}", flush=True)
+        text = cache.read_text(encoding="utf-8")
+    s = pd.read_csv(io.StringIO(text), na_values=".")
     s = s.set_index(pd.to_datetime(s.iloc[:, 0])).iloc[:, 1].dropna() / 100
     return {y: float(s[:f"{y}-06-30"].iloc[-1]) for y in range(2013, 2026)}
 
