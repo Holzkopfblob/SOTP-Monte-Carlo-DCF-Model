@@ -29,10 +29,12 @@
   {{ stand_feld() }}
   {{ fehler_bei("tx-neu") }}
   {{ feld(w, "datum", "Datum", typ="date") }}
-  {{ auswahl(w, "ticker", "Ticker", tickers) }}
+  <label>Ticker oder Firma<input type="text" name="ticker" value="{{ wert(w, 'ticker') }}" list="ticker-liste" autocomplete="off" placeholder="tippen: Name oder Ticker"></label>
+  <datalist id="ticker-liste">{% for t in tickers %}<option value="{{ t }}">{{ namen[t]|kurz }}</option>{% endfor %}</datalist>
   {{ auswahl(w, "typ", "Typ", typen) }}
   {{ feld(w, "stueck", "Stück") }}
   {{ feld(w, "kurs_eur", "Kurs €/Stück inkl. Gebühr") }}
+  <label>Gesamt € (rechnet mit Stück und Kurs)<input type="text" inputmode="decimal" data-gesamt></label>
   {{ feld(w, "betrag_eur", "Dividende €") }}
   {{ feld(w, "steuer_eur", "Steuer €") }}
   {{ feld(w, "notiz", "Notiz", breit="breit") }}
@@ -45,7 +47,8 @@
 {{ fehler_bei("tx-weg") }}
 
 <h2>Transaktionen</h2>
-<div class="karte tabelle">
+<input type="search" placeholder="Suchen: Ticker, Datum, Notiz …" data-suche="#tx-tabelle" data-ganz>
+<div class="karte tabelle" id="tx-tabelle">
 <table>
   <tr><th>Datum</th><th>Ticker</th><th>Typ</th><th class="n">Stück</th><th class="n">Kurs €</th><th class="n">Dividende €</th><th class="n">Steuer €</th><th>Notiz</th><th></th></tr>
   {% for i, t in tx %}
@@ -107,7 +110,8 @@
 {{ fehler_bei("pos-weg") }}
 
 <h2>Positionen</h2>
-<div class="karte tabelle">
+<input type="search" placeholder="Suchen: Firma, Ticker, Gruppe …" data-suche="#pos-tabelle" data-ganz>
+<div class="karte tabelle" id="pos-tabelle">
 <table>
   <tr><th>Firma</th><th>Ticker</th><th class="n">Stück</th><th class="n">Einstand €</th><th>Kaufdatum</th><th>Gruppe</th><th>Branche</th><th class="n">Kaufsteuer %</th><th>Bewertung</th><th></th></tr>
   {% for i, p, a in pos %}

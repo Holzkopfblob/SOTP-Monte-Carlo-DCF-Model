@@ -74,8 +74,23 @@
     const ziel = e.target.dataset.suche && document.querySelector(e.target.dataset.suche);
     if (!ziel) return;
     const q = e.target.value.trim().toLowerCase();
-    ziel.querySelectorAll("tbody tr").forEach((tr) => { tr.hidden = !tr.cells[0].textContent.toLowerCase().includes(q); });
+    ziel.querySelectorAll("tbody tr:has(td)").forEach((tr) => { tr.hidden = !(e.target.hasAttribute("data-ganz") ? tr : tr.cells[0]).textContent.toLowerCase().includes(q); });
     ziel.querySelectorAll("details").forEach((d) => { d.open = q !== ""; });
+  });
+
+  // Transaktionsformular: Stück × Kurs = Gesamt, in beide Richtungen.
+  document.addEventListener("input", (e) => {
+    const f = e.target.form;
+    const g = f && f.querySelector("[data-gesamt]");
+    if (!g || !["stueck", "kurs_eur"].includes(e.target.name) && e.target !== g) return;
+    const n = (x) => {                                 // wie pflege._zahl: „2.000“ und „1.297,80“ gelten nicht als Zahl
+      const s = x.value.trim().replace(",", ".");
+      return !s || /^\d{1,3}(\.\d{3})+$/.test(s) ? NaN : Number(s);
+    };
+    const st = f.elements.stueck, ku = f.elements.kurs_eur;
+    const z = (v) => String(+v.toFixed(6)).replace(/^\d{1,3}\.\d{3}$/, "$&0");   // 2.345 → 2.3450, sonst mehrdeutig
+    if (e.target === g) { if (n(st) > 0) ku.value = n(g) >= 0 ? z(n(g) / n(st)) : ""; }   // sonst bliebe ein Kurs aus halber Eingabe stehen
+    else g.value = n(st) >= 0 && n(ku) >= 0 ? z(n(st) * n(ku)) : "";
   });
 
   window.pultTheme = function () {
